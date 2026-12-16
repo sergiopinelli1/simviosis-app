@@ -152,6 +152,11 @@ input.bad{border-color:#E43A22!important}
 .wbar b{text-align:right;font-weight:600}
 .hrow{display:flex!important;align-items:center;justify-content:space-between;gap:12px}.hd{width:12px;height:12px;border-radius:50%;flex:none}
 .opt.lockd{opacity:.6}.st.pend{background:#1756E6;color:#fff}
+.temps{display:flex;justify-content:center;gap:12px;margin-top:6px;flex-wrap:wrap}
+.tstep{background:var(--soft);border-radius:20px;padding:8px 10px;text-align:center}
+.tstep .row{gap:6px;justify-content:center}
+.tstep button{width:44px;height:44px;border-radius:50%;border:0;background:var(--bg);font-size:22px;font-weight:600}
+.tstep b{min-width:72px;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -350,14 +355,14 @@ function seed() {
   return st;
 }
 let S;
-const BUILD = 15;
+const BUILD = 16;
 try {
   if (/[?&]reset/.test(location.search)) { Object.keys(localStorage).filter(k => k.startsWith('simviosis')).forEach(k => localStorage.removeItem(k)); history.replaceState(null, '', location.pathname); }
   else S = JSON.parse(localStorage.getItem(KEY));
 } catch (e) {}
 if (!S || !S.bookings) S = seed();
 function fixS() { S.credits = S.credits || [];
-if (!S.log) { const t = today(); S.log = [['sauna', -1, 900], ['crio', -1, 180], ['luz', -3, 1200], ['sauna', -4, 1080], ['crio', -4, 150]].map(([k, d, secs], i) => ({ id: 'l' + i, client: 'c1', k, date: addDays(t, d), at: 1140, secs })); } }
+if (!S.log) { const t = today(); S.log = [['sauna', -1, 900, { t: 85 }], ['crio', -1, 180, { t: 3 }], ['luz', -3, 1200], ['sauna', -4, 1080], ['crio', -4, 150]].map(([k, d, secs, temp], i) => ({ id: 'l' + i, client: 'c1', k, date: addDays(t, d), at: 1140, secs, temp })); } }
 fixS();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
@@ -684,6 +689,9 @@ function vDatos() {
 const LOGT = [['sauna', 'Sauna'], ['crio', 'Crio / agua fría'], ['luz', 'Luz roja'], ['botas', 'Compresión'], ['hiper', 'Hiperbárica'], ['contraste', 'Contraste']];
 const logColor = k => k === 'contraste' ? 'linear-gradient(135deg,#1E8BFF,#5B25DB)' : R[k].color;
 const logName = k => LOGT.find(x => x[0] === k)[1];
+const TEMPS = { sauna: [['t', 'Temperatura', 80, 40, 110]], crio: [['t', 'Temperatura', 3, -5, 20]], contraste: [['t', 'Calor', 80, 40, 110], ['t2', 'Frío', 5, -5, 20]] };
+const tempOf = k => (S.temps && S.temps[k]) || Object.fromEntries((TEMPS[k] || []).map(x => [x[0], x[2]]));
+const tempTxt = x => x.temp ? (TEMPS[x.k] || []).map(([id, l]) => x.temp[id] != null ? (TEMPS[x.k].length > 1 ? l.toLowerCase() + ' ' : '') + x.temp[id] + '°C' : '').filter(Boolean).join(' · ') : '';
 const mmss = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
 const tmSecs = () => { const m = ui.tm; return m ? m.acc + (m.run ? (Date.now() - m.t0) / 1000 : 0) : 0; };
 function vRegistro() {
@@ -691,6 +699,7 @@ function vRegistro() {
   let h = '<h1>registrá tu <span class="acc">terapia</span></h1><p class="mute sm" style="margin:0">Hacela donde sea: ponés el cronómetro y queda en tu historial.</p>';
   h += '<div class="tabs">' + LOGT.map(([id, n]) => `<button data-lk="${id}" class="${id === k ? 'on' : ''}" ${m && id !== k ? 'disabled' : ''}><i class="dot" style="background:${logColor(id)}"></i>${n}</button>`).join('') + '</div>';
   h += `<div class="timer" style="--c:${col}"><div class="ring ${m && m.run ? 'run' : ''}"></div><div class="tin"><span class="cap mute">${logName(k)}</span><b id="tmv">${mmss(secs)}</b></div></div>`;
+  if (TEMPS[k]) { const tv = tempOf(k); h += '<div class="temps">' + TEMPS[k].map(([id, l, , lo, hi]) => `<div class="tstep"><span class="cap mute">${l}</span><div class="row"><button data-tadj="${id}:-1" aria-label="Bajar">−</button><b>${tv[id]}°C</b><button data-tadj="${id}:1" aria-label="Subir">+</button></div></div>`).join('') + '</div>'; }
   h += !m ? '<button class="btn" id="tmGo">Empezar</button>'
     : `<div class="grid2"><button class="btn ghost" style="margin:0" id="tmPause">${m.run ? 'Pausar' : 'Seguir'}</button><button class="btn" style="margin:0" id="tmSave">Terminar y guardar</button></div><button class="link" style="display:block;margin:12px auto 0" id="tmDrop">Descartar</button>`;
   const mine = S.log.filter(x => x.client === S.me).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
@@ -698,7 +707,7 @@ function vRegistro() {
   const tot = LOGT.map(([id]) => [id, week.filter(x => x.k === id).reduce((a, x) => a + x.secs, 0)]).filter(x => x[1]);
   const max = Math.max(1, ...tot.map(x => x[1]));
   h += '<h2 class="cap">Esta semana</h2>' + (tot.length ? tot.map(([id, v]) => `<div class="wbar"><span>${logName(id)}</span><div><i style="width:${v * 100 / max}%;background:${logColor(id)}"></i></div><b>${Math.round(v / 60)} min</b></div>`).join('') : '<p class="mute">Todavía nada esta semana.</p>');
-  h += '<h2 class="cap">Historial</h2>' + (mine.length ? mine.slice(0, 40).map(x => `<div class="bk hrow"><div class="row"><span class="hd" style="background:${logColor(x.k)}"></span><div><b>${logName(x.k)}</b><div class="mute xs">${nice(x.date)} · ${E.hhmm(x.at)}</div></div></div><div class="row"><b>${mmss(x.secs)}</b><button class="link" data-dellog="${x.id}" aria-label="Borrar">✕</button></div></div>`).join('') : '<p class="mute">Tu historial aparece acá.</p>');
+  h += '<h2 class="cap">Historial</h2>' + (mine.length ? mine.slice(0, 40).map(x => `<div class="bk hrow"><div class="row"><span class="hd" style="background:${logColor(x.k)}"></span><div><b>${logName(x.k)}</b><div class="mute xs">${nice(x.date)} · ${E.hhmm(x.at)}${x.temp ? ' · ' + tempTxt(x) : ''}</div></div></div><div class="row"><b>${mmss(x.secs)}</b><button class="link" data-dellog="${x.id}" aria-label="Borrar">✕</button></div></div>`).join('') : '<p class="mute">Tu historial aparece acá.</p>');
   return h;
 }
 setInterval(() => { const el = document.getElementById('tmv'); if (el && ui.tm && ui.tm.run) el.textContent = mmss(tmSecs()); }, 250);
@@ -747,11 +756,12 @@ document.addEventListener('click', e => {
   if (t.id === 'pickGo') { const c = me(); if (!ui.pick) return; c.pending = ui.pick; c.guest = false; c.onb = false; ui.pick = null; toast('Listo, pediste el alta. Te avisamos cuando te habiliten'); ui.view = 'inicio'; render(); scrollTo(0, 0); return; }
   if (t.id === 'asGuest') { const c = me(); c.guest = true; c.onb = false; c.pending = null; toast('Entraste como invitado'); ui.view = 'registro'; render(); scrollTo(0, 0); return; }
   if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve); if (c.pending !== 'sueltas') { c.plan = c.pending; c.nextPay = addMonth(today()); } c.pending = null; c.guest = false; c.self = false; toast(c.name + ' habilitado' + (c.plan ? ' hasta el ' + nice(c.nextPay) : '')); return render(true); }
+  if (ds.tadj) { const k = ui.lk || 'sauna', [id, d] = ds.tadj.split(':'), def = TEMPS[k].find(x => x[0] === id); S.temps = S.temps || {}; const tv = S.temps[k] = { ...tempOf(k) }; tv[id] = Math.min(def[4], Math.max(def[3], tv[id] + +d)); return render(true); }
   if (ds.lk) { ui.lk = ds.lk; return render(true); }
   if (t.id === 'tmGo') { ui.tm = { acc: 0, t0: Date.now(), run: true }; return render(true); }
   if (t.id === 'tmPause') { const m = ui.tm; if (m.run) { m.acc = tmSecs(); m.run = false; } else { m.t0 = Date.now(); m.run = true; } return render(true); }
   if (t.id === 'tmDrop') { ui.tm = null; return render(true); }
-  if (t.id === 'tmSave') { const secs = Math.round(tmSecs()); if (secs < 5) { ui.tm = null; toast('Muy corto, no se guardó'); return render(true); } const n = new Date(); S.log.push({ id: 'l' + Date.now(), client: S.me, k: ui.lk || 'sauna', date: today(), at: n.getHours() * 60 + n.getMinutes(), secs }); ui.tm = null; toast(logName(ui.lk || 'sauna') + ' guardada: ' + mmss(secs)); return render(true); }
+  if (t.id === 'tmSave') { const secs = Math.round(tmSecs()); if (secs < 5) { ui.tm = null; toast('Muy corto, no se guardó'); return render(true); } const n = new Date(); S.log.push({ id: 'l' + Date.now(), client: S.me, k: ui.lk || 'sauna', date: today(), at: n.getHours() * 60 + n.getMinutes(), secs, temp: TEMPS[ui.lk || 'sauna'] ? { ...tempOf(ui.lk || 'sauna') } : null }); ui.tm = null; toast(logName(ui.lk || 'sauna') + ' guardada: ' + mmss(secs)); return render(true); }
   if (ds.dellog) { S.log = S.log.filter(x => x.id !== ds.dellog); toast('Registro borrado'); return render(true); }
   if (t.id === 'profile') { ui.prof = true; return render(true); }
   if (t.id === 'closeSheet') { if (Object.keys(pfErrors(me())).length) return toast('Completá todos los datos'); ui.prof = false; toast('Datos guardados'); return render(true); }
