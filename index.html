@@ -9,7 +9,7 @@
 <meta name="claude:search" content="Demo navegable de una app de turnos para un centro de terapias de wellness. El cliente reserva circuitos o terapias sueltas y ve su membresía, sesiones de la semana y próximo pago; el host ve la agenda por equipo, mueve, elimina y bloquea horarios. Estilo blanco y negro con un color por terapia, como una app móvil de reservas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://api.fontshare.com/v2/css?f[]=gambetta@500,501&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,600&family=Plus+Jakarta+Sans:wght@300;400;600;700&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#fff;--ink:#000;--soft:#f4f4f5;--line:#e4e4e7;--mute:#6b6b70;--card:#000;--cardink:#fff;
 --hiper:#00D96C;--crio:#1E8BFF;--botas:#1756E6;--sauna:#5B25DB;--luz:#E43A22;--grad:linear-gradient(90deg,#00D96C,#1E8BFF,#1756E6,#5B25DB,#E43A22)}
@@ -27,6 +27,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 .role button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 4px #0002}
 h1{font-size:34px;line-height:1.05;font-weight:600;margin:18px 0 4px;letter-spacing:-.02em}
 h2{font-size:20px;font-weight:600;margin:28px 0 10px}
+.cond{font-family:"Dharma Gothic E","Barlow Condensed",sans-serif;font-style:italic;font-weight:600;text-transform:uppercase;font-size:1.12em;letter-spacing:.01em;line-height:1}
 .acc{font-family:"Gambetta","Instrument Serif",Georgia,serif;font-style:italic;font-weight:400;letter-spacing:-.02em}
 .mute{color:var(--mute)}.sm{font-size:14px}.xs{font-size:13px}
 .plan{background:var(--card);color:var(--cardink);border-radius:28px;padding:22px;margin-top:18px;position:relative;overflow:hidden}
@@ -573,7 +574,7 @@ const AP = '<svg width="18" height="20" viewBox="0 0 17 20" aria-hidden="true"><
 function vLogin() {
   if (ui.auth === 'email') return `<div class="auth">${LOGO}<h1 class="ah">entrá con tu <span class="acc">mail</span></h1><p class="mute">Te mandamos un código para entrar, sin contraseña.</p>
     <label class="f">Mail<input id="lmail" type="email" autocomplete="email" placeholder="nombre@mail.com"></label><button class="btn" id="lgo">Continuar</button><button class="btn ghost" data-auth="start">Volver</button></div>`;
-  return `<div class="auth">${LOGO}${ISO}<h1 class="ah">construido para quienes buscan <span class="acc">rendir</span> y vivir mejor</h1>
+  return `<div class="auth">${LOGO}${ISO}<h1 class="ah">Construido para quienes buscan <span class="cond">rendir</span> y <span class="acc">vivir</span> mejor</h1>
     <p class="mute">Reservá tus circuitos y terapias, mirá tus sesiones de la semana y tu membresía.</p>
     <button class="btn line" data-login="google">${G} Continuar con Google</button>
     <button class="btn line" data-login="apple">${AP} Continuar con Apple</button>
