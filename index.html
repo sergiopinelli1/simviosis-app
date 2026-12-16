@@ -547,7 +547,7 @@ function vClientes() {
   h += `<label class="f">Buscar<input id="cq" value="${esc(ui.q || '')}" placeholder="Nombre o mail"></label>`;
   h += list.map(c => {
     const used = E.weekUsed(S, c.id, d), ov = overdue(c);
-    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/3 esta semana</span>` : '<span class="st">Sueltas</span>'}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : 'Sin membresía'}</div></button>`;
+    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/3 esta semana</span>` : `<span class="st">${c.self ? 'Nuevo · ' : ''}Sin protocolo</span>`}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : 'Solo terapias sueltas' + (c.self ? ' · se registró desde la app' : '')}</div></button>`;
   }).join('');
   h += '<button class="btn ghost" id="reset">Reiniciar datos de la demo</button><p class="tiny">Datos de ejemplo. Se guardan solo en este navegador.</p>';
   return h;
@@ -556,7 +556,7 @@ function vCliente(id) {
   const isNew = id === 'new';
   const c = isNew ? (ui.draft || (ui.draft = { full: '', email: '', phone: '', plan: 'longevidad', nextPay: addMonth(today()) })) : S.clients.find(x => x.id === id);
   const ov = overdue(c);
-  const opts = '<option value="">Sin membresía (solo sueltas)</option>' + Object.keys(E.CIRCUITOS).map(k => `<option value="${k}" ${c.plan === k ? 'selected' : ''}>${PLAN_NAMES[k]}</option>`).join('');
+  const opts = '<option value="">Sin protocolo (solo sueltas)</option>' + Object.keys(E.CIRCUITOS).map(k => `<option value="${k}" ${c.plan === k ? 'selected' : ''}>${PLAN_NAMES[k]}</option>`).join('');
   let h = `<h1>${isNew ? 'alta de <span class="acc">cliente</span>' : esc(c.full || c.name)}</h1>`;
   if (!isNew) {
     const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
@@ -683,7 +683,7 @@ document.addEventListener('click', e => {
   const login = mail => {
     const ex = mail && S.clients.find(x => (x.email || '').toLowerCase() === mail.toLowerCase());
     if (ex) S.me = ex.id;
-    else if (mail && mail !== 'martina.gomez@gmail.com') { const id = 'c' + Date.now(); S.clients.push({ id, name: '', full: '', age: '', phone: '', email: mail, plan: null, nextPay: null }); S.me = id; }
+    else if (mail && mail !== 'martina.gomez@gmail.com') { const id = 'c' + Date.now(); S.clients.push({ id, name: '', full: '', age: '', phone: '', email: mail, plan: null, nextPay: null, self: true }); S.me = id; }
     else { S.me = 'c1'; Object.assign(me(), { full: '', age: '', phone: '', email: mail || me().email }); } S.session = true; ui.tried = false; ui.view = 'inicio'; render(); scrollTo(0, 0); };
   if (ds.login) return login(ds.login === 'google' ? 'martina.gomez@gmail.com' : '');
   if (t.id === 'lgo') { const m = $('#lmail').value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); return login(m); }
@@ -740,7 +740,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const id = e.target.id, v = e.target.value;
-  if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') toast(v ? 'Protocolo: ' + PLAN_NAMES[v] : 'Ahora sin membresía'); } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
+  if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') { c.self = false; toast(v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(c.nextPay) : 'Ahora sin protocolo'); } } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
   if (id === 'who') { S.me = v; return render(true); }
   if (id === 'hostClient') { const c = S.clients.find(x => x.id === v); Object.assign(ui.flow, { hostFor: v, tab: c.plan ? 'plan' : 'sueltas', offer: null, slot: null }); return render(true); }
   if (id === 'bres') { ui.blk.res = v; return render(true); }
