@@ -50,12 +50,15 @@
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
   const hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-  // Horario: L-V 8-22, sáb 8-18, dom cerrado.
+  // Horario (Sergio, 16/12): L-V 8-13 y 15-22, sáb 10-20, dom cerrado. Devuelve los tramos abiertos.
   function hours(date) {
     const wd = parse(date).getDay();
     if (wd === 0) return null;
-    return wd === 6 ? [480, 1080] : [480, 1320];
+    return wd === 6 ? [[600, 1200]] : [[480, 780], [900, 1320]];
   }
+  const span = date => { const h = hours(date); return h && [h[0][0], h[h.length - 1][1]]; };
+  // Día cerrado entero (feriado o cierre) cargado por el host.
+  const closedDay = (state, date) => state.blocks.some(k => k.date === date && k.allDay);
   // Convierte una oferta + hora de inicio en tramos con horario (sin tiempo de cambio).
   function segments(steps, start) {
     let t = start;
@@ -79,9 +82,9 @@
   // ¿Entra esta secuencia empezando a "start"? Devuelve null si sí, o el motivo si no.
   function check(state, date, steps, start, ignoreId) {
     const h = hours(date);
-    if (!h) return 'cerrado';
-    const segs = segments(steps, start);
-    if (start < h[0] || segs[segs.length - 1].end > h[1]) return 'fuera de horario';
+    if (!h || closedDay(state, date)) return 'cerrado';
+    const segs = segments(steps, start), end = segs[segs.length - 1].end;
+    if (!h.some(([a, b]) => start >= a && end <= b)) return 'fuera de horario';
     for (const sg of segs) for (const r of sg.res) {
       if (blocked(state, date, r, sg.start, sg.end)) return `${RES[r].short} bloqueado`;
       if (maxLoad(state, date, r, sg.start, sg.end, ignoreId) + 1 > RES[r].cap) return `${RES[r].short} completo`;
@@ -89,9 +92,9 @@
     return null;
   }
   function slots(state, date, steps, opts = {}) {
-    const h = hours(date); if (!h) return [];
+    const h = hours(date); if (!h || closedDay(state, date)) return [];
     const out = [];
-    for (let t = h[0]; t < h[1]; t += RULES.slotStep) {
+    for (const [a, z] of h) for (let t = a; t < z; t += RULES.slotStep) {
       if (opts.notBefore != null && t < opts.notBefore) continue;
       if (!check(state, date, steps, t, opts.ignoreId)) out.push(t);
     }
@@ -131,6 +134,6 @@
     for (const c of Object.values(CIRCUITOS)) for (const b of c.blocks) if (b.id === id) return { ...b, name: c.name + ' · ' + b.name };
     return null;
   }
-  const api = { RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
+  const api = { span, closedDay, RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
   if (typeof module !== 'undefined') module.exports = api; else root.SimEngine = api;
 })(this);
