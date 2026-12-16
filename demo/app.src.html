@@ -237,11 +237,12 @@ function timeline(steps, start) {
 /* ---------- CLIENTE ---------- */
 function vInicio() {
   const c = me(), d = today();
-  const used = E.weekUsed(S, c.id, d), left = Math.max(0, E.RULES.weeklyLimit - used);
+  const used = E.weekUsed(S, c.id, d), left = overdue(c) ? 0 : Math.max(0, E.RULES.weeklyLimit - used);
   const mine = S.bookings.filter(b => b.client === c.id && b.status === 'reservado' && (b.date > d || (b.date === d && b.end > nowMin()))).sort((a, b) => (a.date + E.hhmm(a.start)).localeCompare(b.date + E.hhmm(b.start)));
   const nx = mine[0];
   const pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
   let h = `<div class="row sp"><h1>hola, <span class="acc">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos">${esc(c.name[0])}</button></div><p class="mute sm" style="margin:0">${nice(d)}</p>`;
+  if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder sacar turnos.</div>`;
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / 3</span></div><div class="k">sesiones disponibles esta semana</div></div></div>
@@ -263,6 +264,11 @@ function vInicio() {
 }
 function vReservar() {
   const c = ui.flow?.hostFor ? S.clients.find(x => x.id === ui.flow.hostFor) : me();
+  if (overdue(c) && !ui.flow?.moveId) {
+    const lock = `<div class="warn" style="margin-top:16px"><b>${ui.flow?.hostFor ? esc(c.name) + ' tiene la membresía vencida' : 'Tu membresía está vencida'} desde el ${nice(c.nextPay)}.</b> ${ui.flow?.hostFor ? 'Habilitalo desde Clientes para poder darle turnos.' : 'No podés reservar hasta que renueves el pago en recepción.'}</div>`;
+    if (!ui.flow?.hostFor) return '<h1>reservá tu <span class="acc">turno</span></h1>' + lock;
+    return `<h1>nuevo turno</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>` + lock + '<button class="btn ghost" id="cancelFlow">Volver</button>';
+  }
   const f = ui.flow || (ui.flow = { tab: c.plan ? 'plan' : 'sueltas', offer: null, date: null, slot: null });
   if (!f.date) f.date = openDays(14).find(isOpen);
   const editing = f.moveId ? S.bookings.find(b => b.id === f.moveId) : null;
@@ -389,17 +395,47 @@ function blockList() {
   h += '<h2>Bloqueos activos</h2>' + (list.length ? list.map(k => `<div class="bk"><div class="row sp"><span><b>${nice(k.date)}</b> ${k.allDay ? 'todo el día' : E.hhmm(k.start) + ' a ' + E.hhmm(k.end)}</span><button class="link" data-unblk="${k.id}">Quitar</button></div><div class="mute sm">${k.allDay ? 'Centro cerrado' : k.res === 'all' ? 'Todo el centro' : R[k.res].name}${k.why ? ' · ' + esc(k.why) : ''}</div></div>`).join('') : '<p class="mute">No hay bloqueos.</p>');
   return h;
 }
+const overdue = c => !!(c && c.plan && c.nextPay && c.nextPay < today());
+const addMonth = s => { const d = E.parse(s); d.setMonth(d.getMonth() + 1); return E.ymd(d); };
 function vClientes() {
   const d = today();
-  let h = '<h1>clientes</h1><p class="mute sm" style="margin:0">Membresía, sesiones de esta semana y próximo pago.</p>';
-  h += S.clients.map(c => {
-    const used = E.weekUsed(S, c.id, d), pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
-    const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
-    return `<div class="bk"><div class="row sp"><b>${esc(c.name)}</b>${c.plan ? `<span class="sm">${used}/3 esta semana</span>` : '<span class="st">sueltas</span>'}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] : 'Sin membresía'}${c.plan ? ` · pago ${nice(c.nextPay)} <span style="color:${pay < 0 ? '#E43A22' : 'inherit'}">${pay < 0 ? '(vencido)' : ''}</span>` : ''}${abs ? ` · ${abs} ausente${abs > 1 ? 's' : ''}` : ''}</div>${c.plan && pay < 0 ? `<button class="link" data-paid="${c.id}">Registrar pago</button>` : ''}</div>`;
+  if (ui.cli) return vCliente(ui.cli);
+  const q = (ui.q || '').toLowerCase();
+  const list = S.clients.filter(c => !q || (c.full || c.name).toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
+  const venc = S.clients.filter(overdue).length;
+  let h = `<div class="row sp"><h1>clientes</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newCli">+ Alta</button></div>`;
+  if (venc) h += `<div class="warn"><b>${venc} membresía${venc > 1 ? 's' : ''} vencida${venc > 1 ? 's' : ''}.</b> Esos clientes no pueden reservar hasta que los habilites.</div>`;
+  h += `<label class="f">Buscar<input id="cq" value="${esc(ui.q || '')}" placeholder="Nombre o mail"></label>`;
+  h += list.map(c => {
+    const used = E.weekUsed(S, c.id, d), ov = overdue(c);
+    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/3 esta semana</span>` : '<span class="st">Sueltas</span>'}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : 'Sin membresía'}</div></button>`;
   }).join('');
   h += '<button class="btn ghost" id="reset">Reiniciar datos de la demo</button><p class="tiny">Datos de ejemplo. Se guardan solo en este navegador.</p>';
   return h;
 }
+function vCliente(id) {
+  const isNew = id === 'new';
+  const c = isNew ? (ui.draft || (ui.draft = { full: '', email: '', phone: '', plan: 'longevidad', nextPay: addMonth(today()) })) : S.clients.find(x => x.id === id);
+  const ov = overdue(c);
+  const opts = '<option value="">Sin membresía (solo sueltas)</option>' + Object.keys(E.CIRCUITOS).map(k => `<option value="${k}" ${c.plan === k ? 'selected' : ''}>${PLAN_NAMES[k]}</option>`).join('');
+  let h = `<h1>${isNew ? 'alta de <span class="acc">cliente</span>' : esc(c.full || c.name)}</h1>`;
+  if (!isNew) {
+    const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
+    h += `<p class="mute sm" style="margin:0">${esc(c.email || '')}${c.phone ? ' · ' + esc(c.phone) : ''}${c.age ? ' · ' + esc(c.age) + ' años' : ''}${abs ? ' · ' + abs + ' ausente' + (abs > 1 ? 's' : '') : ''}</p>`;
+    if (c.plan) h += ov
+      ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div><button class="btn" id="enable">Registrar pago y habilitar hasta el ${nice(renewTo(c))}</button>`
+      : `<div class="card"><span class="cap mute">Habilitado hasta</span><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><button class="btn ghost" id="enable" style="margin-top:12px">Registrar pago: extender hasta el ${nice(renewTo(c))}</button></div>`;
+  } else {
+    h += '<p class="mute sm" style="margin:0">Cuando el cliente entre a la app con este mail, ya va a ver su protocolo.</p>';
+    h += `<label class="f">Nombre completo *<input data-cd="full" value="${esc(c.full)}"></label><label class="f">Mail *<input data-cd="email" type="email" value="${esc(c.email)}"></label><label class="f">Celular<input data-cd="phone" type="tel" value="${esc(c.phone)}"></label>`;
+  }
+  h += `<label class="f">Protocolo<select id="cplan">${opts}</select></label>`;
+  if (isNew || !c.plan) h += `<label class="f">Habilitado hasta (próximo pago)<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label>`;
+  h += isNew ? '<button class="btn" id="saveCli">Dar de alta</button>' : '';
+  h += '<button class="btn ghost" id="backCli">Volver</button>';
+  return h;
+}
+const renewTo = c => { const n = addMonth(c.nextPay); return n < today() ? addMonth(today()) : n; };
 function sheetBk(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return '';
   const c = S.clients.find(x => x.id === b.client);
@@ -482,7 +518,7 @@ function release(b) {
   if (b.creditId) { const c = S.credits.find(x => x.id === b.creditId); if (c) c.used = null; }
   S.credits = S.credits.filter(c => !(c.from === b.id && !c.used));
 }
-const go = v => { ui.view = v; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.view = v; ui.cli = null; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) { if (e.target.id === 'sheet') { ui.sheet = null; ui.ear = false; ui.prof = false; ui.confirmDel = false; render(true); } return; }
@@ -493,7 +529,11 @@ document.addEventListener('click', e => {
   if (t.id === 'closeSheet') { if (Object.keys(pfErrors(me())).length) return toast('Completá todos los datos'); ui.prof = false; toast('Datos guardados'); return render(true); }
   if (ds.auth) { ui.auth = ds.auth; return render(); }
   if (t.id === 'asHost') { S.role = 'host'; ui.view = null; return render(); }
-  const login = mail => { S.me = 'c1'; Object.assign(me(), { full: '', age: '', phone: '', email: mail }); S.session = true; ui.tried = false; ui.view = 'inicio'; render(); scrollTo(0, 0); };
+  const login = mail => {
+    const ex = mail && S.clients.find(x => (x.email || '').toLowerCase() === mail.toLowerCase());
+    if (ex) S.me = ex.id;
+    else if (mail && mail !== 'martina.gomez@gmail.com') { const id = 'c' + Date.now(); S.clients.push({ id, name: '', full: '', age: '', phone: '', email: mail, plan: null, nextPay: null }); S.me = id; }
+    else { S.me = 'c1'; Object.assign(me(), { full: '', age: '', phone: '', email: mail || me().email }); } S.session = true; ui.tried = false; ui.view = 'inicio'; render(); scrollTo(0, 0); };
   if (ds.login) return login(ds.login === 'google' ? 'martina.gomez@gmail.com' : '');
   if (t.id === 'lgo') { const m = $('#lmail').value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); return login(m); }
   if (t.id === 'pfDone') { if (Object.keys(pfErrors(me())).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } me().name = me().full.trim().split(' ')[0]; toast('¡Listo, ' + me().name + '!'); return render(); }
@@ -511,6 +551,7 @@ document.addEventListener('click', e => {
   if (ds.slot) { f.slot = +ds.slot; render(true); $('#confirm')?.scrollIntoView({ behavior: 'smooth', block: 'end' }); return; }
   if (t.id === 'confirm') {
     const off = flowOffer(f), who = f.hostFor || S.me;
+    if (!f.moveId && overdue(S.clients.find(x => x.id === who))) return toast('Membresía vencida: no se puede reservar');
     try {
       if (f.moveId) { E.move(S, f.moveId, f.date, f.slot, off); toast('Turno movido a ' + nice(f.date) + ' ' + E.hhmm(f.slot)); }
       else if (f.credit) { const cc = S.credits.find(x => x.id === f.credit); const b = E.book(S, { client: who, date: f.date, offer: off, start: f.slot, plan: false }); b.creditId = cc.id; cc.used = b.id; toast('Listo: usaste tu ' + cc.step.label.toLowerCase() + ' libre'); }
@@ -536,18 +577,24 @@ document.addEventListener('click', e => {
   if (ds.bday) { ui.blk.date = ds.bday; return render(true); }
   if (t.id === 'addBlk') { const k = ui.blk; S.blocks.push({ id: 'k' + Date.now(), date: k.date, res: k.res, start: k.start, end: k.end, why: k.why }); toast('Horario bloqueado'); k.why = ''; return render(true); }
   if (ds.unblk) { S.blocks = S.blocks.filter(k => k.id !== ds.unblk); toast('Bloqueo quitado'); return render(true); }
+  if (ds.cli) { ui.cli = ds.cli; render(); scrollTo(0, 0); return; }
+  if (t.id === 'newCli') { ui.cli = 'new'; ui.draft = null; render(); scrollTo(0, 0); return; }
+  if (t.id === 'backCli') { ui.cli = null; ui.draft = null; return render(); }
+  if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); if (!/^\S+@\S+\.\S+$/.test(dr.email)) return toast('Escribí un mail válido'); if (S.clients.some(x => (x.email || '').toLowerCase() === dr.email.toLowerCase())) return toast('Ya hay un cliente con ese mail'); S.clients.push({ id: 'c' + Date.now(), name: dr.full.trim().split(' ')[0], full: dr.full.trim(), age: '', email: dr.email.trim(), phone: dr.phone, plan: dr.plan || null, nextPay: dr.plan ? dr.nextPay : null }); toast('Alta lista: ' + dr.full); ui.cli = null; ui.draft = null; return render(); }
+  if (t.id === 'enable') { const c = S.clients.find(x => x.id === ui.cli); c.nextPay = renewTo(c); toast(c.name + ' habilitado hasta el ' + nice(c.nextPay)); return render(true); }
   if (ds.paid) { const c = S.clients.find(x => x.id === ds.paid); c.nextPay = addDays(today(), 30); toast('Pago registrado: próximo ' + nice(c.nextPay)); return render(true); }
   if (t.id === 'reset') { S = seed(); S.role = 'host'; ui.flow = null; toast('Demo reiniciada'); return render(); }
 });
 document.addEventListener('change', e => {
   const id = e.target.id, v = e.target.value;
+  if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') toast(v ? 'Protocolo: ' + PLAN_NAMES[v] : 'Ahora sin membresía'); } else c.nextPay = v; return render(true); }
   if (id === 'who') { S.me = v; return render(true); }
   if (id === 'hostClient') { const c = S.clients.find(x => x.id === v); Object.assign(ui.flow, { hostFor: v, tab: c.plan ? 'plan' : 'sueltas', offer: null, slot: null }); return render(true); }
   if (id === 'bres') { ui.blk.res = v; return render(true); }
   if (id === 'bstart') { ui.blk.start = +v; if (ui.blk.end <= ui.blk.start) ui.blk.end = Math.min(1320, ui.blk.start + 60); return render(true); }
   if (id === 'bend') { ui.blk.end = +v; return render(true); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'bwhy') ui.blk.why = e.target.value; const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; save(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
+document.addEventListener('input', e => { if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; save(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 }
 </script>
