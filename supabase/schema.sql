@@ -1,0 +1,500 @@
+-- =====================================================================
+-- Simviosis · base de datos de turnos (Supabase / Postgres)
+--
+-- Cómo usarlo: en Supabase, abrí "SQL Editor" → "New query", pegá TODO
+-- este archivo y tocá "Run". Se puede correr una sola vez en un
+-- proyecto nuevo.
+--
+-- Las reglas de negocio (cupos, horarios, bloqueos, límite semanal,
+-- membresía vencida, cambios con 2 h de anticipación) se validan acá,
+-- en el servidor, para que nadie pueda saltearlas desde el celular.
+-- =====================================================================
+
+-- ---------- Catálogo ----------
+create table public.recursos (
+  id text primary key,
+  nombre text not null,
+  corto text not null,
+  cupo int not null check (cupo > 0),
+  color text not null
+);
+
+create table public.protocolos (
+  id text primary key,
+  nombre text not null,
+  nombre_largo text not null,
+  orden int not null default 0
+);
+
+-- Una oferta es una terapia suelta (protocolo_id null) o un bloque de un protocolo.
+-- pasos: [{ "k": "luz", "label": "Luz roja", "res": ["luz"], "min": 24 }, ...]
+create table public.ofertas (
+  id text primary key,
+  protocolo_id text references public.protocolos(id),
+  nombre text not null,
+  bloque text,
+  pasos jsonb not null,
+  orden int not null default 0
+);
+
+-- ---------- Personas ----------
+create table public.hosts (
+  email text primary key check (email = lower(email)),
+  nombre text,
+  dueno boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- estado: nuevo (recién registrado, sin elegir) · invitado · pendiente (pidió alta) · activo
+-- protocolo null + activo = terapias sueltas
+create table public.clientes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid unique references auth.users(id) on delete set null,
+  email text not null unique check (email = lower(email)),
+  nombre text,
+  edad int check (edad between 1 and 120),
+  celular text,
+  estado text not null default 'nuevo' check (estado in ('nuevo', 'invitado', 'pendiente', 'activo')),
+  protocolo text references public.protocolos(id),
+  pedido text, -- lo que pidió al registrarse: id de protocolo o 'sueltas'
+  proximo_pago date,
+  acepto_terminos_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- ---------- Agenda ----------
+create table public.bloqueos (
+  id uuid primary key default gen_random_uuid(),
+  fecha date not null,
+  recurso text not null default 'all', -- 'all' o id de recurso
+  inicio int not null default 0,        -- minutos desde 00:00
+  fin int not null default 1440,
+  dia_entero boolean not null default false,
+  motivo text,
+  created_at timestamptz not null default now(),
+  check (fin > inicio)
+);
+
+create table public.turnos (
+  id uuid primary key default gen_random_uuid(),
+  cliente_id uuid not null references public.clientes(id) on delete cascade,
+  fecha date not null,
+  inicio int not null,
+  fin int not null,
+  oferta_id text not null,
+  nombre text not null,
+  del_plan boolean not null default false,
+  estado text not null default 'reservado' check (estado in ('reservado', 'asistio', 'ausente', 'cancelado')),
+  pasos jsonb not null,
+  tramos jsonb not null, -- [{ k, label, res, start, end }]
+  created_at timestamptz not null default now(),
+  created_by uuid default auth.uid()
+);
+create index turnos_fecha on public.turnos (fecha) where estado <> 'cancelado';
+create index turnos_cliente on public.turnos (cliente_id, fecha);
+
+-- Terapias que el cliente destildó de un bloque: quedan libres para esa semana.
+create table public.libres (
+  id uuid primary key default gen_random_uuid(),
+  cliente_id uuid not null references public.clientes(id) on delete cascade,
+  semana date not null, -- lunes de la semana
+  paso jsonb not null,
+  origen uuid references public.turnos(id) on delete cascade,
+  usado_en uuid references public.turnos(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- Registro personal de terapias (cronómetro), también para invitados.
+create table public.registros (
+  id uuid primary key default gen_random_uuid(),
+  cliente_id uuid not null references public.clientes(id) on delete cascade,
+  terapia text not null,
+  fecha date not null,
+  hora int not null,
+  segundos int not null check (segundos > 0),
+  temperatura jsonb,
+  created_at timestamptz not null default now()
+);
+
+-- =====================================================================
+-- Funciones de ayuda
+-- =====================================================================
+create or replace function public.ahora_ar() returns timestamp
+language sql stable as $$ select (now() at time zone 'America/Argentina/Buenos_Aires') $$;
+
+create or replace function public.mi_email() returns text
+language sql stable as $$ select lower(coalesce(auth.jwt() ->> 'email', '')) $$;
+
+create or replace function public.es_host() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.hosts where email = public.mi_email() and public.mi_email() <> '')
+$$;
+
+create or replace function public.mi_cliente_id() returns uuid
+language sql stable security definer set search_path = public as $$
+  select id from public.clientes where user_id = auth.uid()
+$$;
+
+-- Lunes de la semana (semana lunes a domingo).
+create or replace function public.semana(d date) returns date
+language sql immutable as $$ select d - (extract(isodow from d)::int - 1) $$;
+
+-- Horario: L-V 8-13 y 15-22, sáb 10-20, dom cerrado.
+create or replace function public.franjas(d date) returns int4range[]
+language sql immutable as $$
+  select case extract(isodow from d)::int
+    when 7 then array[]::int4range[]
+    when 6 then array[int4range(600, 1200)]
+    else array[int4range(480, 780), int4range(900, 1320)]
+  end
+$$;
+
+create or replace function public.armar_tramos(p_pasos jsonb, p_inicio int) returns jsonb
+language plpgsql immutable as $$
+declare t int := p_inicio; p jsonb; out jsonb := '[]'::jsonb;
+begin
+  for p in select * from jsonb_array_elements(p_pasos) loop
+    out := out || jsonb_build_array(jsonb_build_object(
+      'k', p->>'k', 'label', p->>'label', 'res', p->'res', 'start', t, 'end', t + (p->>'min')::int));
+    t := t + (p->>'min')::int;
+  end loop;
+  return out;
+end $$;
+
+-- ¿Entran estos tramos ese día? Devuelve null si sí, o el motivo si no.
+create or replace function public.chequear(p_fecha date, p_tramos jsonb, p_ignorar uuid default null) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare
+  a int; z int; tr jsonb; r text; cap int; carga int; nombre_r text;
+begin
+  if cardinality(franjas(p_fecha)) = 0
+     or exists (select 1 from bloqueos where fecha = p_fecha and dia_entero) then
+    return 'cerrado';
+  end if;
+  a := (p_tramos->0->>'start')::int;
+  z := (p_tramos->-1->>'end')::int;
+  if not exists (select 1 from unnest(franjas(p_fecha)) f where a >= lower(f) and z <= upper(f)) then
+    return 'fuera de horario';
+  end if;
+  for tr in select * from jsonb_array_elements(p_tramos) loop
+    for r in select * from jsonb_array_elements_text(tr->'res') loop
+      select cupo, corto into cap, nombre_r from recursos where id = r;
+      if cap is null then return 'equipo desconocido'; end if;
+      if exists (select 1 from bloqueos b where b.fecha = p_fecha and not b.dia_entero
+                 and (b.recurso = 'all' or b.recurso = r)
+                 and b.inicio < (tr->>'end')::int and b.fin > (tr->>'start')::int) then
+        return nombre_r || ' bloqueado';
+      end if;
+      -- Ocupación máxima del equipo dentro del tramo.
+      with seg as (
+        select greatest((x->>'start')::int, (tr->>'start')::int) s, least((x->>'end')::int, (tr->>'end')::int) e
+        from turnos t, jsonb_array_elements(t.tramos) x
+        where t.fecha = p_fecha and t.estado <> 'cancelado' and t.id is distinct from p_ignorar
+          and x->'res' ? r
+          and (x->>'start')::int < (tr->>'end')::int and (x->>'end')::int > (tr->>'start')::int
+      )
+      select coalesce(max((select count(*) from seg s2 where s2.s <= p.s and s2.e > p.s)), 0)
+        into carga from seg p;
+      if carga + 1 > cap then return nombre_r || ' completo'; end if;
+    end loop;
+  end loop;
+  return null;
+end $$;
+
+-- Un solo cambio de agenda por día a la vez, para que dos personas no se pisen el último lugar.
+create or replace function public.trabar_dia(d date) returns void
+language sql as $$ select pg_advisory_xact_lock(hashtext('simviosis-turnos-' || d::text)) $$;
+
+create or replace function public.minutos_hasta(p_fecha date, p_inicio int) returns numeric
+language sql stable as $$
+  select extract(epoch from ((p_fecha + make_interval(mins => p_inicio)) - public.ahora_ar())) / 60
+$$;
+
+-- =====================================================================
+-- Altas de usuarios
+-- =====================================================================
+-- Al crearse un usuario (Google, Apple o mail) se vincula con su ficha si el host
+-- ya lo había dado de alta con ese mail; si no, se crea una ficha "nuevo".
+create or replace function public.al_crear_usuario() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare em text := lower(coalesce(new.email, ''));
+begin
+  if em = '' then return new; end if;
+  update clientes set user_id = new.id where email = em and user_id is null;
+  if not found then
+    insert into clientes (user_id, email, nombre)
+    values (new.id, em, nullif(coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', ''), ''))
+    on conflict (email) do nothing;
+  end if;
+  return new;
+end $$;
+
+create trigger al_crear_usuario after insert on auth.users
+  for each row execute function public.al_crear_usuario();
+
+-- El primero que lo pida queda como dueño, solo mientras no haya ningún host.
+create or replace function public.soy_el_dueno() returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.mi_email() = '' then raise exception 'Tenés que iniciar sesión'; end if;
+  lock table hosts in exclusive mode;
+  if exists (select 1 from hosts) then return false; end if;
+  insert into hosts (email, nombre, dueno) values (public.mi_email(), 'Dueño', true);
+  return true;
+end $$;
+
+create or replace function public.hay_hosts() returns boolean
+language sql stable security definer set search_path = public as $$ select exists (select 1 from hosts) $$;
+
+-- ---------- Cliente: sus propios datos ----------
+create or replace function public.guardar_mis_datos(p_nombre text, p_edad int, p_celular text, p_acepta boolean default null)
+returns public.clientes
+language plpgsql security definer set search_path = public as $$
+declare c clientes;
+begin
+  if coalesce(trim(p_nombre), '') = '' or p_edad is null or coalesce(trim(p_celular), '') = '' then
+    raise exception 'Completá nombre, edad y celular';
+  end if;
+  update clientes set nombre = trim(p_nombre), edad = p_edad, celular = trim(p_celular),
+    acepto_terminos_at = case when p_acepta then coalesce(acepto_terminos_at, now()) else acepto_terminos_at end
+  where user_id = auth.uid() returning * into c;
+  if c.id is null then raise exception 'No encontramos tu ficha'; end if;
+  return c;
+end $$;
+
+-- p_pedido: id de protocolo, 'sueltas' o 'invitado'
+create or replace function public.elegir_alta(p_pedido text) returns public.clientes
+language plpgsql security definer set search_path = public as $$
+declare c clientes;
+begin
+  if p_pedido <> 'invitado' and p_pedido <> 'sueltas' and not exists (select 1 from protocolos where id = p_pedido) then
+    raise exception 'Protocolo inválido';
+  end if;
+  update clientes set
+    estado = case when p_pedido = 'invitado' then 'invitado' else 'pendiente' end,
+    pedido = case when p_pedido = 'invitado' then pedido else p_pedido end
+  where user_id = auth.uid() and estado in ('nuevo', 'invitado', 'pendiente')
+  returning * into c;
+  if c.id is null then raise exception 'Tu cuenta ya está activa'; end if;
+  return c;
+end $$;
+
+-- Apple exige poder borrar la cuenta desde la app.
+create or replace function public.borrar_mi_cuenta() returns void
+language plpgsql security definer set search_path = public, auth as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'Tenés que iniciar sesión'; end if;
+  delete from public.clientes where user_id = uid;
+  delete from auth.users where id = uid;
+end $$;
+
+-- =====================================================================
+-- Turnos
+-- =====================================================================
+create or replace function public.reservar(
+  p_oferta text, p_fecha date, p_inicio int,
+  p_cliente uuid default null, p_omitir int[] default '{}', p_libre uuid default null
+) returns public.turnos
+language plpgsql security definer set search_path = public as $$
+declare
+  v_host boolean := es_host();
+  cid uuid := coalesce(case when v_host then p_cliente end, mi_cliente_id());
+  c clientes; o ofertas; l libres;
+  v_pasos jsonb; v_omitidos jsonb := '[]'::jsonb; v_tramos jsonb; v_plan boolean; v_motivo text; t turnos; v_nombre text;
+begin
+  select * into c from clientes where id = cid;
+  if c.id is null then raise exception 'No encontramos la ficha del cliente'; end if;
+  if c.estado <> 'activo' then raise exception 'La cuenta todavía no está habilitada para reservar'; end if;
+  if c.protocolo is not null and c.proximo_pago is not null and c.proximo_pago < ahora_ar()::date then
+    raise exception 'Membresía vencida: hay que registrar el pago para volver a reservar';
+  end if;
+  if not v_host and minutos_hasta(p_fecha, p_inicio) < 0 then raise exception 'Ese horario ya pasó'; end if;
+
+  if p_libre is not null then
+    select * into l from libres where id = p_libre and cliente_id = cid and usado_en is null for update;
+    if l.id is null then raise exception 'Esa terapia libre ya no está disponible'; end if;
+    if semana(p_fecha) <> l.semana then raise exception 'La terapia libre se usa en la misma semana'; end if;
+    v_pasos := jsonb_build_array(l.paso); v_plan := false;
+    v_nombre := (l.paso->>'label') || ' · libre de tu bloque';
+  else
+    select * into o from ofertas where id = p_oferta;
+    if o.id is null then raise exception 'Terapia inexistente'; end if;
+    v_plan := o.protocolo_id is not null;
+    if v_plan and o.protocolo_id is distinct from c.protocolo then raise exception 'Ese bloque no es de tu protocolo'; end if;
+    select coalesce(jsonb_agg(x order by i), '[]'::jsonb) into v_pasos
+      from jsonb_array_elements(o.pasos) with ordinality e(x, i) where not ((i - 1)::int = any(p_omitir));
+    select coalesce(jsonb_agg(x order by i), '[]'::jsonb) into v_omitidos
+      from jsonb_array_elements(o.pasos) with ordinality e(x, i) where (i - 1)::int = any(p_omitir);
+    if jsonb_array_length(v_pasos) = 0 then raise exception 'Elegí al menos una terapia del bloque'; end if;
+    if jsonb_array_length(v_omitidos) > 0 and not v_plan then raise exception 'Solo se pueden destildar terapias de un bloque'; end if;
+    v_nombre := case when v_plan then (select p.nombre from protocolos p where id = o.protocolo_id) || ' · ' || o.bloque else o.nombre end;
+  end if;
+
+  perform trabar_dia(p_fecha);
+  if v_plan and (select count(*) from turnos where cliente_id = cid and del_plan and estado <> 'cancelado'
+               and semana(fecha) = semana(p_fecha)) >= 3 then
+    raise exception 'Ya usaste las 3 sesiones de esa semana';
+  end if;
+  v_tramos := armar_tramos(v_pasos, p_inicio);
+  v_motivo := chequear(p_fecha, v_tramos);
+  if v_motivo is not null then raise exception 'Ese horario ya no está disponible (%)', v_motivo; end if;
+
+  insert into turnos (cliente_id, fecha, inicio, fin, oferta_id, nombre, del_plan, pasos, tramos)
+  values (cid, p_fecha, p_inicio, (v_tramos->-1->>'end')::int, coalesce(p_oferta, 'libre'), v_nombre, v_plan, v_pasos, v_tramos)
+  returning * into t;
+
+  if l.id is not null then update libres set usado_en = t.id where id = l.id; end if;
+  insert into libres (cliente_id, semana, paso, origen)
+    select cid, semana(p_fecha), x, t.id from jsonb_array_elements(v_omitidos) x;
+  return t;
+end $$;
+
+create or replace function public.mover_turno(p_id uuid, p_fecha date, p_inicio int) returns public.turnos
+language plpgsql security definer set search_path = public as $$
+declare v_host boolean := es_host(); t turnos; v_tramos jsonb; v_motivo text;
+begin
+  select * into t from turnos where id = p_id;
+  if t.id is null or (not v_host and t.cliente_id is distinct from mi_cliente_id()) then raise exception 'Turno inexistente'; end if;
+  if t.estado <> 'reservado' and not v_host then raise exception 'Ese turno ya no se puede cambiar'; end if;
+  if not v_host and minutos_hasta(t.fecha, t.inicio) < 120 then
+    raise exception 'Faltan menos de 2 horas: ya no se puede cambiar';
+  end if;
+  if not v_host and minutos_hasta(p_fecha, p_inicio) < 0 then raise exception 'Ese horario ya pasó'; end if;
+  if t.del_plan and semana(p_fecha) <> semana(t.fecha) and (select count(*) from turnos where cliente_id = t.cliente_id
+      and del_plan and estado <> 'cancelado' and semana(fecha) = semana(p_fecha)) >= 3 then
+    raise exception 'Ya hay 3 sesiones en esa semana';
+  end if;
+  perform trabar_dia(least(p_fecha, t.fecha));
+  perform trabar_dia(greatest(p_fecha, t.fecha));
+  v_tramos := armar_tramos(t.pasos, p_inicio);
+  v_motivo := chequear(p_fecha, v_tramos, t.id);
+  if v_motivo is not null then raise exception 'No entra en ese horario (%)', v_motivo; end if;
+  update turnos set fecha = p_fecha, inicio = p_inicio, fin = (v_tramos->-1->>'end')::int, tramos = v_tramos
+    where id = p_id returning * into t;
+  return t;
+end $$;
+
+create or replace function public.cancelar_turno(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_host boolean := es_host(); t turnos;
+begin
+  select * into t from turnos where id = p_id;
+  if t.id is null or (not v_host and t.cliente_id is distinct from mi_cliente_id()) then raise exception 'Turno inexistente'; end if;
+  if not v_host and (t.estado <> 'reservado' or minutos_hasta(t.fecha, t.inicio) < 120) then
+    raise exception 'Faltan menos de 2 horas: ya no se puede cancelar';
+  end if;
+  update turnos set estado = 'cancelado' where id = p_id;
+  update libres set usado_en = null where usado_en = p_id;
+  delete from libres where origen = p_id and usado_en is null;
+end $$;
+
+-- Host: asistió / no vino / volver a reservado.
+create or replace function public.marcar_turno(p_id uuid, p_estado text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not es_host() then raise exception 'Solo para hosts'; end if;
+  if p_estado not in ('reservado', 'asistio', 'ausente') then raise exception 'Estado inválido'; end if;
+  update turnos set estado = p_estado where id = p_id and estado <> 'cancelado';
+end $$;
+
+create or replace function public.eliminar_turno(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not es_host() then raise exception 'Solo para hosts'; end if;
+  update libres set usado_en = null where usado_en = p_id;
+  delete from turnos where id = p_id;
+end $$;
+
+-- Ocupación de un día sin datos personales: lo que necesita el celular para mostrar horarios libres.
+create or replace function public.ocupacion(p_desde date, p_hasta date)
+returns table (turno uuid, fecha date, tramos jsonb)
+language sql stable security definer set search_path = public as $$
+  select id, fecha, tramos from turnos
+  where fecha between p_desde and p_hasta and estado <> 'cancelado' and auth.uid() is not null
+$$;
+
+-- Host: registrar pago (nueva fecha de vencimiento) y habilitar.
+create or replace function public.registrar_pago(p_cliente uuid, p_proximo date) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not es_host() then raise exception 'Solo para hosts'; end if;
+  update clientes set proximo_pago = p_proximo where id = p_cliente;
+end $$;
+
+-- =====================================================================
+-- Permisos (Row Level Security)
+-- =====================================================================
+alter table public.recursos enable row level security;
+alter table public.protocolos enable row level security;
+alter table public.ofertas enable row level security;
+alter table public.hosts enable row level security;
+alter table public.clientes enable row level security;
+alter table public.bloqueos enable row level security;
+alter table public.turnos enable row level security;
+alter table public.libres enable row level security;
+alter table public.registros enable row level security;
+
+create policy "catalogo visible" on public.recursos for select using (true);
+create policy "catalogo visible" on public.protocolos for select using (true);
+create policy "catalogo visible" on public.ofertas for select using (true);
+
+create policy "hosts ven el equipo" on public.hosts for select using (es_host() or email = mi_email());
+create policy "hosts suman hosts" on public.hosts for insert with check (es_host() and not dueno);
+create policy "hosts quitan hosts" on public.hosts for delete using (es_host() and not dueno);
+
+create policy "cliente ve su ficha" on public.clientes for select using (user_id = auth.uid() or es_host());
+create policy "host da altas" on public.clientes for insert with check (es_host());
+create policy "host edita clientes" on public.clientes for update using (es_host()) with check (es_host());
+create policy "host borra clientes" on public.clientes for delete using (es_host());
+
+create policy "bloqueos visibles" on public.bloqueos for select using (auth.uid() is not null);
+create policy "host bloquea" on public.bloqueos for insert with check (es_host());
+create policy "host desbloquea" on public.bloqueos for delete using (es_host());
+
+-- Turnos: se leen los propios (o todos si sos host). Se escriben solo con las funciones de arriba.
+create policy "ver turnos" on public.turnos for select using (cliente_id = mi_cliente_id() or es_host());
+create policy "ver libres" on public.libres for select using (cliente_id = mi_cliente_id() or es_host());
+
+create policy "ver registros" on public.registros for select using (cliente_id = mi_cliente_id() or es_host());
+create policy "cargar registro" on public.registros for insert with check (cliente_id = mi_cliente_id());
+create policy "borrar registro" on public.registros for delete using (cliente_id = mi_cliente_id());
+
+-- Las funciones internas no se llaman desde afuera.
+revoke execute on function public.chequear(date, jsonb, uuid) from public, anon, authenticated;
+revoke execute on function public.trabar_dia(date) from public, anon, authenticated;
+revoke execute on function public.al_crear_usuario() from public, anon, authenticated;
+
+-- =====================================================================
+-- Catálogo inicial (generado desde demo/engine.js)
+-- =====================================================================
+insert into public.recursos (id, nombre, corto, cupo, color) values
+  ('hiper', 'Cámara hiperbárica', 'Hiperbárica', 1, '#00D96C'),
+  ('luz', 'Luz roja e infrarroja', 'Luz roja', 2, '#E43A22'),
+  ('botas', 'Botas de compresión', 'Botas', 2, '#1756E6'),
+  ('sauna', 'Sauna seco', 'Sauna', 3, '#5B25DB'),
+  ('crio', 'Crioterapia', 'Crio', 3, '#1E8BFF');
+insert into public.protocolos (id, nombre, nombre_largo, orden) values
+  ('longevidad', 'Longevidad', 'Membresía Longevidad', 1),
+  ('deporte', 'Rendimiento deportivo', 'Membresía Rendimiento deportivo', 2),
+  ('estetica', 'Estética', 'Membresía Estética', 3),
+  ('restored', 'Restored Athletic', 'Restored Athletic', 4),
+  ('tissue', 'Tissue Repair', 'Tissue Repair', 5);
+insert into public.ofertas (id, protocolo_id, nombre, bloque, pasos, orden) values
+  ('t-hiper', null, 'Cámara hiperbárica', null, '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70}]'::jsonb, 1),
+  ('t-luz', null, 'Luz roja e infrarroja', null, '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 2),
+  ('t-sauna', null, 'Sauna seco', null, '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":30}]'::jsonb, 3),
+  ('t-botas', null, 'Botas de compresión', null, '[{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 4),
+  ('t-crio', null, 'Crioterapia', null, '[{"k":"crio","label":"Crioterapia","res":["crio"],"min":10}]'::jsonb, 5),
+  ('t-contraste', null, 'Terapia de contraste', null, '[{"k":"contraste","label":"Contraste","res":["sauna","crio"],"min":25}]'::jsonb, 6),
+  ('lon-1', 'longevidad', 'Longevidad · Bloque 1', 'Bloque 1', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 7),
+  ('lon-2', 'longevidad', 'Longevidad · Bloque 2', 'Bloque 2', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 8),
+  ('lon-3', 'longevidad', 'Longevidad · Bloque 3', 'Bloque 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3}]'::jsonb, 9),
+  ('dep-1', 'deporte', 'Rendimiento deportivo · Bloque 1', 'Bloque 1', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 10),
+  ('dep-2', 'deporte', 'Rendimiento deportivo · Bloque 2', 'Bloque 2', '[{"k":"contraste","label":"Contraste","res":["sauna","crio"],"min":25},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":30}]'::jsonb, 11),
+  ('dep-3', 'deporte', 'Rendimiento deportivo · Bloque 3', 'Bloque 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 12),
+  ('est-1', 'estetica', 'Estética · Bloque 1', 'Bloque 1', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3}]'::jsonb, 13),
+  ('est-2', 'estetica', 'Estética · Bloque 2', 'Bloque 2', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 14),
+  ('est-3', 'estetica', 'Estética · Bloque 3', 'Bloque 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 15),
+  ('res-1', 'restored', 'Restored Athletic · Sesión', 'Sesión', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 16),
+  ('tis-1', 'tissue', 'Tissue Repair · Sesión', 'Sesión', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":90},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 17);
