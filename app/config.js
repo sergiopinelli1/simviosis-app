@@ -4,8 +4,8 @@
 //   supabaseKey: la clave "anon public" (o "publishable"). Es pública: está pensada para ir en la app.
 // NUNCA pongas acá la clave "service_role" ni "secret".
 window.SIMVIOSIS_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: '',
+  supabaseUrl: 'https://rzkxnjzuyiuunkgodhln.supabase.co',
+  supabaseKey: 'sb_publishable_do4VO3DSpHk2KCPA9_g1eg_8Dnz0-El',
   google: false, // poner true cuando Google esté activado en Supabase
   apple: false   // activar cuando haya cuenta de Apple Developer
 };
