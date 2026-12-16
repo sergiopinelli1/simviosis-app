@@ -150,6 +150,7 @@ input.bad{border-color:#E43A22!important}
 .wbar div{height:10px;border-radius:9px;background:var(--soft)}.wbar i{display:block;height:100%;border-radius:9px}
 .wbar b{text-align:right;font-weight:600}
 .hrow{display:flex!important;align-items:center;justify-content:space-between;gap:12px}.hd{width:12px;height:12px;border-radius:50%;flex:none}
+.opt.lockd{opacity:.6}.st.pend{background:#1756E6;color:#fff}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -306,7 +307,7 @@ input.bad{border-color:#E43A22!important}
 <script>
 {
 const E = SimEngine, R = E.RES;
-const KEY = 'simviosis-demo-v4';
+const KEY = 'simviosis-demo-v5';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => '$' + n.toLocaleString('es-AR');
@@ -395,6 +396,10 @@ function vInicio() {
   const pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
   let h = `<div class="row sp"><h1>hola, <span class="acc">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos">${esc(c.name[0])}</button></div><p class="mute sm" style="margin:0">${nice(d)}</p>`;
   if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder sacar turnos.</div>`;
+  if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
+  else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés.</div><button class="btn" style="background:#fff;color:#000" data-go="registro">Ir al registro</button></div>
+    <h2 class="cap">Hacete socio</h2>${planCards(ui.pick, false)}<button class="btn" id="pickGo" ${ui.pick && ui.pick !== 'sueltas' ? '' : 'disabled'}>Pedir el alta</button>`;
+  if (c.pending || c.guest) return h + '';
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / 3</span></div><div class="k">sesiones disponibles esta semana</div></div></div>
@@ -421,6 +426,12 @@ function vReservar() {
     const lock = `<div class="warn" style="margin-top:16px"><b>${ui.flow?.hostFor ? esc(c.name) + ' tiene la membresía vencida' : 'Tu membresía está vencida'} desde el ${nice(c.nextPay)}.</b> ${ui.flow?.hostFor ? 'Habilitalo desde Clientes para poder darle turnos.' : 'No podés reservar hasta que renueves el pago en recepción.'}</div>`;
     if (!ui.flow?.hostFor) return '<h1>reservá tu <span class="acc">turno</span></h1>' + lock;
     return `<h1>nuevo turno</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>` + lock + '<button class="btn ghost" id="cancelFlow">Volver</button>';
+  }
+  if (!ui.flow?.hostFor && (c.guest || c.pending)) {
+    return '<h1>reservá tu <span class="acc">turno</span></h1>' + (c.pending
+      ? `<div class="warn" style="margin-top:16px"><b>Tu alta está pendiente.</b> Pediste ${c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]}. Apenas recepción te habilite vas a poder reservar.</div>`
+      : `<div class="card"><span class="cap mute">Sos invitado</span><div style="font-weight:600;margin-top:2px">Reservar es para socios de Simviosis</div><div class="mute xs">Elegí un protocolo y te contactamos para darte el alta.</div></div>`)
+      + '<h2 class="cap">Protocolos</h2>' + planCards(null, true) + (c.guest ? '<button class="btn" data-go="inicio">Quiero ser socio</button>' : '');
   }
   const f = ui.flow || (ui.flow = { tab: c.plan ? 'plan' : 'sueltas', offer: null, date: null, slot: null });
   if (!f.date) f.date = openDays(14).find(isOpen);
@@ -557,11 +568,13 @@ function vClientes() {
   const list = S.clients.filter(c => !q || (c.full || c.name).toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
   const venc = S.clients.filter(overdue).length;
   let h = `<div class="row sp"><h1>clientes</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newCli">+ Alta</button></div>`;
+  const pend = S.clients.filter(c => c.pending);
+  if (pend.length) h += `<div class="card"><span class="cap mute">Altas pendientes</span>` + pend.map(c => `<div class="hrow" style="padding:8px 0"><div><b>${esc(c.full || c.name)}</b><div class="mute xs">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div></div><button class="btn" style="width:auto;margin:0;padding:0 16px;min-height:40px" data-approve="${c.id}">Aprobar</button></div>`).join('') + '</div>';
   if (venc) h += `<div class="warn"><b>${venc} membresía${venc > 1 ? 's' : ''} vencida${venc > 1 ? 's' : ''}.</b> Esos clientes no pueden reservar hasta que los habilites.</div>`;
   h += `<label class="f">Buscar<input id="cq" value="${esc(ui.q || '')}" placeholder="Nombre o mail"></label>`;
   h += list.map(c => {
     const used = E.weekUsed(S, c.id, d), ov = overdue(c);
-    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/3 esta semana</span>` : `<span class="st">${c.self ? 'Nuevo · ' : ''}Sin protocolo</span>`}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : 'Solo terapias sueltas' + (c.self ? ' · se registró desde la app' : '')}</div></button>`;
+    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/3 esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.self ? 'Nuevo · ' : ''}Sin protocolo</span>`}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : 'Solo terapias sueltas' + (c.self ? ' · se registró desde la app' : '')}</div></button>`;
   }).join('');
   h += '<button class="btn ghost" id="reset">Reiniciar datos de la demo</button><p class="tiny">Datos de ejemplo. Se guardan solo en este navegador.</p>';
   return h;
@@ -570,10 +583,12 @@ function vCliente(id) {
   const isNew = id === 'new';
   const c = isNew ? (ui.draft || (ui.draft = { full: '', email: '', phone: '', plan: 'longevidad', nextPay: addMonth(today()) })) : S.clients.find(x => x.id === id);
   const ov = overdue(c);
-  const opts = '<option value="">Sin protocolo (solo sueltas)</option>' + Object.keys(E.CIRCUITOS).map(k => `<option value="${k}" ${c.plan === k ? 'selected' : ''}>${PLAN_NAMES[k]}</option>`).join('');
+  const cur = c.guest ? 'guest' : (c.plan || '');
+  const opts = `<option value="guest" ${cur === 'guest' ? 'selected' : ''}>Invitado (solo registro)</option><option value="" ${cur === '' ? 'selected' : ''}>Sin protocolo (solo sueltas)</option>` + Object.keys(E.CIRCUITOS).map(k => `<option value="${k}" ${c.plan === k ? 'selected' : ''}>${PLAN_NAMES[k]}</option>`).join('');
   let h = `<h1>${isNew ? 'alta de <span class="acc">cliente</span>' : esc(c.full || c.name)}</h1>`;
   if (!isNew) {
     const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
+    if (c.pending) h += `<div class="card"><span class="cap mute">Pidió el alta</span><div style="font-weight:600">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><button class="btn" data-approve="${c.id}">Aprobar y habilitar</button><p class="note">O elegí otro protocolo abajo.</p></div>`;
     h += `<p class="mute sm" style="margin:0">${esc(c.email || '')}${c.phone ? ' · ' + esc(c.phone) : ''}${c.age ? ' · ' + esc(c.age) + ' años' : ''}${abs ? ' · ' + abs + ' ausente' + (abs > 1 ? 's' : '') : ''}</p>`;
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
@@ -658,7 +673,7 @@ function pfFields(c, show) {
 }
 function vDatos() {
   const c = me();
-  return `<div class="auth">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 1 de 1</span><h1 class="ah" style="margin-top:6px">completá tus <span class="acc">datos</span></h1><p class="mute sm">Los necesitamos para tus turnos. Todos son obligatorios.</p>${pfFields(c, ui.tried)}<button class="btn" id="pfDone">Empezar</button></div>`;
+  return `<div class="auth">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 1 de ${me().onb ? 2 : 1}</span><h1 class="ah" style="margin-top:6px">completá tus <span class="acc">datos</span></h1><p class="mute sm">Los necesitamos para tus turnos. Todos son obligatorios.</p>${pfFields(c, ui.tried)}<button class="btn" id="pfDone">Empezar</button></div>`;
 }
 const LOGT = [['sauna', 'Sauna'], ['crio', 'Crio / agua fría'], ['luz', 'Luz roja'], ['botas', 'Compresión'], ['hiper', 'Hiperbárica'], ['contraste', 'Contraste']];
 const logColor = k => k === 'contraste' ? 'linear-gradient(135deg,#1E8BFF,#5B25DB)' : R[k].color;
@@ -681,13 +696,24 @@ function vRegistro() {
   return h;
 }
 setInterval(() => { const el = document.getElementById('tmv'); if (el && ui.tm && ui.tm.run) el.textContent = mmss(tmSecs()); }, 250);
+const PLAN_DESC = { longevidad: 'Optimización celular a largo plazo', deporte: 'Recuperación muscular más rápida', estetica: 'Piel, inflamación y colágeno', restored: 'Recuperación para deportistas', tissue: 'Reparación de tejidos' };
+function planCards(sel, locked) {
+  return Object.entries(E.CIRCUITOS).map(([k, c]) => `<button class="opt ${sel === k ? 'on' : ''} ${locked ? 'lockd' : ''}" data-pick="${k}"><div class="row sp"><b>${PLAN_NAMES[k]}</b>${locked ? '<span class="cap">🔒 Socios</span>' : `<span class="mute xs">${c.blocks.length} bloque${c.blocks.length > 1 ? 's' : ''}</span>`}</div><div class="mute xs">${PLAN_DESC[k]}</div>${stepsDots(c.blocks[0].steps)}</button>`).join('');
+}
+function vElegir() {
+  const sel = ui.pick;
+  return `<div class="auth" style="min-height:0">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 2 de 2</span><h1 class="ah" style="margin-top:6px">¿cómo vas a usar <span class="acc">simviosis</span>?</h1><p class="mute sm">Si sos socio, elegí tu membresía o protocolo. Recepción la confirma y te habilita.</p>
+    ${planCards(sel)}<button class="opt ${sel === 'sueltas' ? 'on' : ''}" data-pick="sueltas"><b>Terapias sueltas</b><div class="mute xs">Sin membresía, reservo cada sesión.</div></button>
+    <button class="btn" id="pickGo" ${sel ? '' : 'disabled'}>Pedir el alta</button>
+    <button class="btn line" id="asGuest">Entrar como invitado</button><p class="note" style="text-align:center">Como invitado registrás tus terapias donde estés. Podés hacerte socio cuando quieras.</p></div>`;
+}
 /* ---------- render ---------- */
 const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Turnos'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['equipo', 'Equipo']] };
 const VIEWS = { registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, equipo: vEquipo };
 function render(keepScroll) {
   if (!ui.view || !NAV[S.role].some(n => n[0] === ui.view) && !(ui.view === 'reservar' && ui.flow)) ui.view = NAV[S.role][0][0];
   const y = scrollY, gx = $('.gridwrap')?.scrollLeft;
-  const gate = S.role === 'cliente' && (!S.session ? vLogin : Object.keys(pfErrors(me())).length && !ui.prof ? vDatos : null);
+  const gate = S.role === 'cliente' && (!S.session ? vLogin : Object.keys(pfErrors(me())).length && !ui.prof ? vDatos : me().onb ? vElegir : null);
   document.body.classList.toggle('gated', !!gate); document.body.classList.toggle('login', gate === vLogin);
   $('#main').innerHTML = gate ? gate() : VIEWS[ui.view]();
   $('#nav').innerHTML = NAV[S.role].map(([k, l]) => `<button data-go="${k}" class="${ui.view === k ? 'on' : ''}">${l}</button>`).join('');
@@ -711,6 +737,10 @@ document.addEventListener('click', e => {
   const ds = t.dataset, f = ui.flow;
   if (t.id === 'r-cliente' || t.id === 'r-host') { S.role = t.id.slice(2); ui.view = null; ui.flow = null; ui.sheet = null; render(); return; }
   if (ds.go) return go(ds.go);
+  if (ds.pick) { ui.pick = ds.pick; return render(true); }
+  if (t.id === 'pickGo') { const c = me(); if (!ui.pick) return; c.pending = ui.pick; c.guest = false; c.onb = false; ui.pick = null; toast('Listo, pediste el alta. Te avisamos cuando te habiliten'); ui.view = 'inicio'; render(); scrollTo(0, 0); return; }
+  if (t.id === 'asGuest') { const c = me(); c.guest = true; c.onb = false; c.pending = null; toast('Entraste como invitado'); ui.view = 'registro'; render(); scrollTo(0, 0); return; }
+  if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve); if (c.pending !== 'sueltas') { c.plan = c.pending; c.nextPay = addMonth(today()); } c.pending = null; c.guest = false; c.self = false; toast(c.name + ' habilitado' + (c.plan ? ' hasta el ' + nice(c.nextPay) : '')); return render(true); }
   if (ds.lk) { ui.lk = ds.lk; return render(true); }
   if (t.id === 'tmGo') { ui.tm = { acc: 0, t0: Date.now(), run: true }; return render(true); }
   if (t.id === 'tmPause') { const m = ui.tm; if (m.run) { m.acc = tmSecs(); m.run = false; } else { m.t0 = Date.now(); m.run = true; } return render(true); }
@@ -724,7 +754,7 @@ document.addEventListener('click', e => {
   const login = mail => {
     const ex = mail && S.clients.find(x => (x.email || '').toLowerCase() === mail.toLowerCase());
     if (ex) S.me = ex.id;
-    else if (mail && mail !== 'martina.gomez@gmail.com') { const id = 'c' + Date.now(); S.clients.push({ id, name: '', full: '', age: '', phone: '', email: mail, plan: null, nextPay: null, self: true }); S.me = id; }
+    else if (mail && mail !== 'martina.gomez@gmail.com') { const id = 'c' + Date.now(); S.clients.push({ id, name: '', full: '', age: '', phone: '', email: mail, plan: null, nextPay: null, self: true, onb: true }); S.me = id; }
     else { S.me = 'c1'; Object.assign(me(), { full: '', age: '', phone: '', email: mail || me().email }); } S.session = true; ui.tried = false; ui.view = 'inicio'; render(); scrollTo(0, 0); };
   if (ds.login) return login(ds.login === 'google' ? 'martina.gomez@gmail.com' : '');
   if (t.id === 'lgo') { const m = $('#lmail').value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); return login(m); }
@@ -780,8 +810,8 @@ document.addEventListener('click', e => {
   if (t.id === 'reset') { S = seed(); S.role = 'host'; ui.flow = null; toast('Demo reiniciada'); return render(); }
 });
 document.addEventListener('change', e => {
-  const id = e.target.id, v = e.target.value;
-  if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') { c.self = false; toast(v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(c.nextPay) : 'Ahora sin protocolo'); } } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
+  const id = e.target.id; let v = e.target.value;
+  if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.guest = v === 'guest'; c.pending = null; if (v === 'guest') v = ''; c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') { c.self = false; toast(v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(c.nextPay) : c.guest ? 'Ahora es invitado' : 'Ahora sin protocolo'); } } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
   if (id === 'who') { S.me = v; return render(true); }
   if (id === 'hostClient') { const c = S.clients.find(x => x.id === v); Object.assign(ui.flow, { hostFor: v, tab: c.plan ? 'plan' : 'sueltas', offer: null, slot: null }); return render(true); }
   if (id === 'bres') { ui.blk.res = v; return render(true); }
