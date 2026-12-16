@@ -437,6 +437,11 @@ function vCliente(id) {
   }
   h += `<label class="f">Protocolo<select id="cplan">${opts}</select></label>`;
   if (isNew) h += `<label class="f">Habilitado hasta (próximo pago)<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label>`;
+  if (!isNew) {
+    const bs = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado').sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
+    h += '<h2 class="cap">Turnos</h2>' + (bs.length ? bs.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>`).join('') : '<p class="mute">Sin turnos.</p>');
+    h += '<button class="btn" id="newBkFor">+ Darle un turno</button>';
+  }
   h += isNew ? '<button class="btn" id="saveCli">Dar de alta</button>' : '';
   h += '<button class="btn ghost" id="backCli">Volver</button>';
   return h;
@@ -448,7 +453,8 @@ function sheetBk(id) {
   return `<div class="grab"></div><div class="row sp"><h2 style="margin:0">${esc(c.name)}</h2><span class="st ${b.status}">${b.status}</span></div>
   <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : 'suelta'}</div>
   ${timeline(stepsOf(b), b.start)}
-  <div class="grid2"><button class="btn ghost" style="margin:0" data-mark="asistio">Asistió</button><button class="btn ghost" style="margin:0" data-mark="ausente">No vino</button></div>
+  <div class="grid2"><button class="btn ${b.status === 'asistio' ? '' : 'ghost'}" style="margin:0" data-mark="asistio">${b.status === 'asistio' ? '✓ ' : ''}Asistió</button><button class="btn ${b.status === 'ausente' ? 'danger' : 'ghost'}" style="margin:0" data-mark="ausente">${b.status === 'ausente' ? '✓ ' : ''}No vino</button></div>
+  ${b.status === 'asistio' || b.status === 'ausente' ? '<button class="link" style="display:block;margin:10px auto 0" data-mark="reservado">Me equivoqué: desmarcar</button>' : ''}
   <p class="note">"No vino" mantiene la sesión descontada${b.plan ? ' de su semana' : ''}.</p>
   <button class="btn" id="moveBk">Mover turno</button>
   <button class="btn danger" id="delBk">${ui.confirmDel ? 'Tocá de nuevo para eliminar' : 'Eliminar turno'}</button>
@@ -576,9 +582,10 @@ document.addEventListener('click', e => {
   if (ds.cancel) { const b = S.bookings.find(x => x.id === ds.cancel); if (!E.canChange(b, new Date())) return toast('Ya no se puede cancelar'); b.status = 'cancelado'; release(b); toast('Turno cancelado' + (b.plan ? ', la sesión vuelve a tu semana' : '')); return render(true); }
   if (ds.hday) { ui.hostDay = ds.hday; return render(); }
   if (ds.bk) { ui.sheet = ds.bk; ui.confirmDel = false; return render(true); }
-  if (ds.mark) { const b = S.bookings.find(x => x.id === ui.sheet); b.status = ds.mark; toast(ds.mark === 'ausente' ? 'Marcado ausente: la sesión queda descontada' : 'Asistencia registrada'); return render(true); }
+  if (ds.mark) { const b = S.bookings.find(x => x.id === ui.sheet); b.status = ds.mark; toast(ds.mark === 'ausente' ? 'Marcado ausente: la sesión queda descontada' : ds.mark === 'asistio' ? 'Asistencia registrada' : 'Marca quitada'); return render(true); }
   if (t.id === 'delBk') { if (!ui.confirmDel) { ui.confirmDel = true; return render(true); } release(S.bookings.find(x => x.id === ui.sheet)); S.bookings = S.bookings.filter(x => x.id !== ui.sheet); ui.sheet = null; ui.confirmDel = false; toast('Turno eliminado, el horario quedó libre'); return render(true); }
   if (t.id === 'moveBk') { const b = S.bookings.find(x => x.id === ui.sheet); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, host: true }; ui.sheet = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
+  if (t.id === 'newBkFor') { const c = S.clients.find(x => x.id === ui.cli); ui.flow = { hostFor: c.id, host: true, tab: c.plan ? 'plan' : 'sueltas', offer: null, date: null, slot: null }; ui.cli = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (t.id === 'newBk') { ui.flow = { hostFor: S.clients[0].id, host: true, tab: S.clients[0].plan ? 'plan' : 'sueltas', offer: null, date: isOpen(ui.hostDay) ? ui.hostDay : null, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.bday) { ui.blk.date = ds.bday; return render(true); }
   if (t.id === 'addBlk') { const k = ui.blk; S.blocks.push({ id: 'k' + Date.now(), date: k.date, res: k.res, start: k.start, end: k.end, why: k.why }); toast('Horario bloqueado'); k.why = ''; return render(true); }
