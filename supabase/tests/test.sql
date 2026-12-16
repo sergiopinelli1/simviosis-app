@@ -1,0 +1,130 @@
+-- Pruebas de reglas de turnos. Correr con: supabase/tests/run.sh
+\set QUIET on
+create function como(em text) returns void language plpgsql as $$
+declare uid uuid;
+begin
+  select id into uid from auth.users where email = em;
+  if uid is null then insert into auth.users (email) values (em) returning id into uid; end if;
+  perform set_config('request.jwt.claim.sub', uid::text, false);
+  perform set_config('request.jwt.claim.email', em, false);
+end $$;
+create function falla(q text, esperado text) returns void language plpgsql as $$
+begin
+  execute q;
+  raise exception 'FALLÓ: se esperaba error "%" en: %', esperado, q;
+exception when others then
+  if sqlerrm like 'FALLÓ%' or position(esperado in sqlerrm) = 0 then raise exception 'FALLÓ: % → %', q, sqlerrm; end if;
+end $$;
+create function igual(a anyelement, b anyelement, que text) returns void language plpgsql as $$
+begin if a is distinct from b then raise exception 'FALLÓ %: obtuve %, esperaba %', que, a, b; end if; end $$;
+grant execute on function como(text), falla(text, text), igual(anyelement, anyelement, text) to authenticated;
+create table dia as select semana(current_date) + 7 as lun; -- lunes que viene
+grant select on dia to authenticated;
+
+-- 1) Dueño
+select como('sergio@test.com'); set role authenticated;
+select igual(soy_el_dueno(), true, 'primer dueño');
+reset role; select como('otro@test.com'); set role authenticated;
+select igual(soy_el_dueno(), false, 'segundo no es dueño');
+select igual(es_host(), false, 'otro no es host');
+
+-- 2) El host da de alta a Ana con protocolo; Ana entra después y ve su ficha
+reset role; select como('sergio@test.com'); set role authenticated;
+insert into clientes (email, nombre, estado, protocolo, proximo_pago) values ('ana@test.com', 'Ana', 'activo', 'longevidad', current_date + 20);
+insert into clientes (email, nombre, estado) values ('c1@test.com', 'C1', 'activo'), ('c2@test.com', 'C2', 'activo'), ('c3@test.com', 'C3', 'activo');
+reset role; select como('ana@test.com'); set role authenticated;
+select igual((select protocolo from clientes), 'longevidad', 'ana vinculada');
+
+-- 3) Bob se registra solo: nuevo → pide sueltas → pendiente; no puede reservar ni activarse solo
+reset role; select como('bob@test.com'); set role authenticated;
+select igual((select estado from clientes), 'nuevo', 'bob nuevo');
+select falla($$ select guardar_mis_datos('', 30, '11') $$, 'Completá');
+select guardar_mis_datos('Bob Pérez', 30, '11 5555', true);
+select elegir_alta('sueltas');
+select igual((select estado from clientes), 'pendiente', 'bob pendiente');
+update clientes set estado = 'activo';
+select igual((select estado from clientes), 'pendiente', 'bob no se activa solo');
+select falla($$ select reservar('t-hiper', (select lun from dia), 600) $$, 'habilitada');
+select falla($$ insert into bloqueos (fecha) values (current_date) $$, 'row-level security');
+reset role; select como('sergio@test.com'); set role authenticated;
+update clientes set estado = 'activo', protocolo = null where email = 'bob@test.com';
+
+-- 4) Cupos: la cámara es de a uno; cada equipo se libera al terminar su tramo
+reset role; select como('bob@test.com'); set role authenticated;
+select reservar('t-hiper', (select lun from dia), 600);
+select falla($$ select reservar('lon-1', (select lun from dia), 576) $$, 'no es de tu protocolo'); -- bob no tiene ese protocolo
+reset role; select como('ana@test.com'); set role authenticated;
+select falla($$ select reservar('lon-1', (select lun from dia), 576) $$, 'Hiperbárica completo');
+select reservar('lon-1', (select lun from dia), 480); -- luz 480, cámara 504-574, sauna 574
+select falla($$ select reservar('t-hiper', (select lun from dia), 750) $$, 'fuera de horario'); -- cruza el mediodía
+select falla($$ select reservar('t-luz', (select lun from dia) - 1, 600) $$, 'cerrado'); -- domingo
+select falla($$ select reservar('t-luz', current_date - 1, 600) $$, 'pasó');
+
+-- 5) Límite semanal de 3 y terapias destildadas
+select reservar('lon-2', (select lun from dia) + 1, 600);
+select reservar('lon-3', (select lun from dia) + 2, 900, null, '{2}'); -- sin la crio
+select igual((select count(*)::int from libres where usado_en is null), 1, 'queda 1 libre');
+select falla($$ select reservar('lon-2', (select lun from dia) + 3, 600) $$, '3 sesiones');
+select falla($$ select reservar(null, (select lun from dia) + 7, 600, null, '{}', (select id from libres)) $$, 'misma semana');
+select reservar(null, (select lun from dia) + 3, 600, null, '{}', (select id from libres));
+select igual((select count(*)::int from libres where usado_en is null), 0, 'libre usada');
+select igual((select count(*)::int from turnos where del_plan), 3, 'la libre no descuenta');
+
+-- 6) Contraste: 3 personas llenan la crio
+reset role; select como('sergio@test.com'); set role authenticated;
+select reservar('t-contraste', (select lun from dia), 900, (select id from clientes where email = 'c1@test.com'));
+select reservar('t-contraste', (select lun from dia), 900, (select id from clientes where email = 'c2@test.com'));
+select reservar('t-contraste', (select lun from dia), 905, (select id from clientes where email = 'c3@test.com'));
+reset role; select como('bob@test.com'); set role authenticated;
+select falla($$ select reservar('t-crio', (select lun from dia), 910) $$, 'Crio completo');
+select falla($$ select reservar('t-sauna', (select lun from dia), 910) $$, 'Sauna completo');
+select reservar('t-crio', (select lun from dia), 930);
+
+-- 7) Privacidad: Bob ve solo lo suyo; la ocupación no muestra quién
+select igual((select count(*)::int from turnos), 2, 'bob ve sus 2 turnos');
+select igual((select count(*)::int from clientes), 1, 'bob ve solo su ficha');
+select igual((select count(*)::int from ocupacion((select lun from dia), (select lun from dia))), 6, 'ocupación del día');
+select falla($$ select chequear(current_date, '[]') $$, 'permission denied');
+reset role; select set_config('t.ana', (select id::text from turnos where oferta_id = 'lon-1'), false); select como('bob@test.com'); set role authenticated;
+select falla($$ select cancelar_turno(current_setting('t.ana')::uuid) $$, 'inexistente');
+select falla($$ insert into hosts (email) values ('bob@test.com') $$, 'row-level security');
+select falla($$ select marcar_turno((select id from turnos limit 1), 'asistio') $$, 'Solo para hosts');
+
+-- 8) Bloqueos del host
+reset role; select como('sergio@test.com'); set role authenticated;
+insert into bloqueos (fecha, recurso, inicio, fin, motivo) values ((select lun from dia) + 4, 'luz', 1000, 1100, 'mantenimiento');
+insert into bloqueos (fecha, dia_entero, motivo) values ((select lun from dia) + 5, true, 'feriado');
+reset role; select como('bob@test.com'); set role authenticated;
+select falla($$ select reservar('t-luz', (select lun from dia) + 4, 1010) $$, 'Luz roja bloqueado');
+select reservar('t-sauna', (select lun from dia) + 4, 1010);
+select falla($$ select reservar('t-luz', (select lun from dia) + 5, 640) $$, 'cerrado');
+
+-- 9) Cancelar libera el lugar; mover respeta cupos
+select cancelar_turno((select id from turnos where oferta_id = 't-hiper'));
+reset role; select como('ana@test.com'); set role authenticated;
+reset role; select como('bob@test.com'); set role authenticated;
+select reservar('t-hiper', (select lun from dia), 600);
+reset role; select como('ana@test.com'); set role authenticated;
+select falla($$ select mover_turno((select id from turnos where oferta_id = 'lon-1'), (select lun from dia), 560) $$, 'Hiperbárica completo');
+select mover_turno((select id from turnos where oferta_id = 'lon-1'), (select lun from dia), 490);
+select igual((select inicio from turnos where oferta_id = 'lon-1'), 490, 'movido');
+
+-- 10) Membresía vencida bloquea; registrar pago habilita
+reset role; select como('sergio@test.com'); set role authenticated;
+update clientes set proximo_pago = current_date - 1 where email = 'ana@test.com';
+reset role; select como('ana@test.com'); set role authenticated;
+select falla($$ select reservar('t-luz', (select lun from dia) + 8, 600) $$, 'vencida');
+reset role; select como('sergio@test.com'); set role authenticated;
+select registrar_pago((select id from clientes where email = 'ana@test.com'), current_date + 30);
+reset role; select como('ana@test.com'); set role authenticated;
+select reservar('t-luz', (select lun from dia) + 8, 600);
+
+-- 11) Registro de terapias y borrar cuenta
+reset role; select como('bob@test.com'); set role authenticated;
+insert into registros (cliente_id, terapia, fecha, hora, segundos, temperatura) values (mi_cliente_id(), 'sauna', current_date, 600, 900, '{"t": 85}');
+select falla($$ insert into registros (cliente_id, terapia, fecha, hora, segundos) values ((select id from clientes where false), 'sauna', current_date, 600, 60) $$, 'row-level security');
+select borrar_mi_cuenta();
+reset role;
+select igual((select count(*)::int from clientes where email = 'bob@test.com'), 0, 'bob borrado');
+select igual((select count(*)::int from auth.users where email = 'bob@test.com'), 0, 'usuario borrado');
+\echo TODAS LAS PRUEBAS PASARON
