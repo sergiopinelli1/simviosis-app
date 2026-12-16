@@ -218,8 +218,8 @@ const total = steps => steps.reduce((a, s) => a + s.min, 0);
 const PLAN_NAMES = { longevidad: 'Membresía Longevidad', deporte: 'Membresía Rendimiento deportivo', estetica: 'Membresía Estética', restored: 'Restored Athletic', tissue: 'Tissue Repair' };
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
-const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } }) : null;
-const BUILD = '1.0';
+const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
+const BUILD = '1.1';
 let S = { bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -567,9 +567,9 @@ const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><p
 const AP = '<svg width="18" height="20" viewBox="0 0 17 20" aria-hidden="true"><path fill="currentColor" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.4c-1.8 3.2-.5 7.9 1.3 10.5.9 1.3 1.9 2.7 3.3 2.6 1.3-.1 1.8-.9 3.4-.9s2 .9 3.4.8c1.4 0 2.3-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.7-1-3-4.2zM11.6 3c.7-.9 1.2-2.1 1.1-3.3-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.1.1 2.3-.6 3-1.5z"/></svg>';
 function vLogin() {
   if (!sb) return `<div class="auth">${LOGO}<h1 class="ah">falta conectar la <span class="acc">base de datos</span></h1><p class="mute">Completá el archivo config.js con la dirección y la clave pública de Supabase.</p></div>`;
-  if (ui.auth === 'code') return `<div class="auth">${LOGO}<h1 class="ah">revisá tu <span class="acc">mail</span></h1><p class="mute">Te mandamos un código a ${esc(ui.mail)}. Escribilo acá (o tocá el link del mail).</p>
-    <label class="f">Código<input id="lcode" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="••••••"></label><button class="btn" id="lcodeGo">Entrar</button><button class="btn ghost" data-auth="email">Cambiar mail</button></div>`;
-  if (ui.auth === 'email') return `<div class="auth">${LOGO}<h1 class="ah">entrá con tu <span class="acc">mail</span></h1><p class="mute">Te mandamos un código para entrar, sin contraseña.</p>
+  if (ui.auth === 'code') return `<div class="auth">${LOGO}<h1 class="ah">revisá tu <span class="acc">mail</span></h1><p class="mute">Te mandamos un mail a ${esc(ui.mail)}. Abrilo y tocá <b>Sign in</b>: entrás directo, sin contraseña.</p>
+    <p class="mute">Abrí el mail en este mismo celular o compu. Si no llega en un minuto, revisá Spam.</p><button class="btn ghost" data-auth="email">Cambiar mail</button></div>`;
+  if (ui.auth === 'email') return `<div class="auth">${LOGO}<h1 class="ah">entrá con tu <span class="acc">mail</span></h1><p class="mute">Te mandamos un link para entrar, sin contraseña.</p>
     <label class="f">Mail<input id="lmail" type="email" autocomplete="email" placeholder="nombre@mail.com" value="${esc(ui.mail || '')}"></label><button class="btn" id="lgo">Continuar</button><button class="btn ghost" data-auth="start">Volver</button></div>`;
   return `<div class="auth">${LOGO}${ISO}<h1 class="ah">Construido para quienes buscan rendir y <span class="acc">vivir</span> mejor</h1>
     <p class="mute">Reservá tus circuitos y terapias, mirá tus sesiones de la semana y tu membresía.</p>
@@ -682,7 +682,7 @@ document.addEventListener('click', e => {
   if (t.id === 'delAcc') { if (!ui.confirmAcc) { ui.confirmAcc = true; return render(true); } ui.prof = false; ui.confirmAcc = false; return act(async () => { await q(sb.rpc('borrar_mi_cuenta')); await sb.auth.signOut(); }, 'Tu cuenta y tus datos se borraron'); }
   if (ds.auth) { ui.auth = ds.auth; return render(); }
   if (ds.login) return act(async () => { const { error } = await sb.auth.signInWithOAuth({ provider: ds.login, options: { redirectTo: location.origin + location.pathname } }); if (error) throw error; });
-  if (t.id === 'lgo') { const m = $('#lmail').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); ui.mail = m; return act(async () => { const { error } = await sb.auth.signInWithOtp({ email: m, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } }); if (error) throw error; ui.auth = 'code'; }, 'Te mandamos el código a ' + m); }
+  if (t.id === 'lgo') { const m = $('#lmail').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); ui.mail = m; return act(async () => { const { error } = await sb.auth.signInWithOtp({ email: m, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } }); if (error) throw error; ui.auth = 'code'; }, 'Te mandamos el mail a ' + m); }
   if (t.id === 'lcodeGo') { const code = $('#lcode').value.replace(/\D/g, ''); if (code.length < 6) return toast('Escribí el código del mail'); return act(async () => { const { error } = await sb.auth.verifyOtp({ email: ui.mail, token: code, type: 'email' }); if (error) throw new Error('El código no es válido o venció'); ui.auth = 'start'; ui.view = null; }); }
   if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_edad: +c.age, p_celular: String(c.phone).trim(), p_acepta: true })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
   if (t.id === 'logout') { ui.prof = false; ui.auth = 'start'; ui.flow = null; ui.view = null; scrollTo(0, 0); return act(() => sb.auth.signOut()); }
@@ -745,6 +745,8 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => { if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 if (sb) {
+  const authErr = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get('error_description');
+  if (authErr) { history.replaceState(null, '', location.pathname); setTimeout(() => toast(/expired|invalid/i.test(authErr) ? 'El link venció o ya se usó. Pedí uno nuevo' : authErr), 300); }
   sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') setTimeout(refresh, 0); });
   load().then(() => render()).catch(e => { S.loaded = true; render(); toast(errMsg(e)); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
