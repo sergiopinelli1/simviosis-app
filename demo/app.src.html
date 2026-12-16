@@ -422,15 +422,21 @@ function vCliente(id) {
   if (!isNew) {
     const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
     h += `<p class="mute sm" style="margin:0">${esc(c.email || '')}${c.phone ? ' · ' + esc(c.phone) : ''}${c.age ? ' · ' + esc(c.age) + ' años' : ''}${abs ? ' · ' + abs + ' ausente' + (abs > 1 ? 's' : '') : ''}</p>`;
-    if (c.plan) h += ov
-      ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div><button class="btn" id="enable">Registrar pago y habilitar hasta el ${nice(renewTo(c))}</button>`
-      : `<div class="card"><span class="cap mute">Habilitado hasta</span><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><button class="btn ghost" id="enable" style="margin-top:12px">Registrar pago: extender hasta el ${nice(renewTo(c))}</button></div>`;
+    if (c.plan) {
+      const keep = renewTo(c), fresh = addMonth(today());
+      h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
+        : `<div class="card"><span class="cap mute">Habilitado hasta</span><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div></div>`;
+      h += `<h2 class="cap">Registrar pago</h2>
+        <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su mes</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">Sigue con su fecha de siempre (${E.parse(c.nextPay).getDate()} de cada mes).</div></button>
+        ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">El mes corre desde hoy. Desde ahora renueva el ${E.parse(fresh).getDate()} de cada mes.</div></button>` : ''}
+        <label class="f">O elegí otra fecha de renovación<input id="cpay" type="date" value="${c.nextPay}"></label>`;
+    }
   } else {
     h += '<p class="mute sm" style="margin:0">Cuando el cliente entre a la app con este mail, ya va a ver su protocolo.</p>';
     h += `<label class="f">Nombre completo *<input data-cd="full" value="${esc(c.full)}"></label><label class="f">Mail *<input data-cd="email" type="email" value="${esc(c.email)}"></label><label class="f">Celular<input data-cd="phone" type="tel" value="${esc(c.phone)}"></label>`;
   }
   h += `<label class="f">Protocolo<select id="cplan">${opts}</select></label>`;
-  if (isNew || !c.plan) h += `<label class="f">Habilitado hasta (próximo pago)<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label>`;
+  if (isNew) h += `<label class="f">Habilitado hasta (próximo pago)<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label>`;
   h += isNew ? '<button class="btn" id="saveCli">Dar de alta</button>' : '';
   h += '<button class="btn ghost" id="backCli">Volver</button>';
   return h;
@@ -581,13 +587,14 @@ document.addEventListener('click', e => {
   if (t.id === 'newCli') { ui.cli = 'new'; ui.draft = null; render(); scrollTo(0, 0); return; }
   if (t.id === 'backCli') { ui.cli = null; ui.draft = null; return render(); }
   if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); if (!/^\S+@\S+\.\S+$/.test(dr.email)) return toast('Escribí un mail válido'); if (S.clients.some(x => (x.email || '').toLowerCase() === dr.email.toLowerCase())) return toast('Ya hay un cliente con ese mail'); S.clients.push({ id: 'c' + Date.now(), name: dr.full.trim().split(' ')[0], full: dr.full.trim(), age: '', email: dr.email.trim(), phone: dr.phone, plan: dr.plan || null, nextPay: dr.plan ? dr.nextPay : null }); toast('Alta lista: ' + dr.full); ui.cli = null; ui.draft = null; return render(); }
+  if (ds.renew) { const c = S.clients.find(x => x.id === ui.cli); c.nextPay = ds.renew; toast('Pago registrado: habilitado hasta el ' + nice(c.nextPay)); return render(true); }
   if (t.id === 'enable') { const c = S.clients.find(x => x.id === ui.cli); c.nextPay = renewTo(c); toast(c.name + ' habilitado hasta el ' + nice(c.nextPay)); return render(true); }
   if (ds.paid) { const c = S.clients.find(x => x.id === ds.paid); c.nextPay = addDays(today(), 30); toast('Pago registrado: próximo ' + nice(c.nextPay)); return render(true); }
   if (t.id === 'reset') { S = seed(); S.role = 'host'; ui.flow = null; toast('Demo reiniciada'); return render(); }
 });
 document.addEventListener('change', e => {
   const id = e.target.id, v = e.target.value;
-  if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') toast(v ? 'Protocolo: ' + PLAN_NAMES[v] : 'Ahora sin membresía'); } else c.nextPay = v; return render(true); }
+  if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') toast(v ? 'Protocolo: ' + PLAN_NAMES[v] : 'Ahora sin membresía'); } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
   if (id === 'who') { S.me = v; return render(true); }
   if (id === 'hostClient') { const c = S.clients.find(x => x.id === v); Object.assign(ui.flow, { hostFor: v, tab: c.plan ? 'plan' : 'sueltas', offer: null, slot: null }); return render(true); }
   if (id === 'bres') { ui.blk.res = v; return render(true); }
