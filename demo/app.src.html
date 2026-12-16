@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffffff">
+<meta http-equiv="Cache-Control" content="no-cache">
 <title>Simviosis turnos</title>
 <meta name="claude:search" content="Demo navegable de una app de turnos para un centro de terapias de wellness. El cliente reserva circuitos o terapias sueltas y ve su membresía, sesiones de la semana y próximo pago; el host ve la agenda por equipo, mueve, elimina y bloquea horarios. Estilo blanco y negro con un color por terapia, como una app móvil de reservas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -210,7 +211,11 @@ function seed() {
   return st;
 }
 let S;
-try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+const BUILD = 15;
+try {
+  if (/[?&]reset/.test(location.search)) { Object.keys(localStorage).filter(k => k.startsWith('simviosis')).forEach(k => localStorage.removeItem(k)); history.replaceState(null, '', location.pathname); }
+  else S = JSON.parse(localStorage.getItem(KEY));
+} catch (e) {}
 if (!S || !S.bookings) S = seed();
 function fixS() { S.credits = S.credits || [];
 if (!S.log) { const t = today(); S.log = [['sauna', -1, 900], ['crio', -1, 180], ['luz', -3, 1200], ['sauna', -4, 1080], ['crio', -4, 150]].map(([k, d, secs], i) => ({ id: 'l' + i, client: 'c1', k, date: addDays(t, d), at: 1140, secs })); } }
@@ -518,7 +523,7 @@ function vLogin() {
     <button class="btn line" data-login="google">${G} Continuar con Google</button>
     <button class="btn line" data-login="apple">${AP} Continuar con Apple</button>
     <button class="btn" data-auth="email">✉︎ Continuar con mail</button>
-    <p class="legal">Al continuar aceptás los Términos y la Política de privacidad de Simviosis.</p><button class="link demo" id="asHost">Demo: entrar al panel de host</button><button class="link demo" id="resetAll">Demo: reiniciar todo</button></div>`;
+    <p class="legal">Al continuar aceptás los Términos y la Política de privacidad de Simviosis.</p><button class="link demo" id="asHost">Demo: entrar al panel de host</button><button class="link demo" id="resetAll">Demo: reiniciar todo</button><span class="demo mute" style="text-align:center">versión ${BUILD}</span></div>`;
 }
 const PF = [['full', 'Nombre completo', 'text', 'name'], ['age', 'Edad', 'number', 'off'], ['email', 'Mail', 'email', 'email'], ['phone', 'Celular', 'tel', 'tel']];
 function pfErrors(c) {
