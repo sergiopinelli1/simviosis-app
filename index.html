@@ -157,6 +157,22 @@ input.bad{border-color:#E43A22!important}
 .tstep .row{gap:6px;justify-content:center}
 .tstep button{width:44px;height:44px;border-radius:50%;border:0;background:var(--bg);font-size:22px;font-weight:600}
 .tstep b{min-width:72px;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+@media(min-width:900px){
+.desk .app{max-width:1480px;padding:0 32px 60px 272px}
+.desk header{padding-top:24px}
+.desk header .hlogo{visibility:hidden}
+.desk nav.bot{left:16px;top:16px;bottom:16px;transform:none;width:224px;flex-direction:column;align-items:stretch;border-radius:28px;padding:20px 12px;gap:4px;justify-content:flex-start}
+.desk nav.bot button{flex:none;text-align:left;padding:0 16px;font-size:12px}
+.desk .navlogo{height:22px;width:auto;margin:6px 14px 4px;align-self:flex-start}
+.desk .navcap{margin:0 16px 18px;display:block}
+.desk main h1{font-size:44px}
+.desk .figs{grid-template-columns:repeat(3,minmax(0,220px))}
+.desk .gridwrap{margin:10px 0 0;padding:0}
+.desk .ag-row{height:42px}.desk .ag-bar{height:33px;line-height:33px;font-size:12px}
+.desk .sheet{align-items:center}.desk .sheet>div{border-radius:28px;max-width:520px}
+.desk main>.bk,.desk main>.card,.desk main>.warn,.desk main>label.f,.desk main>.btn,.desk main>.opt,.desk main>.grid2,.desk main>.days,.desk main>.tabs,.desk main>p{max-width:760px}
+.desk .toast{bottom:28px}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -355,7 +371,7 @@ function seed() {
   return st;
 }
 let S;
-const BUILD = 16;
+const BUILD = 17;
 try {
   if (/[?&]reset/.test(location.search)) { Object.keys(localStorage).filter(k => k.startsWith('simviosis')).forEach(k => localStorage.removeItem(k)); history.replaceState(null, '', location.pathname); }
   else S = JSON.parse(localStorage.getItem(KEY));
@@ -364,6 +380,8 @@ if (!S || !S.bookings) S = seed();
 function fixS() { S.credits = S.credits || [];
 if (!S.log) { const t = today(); S.log = [['sauna', -1, 900, { t: 85 }], ['crio', -1, 180, { t: 3 }], ['luz', -3, 1200], ['sauna', -4, 1080], ['crio', -4, 150]].map(([k, d, secs, temp], i) => ({ id: 'l' + i, client: 'c1', k, date: addDays(t, d), at: 1140, secs, temp })); } }
 fixS();
+if (location.hash === '#host') S.role = 'host';
+let rzT; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => render(true), 150); });
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const me = () => S.clients.find(c => c.id === S.me);
@@ -502,7 +520,8 @@ function vTurnos() {
 }
 
 /* ---------- HOST ---------- */
-const PX = 2, OPEN = 480;
+let PX = 2; const OPEN = 480;
+const desk = () => S.role === 'host' && innerWidth >= 900;
 const gaps = d => { const h = E.hours(d), g = []; for (let i = 1; i < h.length; i++) g.push([h[i - 1][1], h[i][0]]); if (h[0][0] > OPEN) g.unshift([OPEN, h[0][0]]); return g; };
 function lanes(date) {
   const rows = [];
@@ -729,9 +748,11 @@ function render(keepScroll) {
   if (!ui.view || !NAV[S.role].some(n => n[0] === ui.view) && !(ui.view === 'reservar' && ui.flow)) ui.view = NAV[S.role][0][0];
   const y = scrollY, gx = $('.gridwrap')?.scrollLeft;
   const gate = S.role === 'cliente' && (!S.session ? vLogin : Object.keys(pfErrors(me())).length && !ui.prof ? vDatos : me().onb ? vElegir : null);
+  document.body.classList.toggle('desk', desk());
+  if (desk()) { const w = Math.min(innerWidth, 1480) - 240 - 64 - 86 - 24; PX = Math.max(1, w / (1320 - OPEN)); } else PX = 2;
   document.body.classList.toggle('gated', !!gate); document.body.classList.toggle('login', gate === vLogin);
   $('#main').innerHTML = gate ? gate() : VIEWS[ui.view]();
-  $('#nav').innerHTML = NAV[S.role].map(([k, l]) => `<button data-go="${k}" class="${ui.view === k ? 'on' : ''}">${l}</button>`).join('');
+  $('#nav').innerHTML = (desk() ? `<img class="navlogo" src="${document.querySelector('.hlogo').src}" alt=""><span class="cap mute navcap">Panel de host</span>` : '') + NAV[S.role].map(([k, l]) => `<button data-go="${k}" class="${ui.view === k ? 'on' : ''}">${l}</button>`).join('');
   $('#r-cliente').classList.toggle('on', S.role === 'cliente'); $('#r-host').classList.toggle('on', S.role === 'host');
   if (keepScroll) { scrollTo(0, y); if (gx != null && $('.gridwrap')) $('.gridwrap').scrollLeft = gx; }
   else if (ui.view === 'agenda' && $('.gridwrap')) $('.gridwrap').scrollLeft = Math.max(0, (Math.max(nowMin(), OPEN) - OPEN - 60) * PX);
