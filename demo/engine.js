@@ -1,0 +1,136 @@
+/* Simviosis · motor de disponibilidad de turnos
+   Puro JS sin dependencias: se reutiliza tal cual en la app Expo/React Native. */
+(function (root) {
+  const RES = {
+    hiper:  { name: 'Cámara hiperbárica', short: 'Hiperbárica', cap: 1, color: '#00D96C' },
+    luz:    { name: 'Luz roja e infrarroja', short: 'Luz roja', cap: 2, color: '#E43A22' },
+    botas:  { name: 'Botas de compresión', short: 'Botas', cap: 2, color: '#1756E6' },
+    sauna:  { name: 'Sauna seco', short: 'Sauna', cap: 3, color: '#5B25DB' },
+    crio:   { name: 'Crioterapia', short: 'Crio', cap: 3, color: '#1E8BFF' },
+  };
+  // Un paso ocupa uno o más recursos (contraste = 1 sauna + 1 crio) durante "min" minutos.
+  const S = {
+    hiper: m => ({ k: 'hiper', label: 'Cámara hiperbárica', res: ['hiper'], min: m }),
+    luz: m => ({ k: 'luz', label: 'Luz roja', res: ['luz'], min: m }),
+    botas: m => ({ k: 'botas', label: 'Botas de compresión', res: ['botas'], min: m }),
+    sauna: m => ({ k: 'sauna', label: 'Sauna seco', res: ['sauna'], min: m }),
+    crio: m => ({ k: 'crio', label: 'Crioterapia', res: ['crio'], min: m }),
+    contraste: m => ({ k: 'contraste', label: 'Contraste', res: ['sauna', 'crio'], min: m }),
+  };
+  const SUELTAS = [
+    { id: 't-hiper', name: 'Cámara hiperbárica', steps: [S.hiper(70)], price: 85000 },
+    { id: 't-luz', name: 'Luz roja e infrarroja', steps: [S.luz(24)], price: 40000 },
+    { id: 't-sauna', name: 'Sauna seco', steps: [S.sauna(30)], price: 40000 },
+    { id: 't-botas', name: 'Botas de compresión', steps: [S.botas(20)], price: 40000 },
+    { id: 't-crio', name: 'Crioterapia', steps: [S.crio(10)], price: 40000 },
+    { id: 't-contraste', name: 'Terapia de contraste', steps: [S.contraste(25)], price: 40000 },
+  ];
+  // Bloques de cada circuito (una visita = un bloque). Cámara de 60 → 70 por descompresión.
+  const CIRCUITOS = {
+    longevidad: { name: 'Longevidad', blocks: [
+      { id: 'lon-1', name: 'Bloque 1', steps: [S.luz(24), S.hiper(70), S.sauna(20)] },
+      { id: 'lon-2', name: 'Bloque 2', steps: [S.luz(24), S.sauna(20)] },
+      { id: 'lon-3', name: 'Bloque 3', steps: [S.luz(24), S.hiper(70), S.crio(3)] } ] },
+    deporte: { name: 'Rendimiento deportivo', blocks: [
+      { id: 'dep-1', name: 'Bloque 1', steps: [S.hiper(70), S.crio(5), S.luz(24)] },
+      { id: 'dep-2', name: 'Bloque 2', steps: [S.contraste(25), S.botas(30)] },
+      { id: 'dep-3', name: 'Bloque 3', steps: [S.luz(24), S.crio(5), S.botas(20)] } ] },
+    estetica: { name: 'Estética', blocks: [
+      { id: 'est-1', name: 'Bloque 1', steps: [S.luz(24), S.crio(3)] },
+      { id: 'est-2', name: 'Bloque 2', steps: [S.luz(24), S.sauna(20), S.botas(20)] },
+      { id: 'est-3', name: 'Bloque 3', steps: [S.luz(24), S.crio(3), S.botas(20), S.sauna(20)] } ] },
+    restored: { name: 'Restored Athletic', blocks: [
+      { id: 'res-1', name: 'Sesión', steps: [S.hiper(70), S.crio(5), S.luz(24)] } ] },
+    tissue: { name: 'Tissue Repair', blocks: [
+      { id: 'tis-1', name: 'Sesión', steps: [S.hiper(90), S.luz(24)] } ] },
+  };
+  const RULES = { slotStep: 10, weeklyLimit: 3, minChangeHours: 2 };
+
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  // Horario: L-V 8-22, sáb 8-18, dom cerrado.
+  function hours(date) {
+    const wd = parse(date).getDay();
+    if (wd === 0) return null;
+    return wd === 6 ? [480, 1080] : [480, 1320];
+  }
+  // Convierte una oferta + hora de inicio en tramos con horario (sin tiempo de cambio).
+  function segments(steps, start) {
+    let t = start;
+    return steps.map(s => { const seg = { k: s.k, label: s.label, res: s.res, start: t, end: t + s.min }; t += s.min; return seg; });
+  }
+  const active = b => b.status !== 'cancelado';
+  // Ocupación máxima de un recurso dentro de [a,b) en una fecha.
+  function maxLoad(state, date, res, a, b, ignoreId) {
+    const iv = [];
+    for (const bk of state.bookings) {
+      if (bk.date !== date || !active(bk) || bk.id === ignoreId) continue;
+      for (const sg of bk.segs) if (sg.res.includes(res) && sg.start < b && sg.end > a) iv.push([Math.max(a, sg.start), Math.min(b, sg.end)]);
+    }
+    let max = 0;
+    for (const [p] of iv.concat([[a]])) { let c = 0; for (const [x, y] of iv) if (x <= p && y > p) c++; if (c > max) max = c; }
+    return max;
+  }
+  function blocked(state, date, res, a, b) {
+    return state.blocks.some(k => k.date === date && (k.res === 'all' || k.res === res) && k.start < b && k.end > a);
+  }
+  // ¿Entra esta secuencia empezando a "start"? Devuelve null si sí, o el motivo si no.
+  function check(state, date, steps, start, ignoreId) {
+    const h = hours(date);
+    if (!h) return 'cerrado';
+    const segs = segments(steps, start);
+    if (start < h[0] || segs[segs.length - 1].end > h[1]) return 'fuera de horario';
+    for (const sg of segs) for (const r of sg.res) {
+      if (blocked(state, date, r, sg.start, sg.end)) return `${RES[r].short} bloqueado`;
+      if (maxLoad(state, date, r, sg.start, sg.end, ignoreId) + 1 > RES[r].cap) return `${RES[r].short} completo`;
+    }
+    return null;
+  }
+  function slots(state, date, steps, opts = {}) {
+    const h = hours(date); if (!h) return [];
+    const out = [];
+    for (let t = h[0]; t < h[1]; t += RULES.slotStep) {
+      if (opts.notBefore != null && t < opts.notBefore) continue;
+      if (!check(state, date, steps, t, opts.ignoreId)) out.push(t);
+    }
+    return out;
+  }
+  // Semana lunes-domingo; las sesiones del plan no se acumulan.
+  function weekKey(date) { const d = parse(date); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return ymd(d); }
+  function weekUsed(state, clientId, date) {
+    const wk = weekKey(date);
+    return state.bookings.filter(b => b.client === clientId && b.plan && active(b) && weekKey(b.date) === wk).length;
+  }
+  function canChange(b, now) {
+    const [y, m, d] = b.date.split('-').map(Number);
+    const at = new Date(y, m - 1, d, 0, b.start);
+    return (at - now) / 36e5 >= RULES.minChangeHours;
+  }
+  function book(state, { client, date, offer, start, plan }) {
+    if (plan) {
+      if (weekUsed(state, client, date) >= RULES.weeklyLimit) throw new Error('Ya usaste las 3 sesiones de esa semana');
+    }
+    const why = check(state, date, offer.steps, start);
+    if (why) throw new Error('Ese horario ya no está disponible (' + why + ')');
+    const b = { id: 'b' + Math.random().toString(36).slice(2, 9), client, date, start, offerId: offer.id, name: offer.name,
+      plan: !!plan, status: 'reservado', steps: offer.steps, segs: segments(offer.steps, start), end: start + offer.steps.reduce((a, s) => a + s.min, 0) };
+    state.bookings.push(b);
+    return b;
+  }
+  function move(state, id, date, start, offer) {
+    const b = state.bookings.find(x => x.id === id);
+    const why = check(state, date, offer.steps, start, id);
+    if (why) throw new Error('No entra en ese horario (' + why + ')');
+    Object.assign(b, { date, start, steps: offer.steps, segs: segments(offer.steps, start), end: start + offer.steps.reduce((a, s) => a + s.min, 0) });
+    return b;
+  }
+  function findOffer(id) {
+    for (const t of SUELTAS) if (t.id === id) return t;
+    for (const c of Object.values(CIRCUITOS)) for (const b of c.blocks) if (b.id === id) return { ...b, name: c.name + ' · ' + b.name };
+    return null;
+  }
+  const api = { RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
+  if (typeof module !== 'undefined') module.exports = api; else root.SimEngine = api;
+})(this);
