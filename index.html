@@ -113,6 +113,16 @@ h2.cap{font-size:12px;color:var(--mute);margin:30px 0 10px}
 .avatar::after{content:"";position:absolute;inset:-5px;border-radius:50%;padding:2px;background:var(--grad);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 .ag-gap{position:absolute;top:0;bottom:0;background:var(--soft)}
 nav.bot button{font-size:10.5px;letter-spacing:.06em}
+.gated nav.bot,.gated .ear,.gated header .logo{display:none}.gated header{justify-content:flex-end}
+.auth{display:flex;flex-direction:column;min-height:calc(100vh - 90px);padding-top:10px}
+.auth .ah{font-size:36px;margin-top:auto}
+.logo.big{font-size:22px;justify-content:center;margin-top:8px}
+.orb{width:min(62vw,260px);aspect-ratio:1;border-radius:50%;margin:40px auto 0;background:radial-gradient(circle at 35% 30%,#fff 0 6%,transparent 30%),conic-gradient(from 200deg,#00D96C,#1E8BFF,#1756E6,#5B25DB,#E43A22,#B51BD0,#1DE9F0,#00D96C);filter:saturate(1.1);box-shadow:0 30px 60px -20px #1756E666;-webkit-mask:radial-gradient(circle,#000 0 58%,transparent 59% 64%,#000 65%);mask:radial-gradient(circle,#000 0 58%,transparent 59% 64%,#000 65%)}
+.btn.line{background:var(--bg);color:var(--ink);border:1.5px solid var(--line);margin-top:10px}
+.auth .btn{margin-top:10px}.auth .btn.line:first-of-type{margin-top:22px}
+.legal{font-size:12px;color:var(--mute);text-align:center;margin:18px 8px 0}
+input.bad{border-color:#E43A22!important}
+.err{display:block;color:#E43A22;font-size:12px;margin-top:4px;text-transform:none;letter-spacing:0;font-weight:400}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -269,7 +279,7 @@ nav.bot button{font-size:10.5px;letter-spacing:.06em}
 <script>
 {
 const E = SimEngine, R = E.RES;
-const KEY = 'simviosis-demo-v3';
+const KEY = 'simviosis-demo-v4';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => '$' + n.toLocaleString('es-AR');
@@ -307,7 +317,7 @@ function seed() {
     try { E.book(st, { client, date, offer: E.findOffer(offer.id), start, plan: !!p }); } catch (e) {}
   }
   if (days[1]) st.blocks.push({ id: 'k1', date: days[1], res: 'hiper', start: 960, end: 1080, why: 'Mantenimiento de la cámara' });
-  st.credits = [];
+  st.credits = []; st.session = false;
   return st;
 }
 let S;
@@ -429,6 +439,7 @@ function vTurnos() {
   }).join('') : '<p class="mute">No tenés turnos reservados.</p>');
   h += '<h2>Historial</h2>' + (past.length ? past.map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${b.status}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div></div>`).join('') : '<p class="mute">Todavía nada.</p>');
   h += `<p class="note">Podés cambiar o cancelar hasta ${E.RULES.minChangeHours} horas antes del turno.</p>`;
+  h += '<button class="btn ghost" id="logout">Cerrar sesión</button>';
   h += `<label class="f">Ver la demo como<select id="who">${S.clients.map(x => `<option value="${x.id}" ${x.id === S.me ? 'selected' : ''}>${esc(x.name)} · ${x.plan ? PLAN_NAMES[x.plan] : 'sin membresía'}</option>`).join('')}</select></label>`;
   return h;
 }
@@ -539,8 +550,37 @@ function vEquipo() {
 }
 function sheetProfile() {
   const c = me();
-  const f = (k, l, t = 'text') => `<label class="f">${l}<input data-pf="${k}" type="${t}" value="${esc(c[k] ?? '')}"></label>`;
-  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${f('full', 'Nombre completo')}${f('age', 'Edad', 'number')}${f('email', 'Mail', 'email')}${f('phone', 'Celular', 'tel')}<button class="btn" id="closeSheet">Guardar</button>`;
+  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${pfFields(c, true)}<button class="btn" id="closeSheet">Guardar</button><button class="btn ghost" id="logout">Cerrar sesión</button>`;
+}
+const LOGO = '<div class="logo big" aria-label="Simviosis">SIMVI<i></i>SIS</div>';
+const G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6C12.3 13.4 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.8c-.5-1.5-.8-3.1-.8-4.8s.3-3.3.8-4.8l-7.8-6C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.4 0-11.7-3.9-13.6-9.4l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
+const AP = '<svg width="18" height="20" viewBox="0 0 17 20" aria-hidden="true"><path fill="currentColor" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.4c-1.8 3.2-.5 7.9 1.3 10.5.9 1.3 1.9 2.7 3.3 2.6 1.3-.1 1.8-.9 3.4-.9s2 .9 3.4.8c1.4 0 2.3-1.3 3.2-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.7-1-3-4.2zM11.6 3c.7-.9 1.2-2.1 1.1-3.3-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.1.1 2.3-.6 3-1.5z"/></svg>';
+function vLogin() {
+  if (ui.auth === 'email') return `<div class="auth">${LOGO}<h1 class="ah">entrá con tu <span class="acc">mail</span></h1><p class="mute">Te mandamos un código para entrar, sin contraseña.</p>
+    <label class="f">Mail<input id="lmail" type="email" autocomplete="email" placeholder="nombre@mail.com"></label><button class="btn" id="lgo">Continuar</button><button class="btn ghost" data-auth="start">Volver</button></div>`;
+  return `<div class="auth">${LOGO}<div class="orb"></div><h1 class="ah">construido para quienes buscan <span class="acc">rendir</span> y vivir mejor</h1>
+    <p class="mute">Reservá tus circuitos y terapias, mirá tus sesiones de la semana y tu membresía.</p>
+    <button class="btn line" data-login="google">${G} Continuar con Google</button>
+    <button class="btn line" data-login="apple">${AP} Continuar con Apple</button>
+    <button class="btn" data-auth="email">✉︎ Continuar con mail</button>
+    <p class="legal">Al continuar aceptás los Términos y la Política de privacidad de Simviosis.</p></div>`;
+}
+const PF = [['full', 'Nombre completo', 'text', 'name'], ['age', 'Edad', 'number', 'off'], ['email', 'Mail', 'email', 'email'], ['phone', 'Celular', 'tel', 'tel']];
+function pfErrors(c) {
+  const e = {};
+  if (!String(c.full || '').trim().includes(' ')) e.full = 'Escribí nombre y apellido';
+  const a = +c.age; if (!a || a < 16 || a > 100) e.age = 'Ingresá tu edad';
+  if (!/^\S+@\S+\.\S+$/.test(c.email || '')) e.email = 'Ingresá un mail válido';
+  if (String(c.phone || '').replace(/\D/g, '').length < 8) e.phone = 'Ingresá tu celular con código de área';
+  return e;
+}
+function pfFields(c, show) {
+  const er = show ? pfErrors(c) : {};
+  return PF.map(([k, l, t, ac]) => `<label class="f">${l} *<input data-pf="${k}" type="${t}" autocomplete="${ac}" value="${esc(c[k] ?? '')}" class="${er[k] ? 'bad' : ''}" required>${er[k] ? `<span class="err">${er[k]}</span>` : ''}</label>`).join('');
+}
+function vDatos() {
+  const c = me();
+  return `<div class="auth">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 1 de 1</span><h1 class="ah" style="margin-top:6px">completá tus <span class="acc">datos</span></h1><p class="mute sm">Los necesitamos para tus turnos. Todos son obligatorios.</p>${pfFields(c, ui.tried)}<button class="btn" id="pfDone">Empezar</button></div>`;
 }
 /* ---------- render ---------- */
 const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Mis turnos']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['equipo', 'Equipo']] };
@@ -548,7 +588,9 @@ const VIEWS = { inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: v
 function render(keepScroll) {
   if (!ui.view || !NAV[S.role].some(n => n[0] === ui.view) && !(ui.view === 'reservar' && ui.flow)) ui.view = NAV[S.role][0][0];
   const y = scrollY, gx = $('.gridwrap')?.scrollLeft;
-  $('#main').innerHTML = VIEWS[ui.view]();
+  const gate = S.role === 'cliente' && (!S.session ? vLogin : Object.keys(pfErrors(me())).length && !ui.prof ? vDatos : null);
+  document.body.classList.toggle('gated', !!gate);
+  $('#main').innerHTML = gate ? gate() : VIEWS[ui.view]();
   $('#nav').innerHTML = NAV[S.role].map(([k, l]) => `<button data-go="${k}" class="${ui.view === k ? 'on' : ''}">${l}</button>`).join('');
   $('#r-cliente').classList.toggle('on', S.role === 'cliente'); $('#r-host').classList.toggle('on', S.role === 'host');
   if (keepScroll) { scrollTo(0, y); if (gx != null && $('.gridwrap')) $('.gridwrap').scrollLeft = gx; }
@@ -571,7 +613,13 @@ document.addEventListener('click', e => {
   if (t.id === 'r-cliente' || t.id === 'r-host') { S.role = t.id.slice(2); ui.view = null; ui.flow = null; ui.sheet = null; render(); return; }
   if (ds.go) return go(ds.go);
   if (t.id === 'profile') { ui.prof = true; return render(true); }
-  if (t.id === 'closeSheet') { ui.prof = false; toast('Datos guardados'); return render(true); }
+  if (t.id === 'closeSheet') { if (Object.keys(pfErrors(me())).length) return toast('Completá todos los datos'); ui.prof = false; toast('Datos guardados'); return render(true); }
+  if (ds.auth) { ui.auth = ds.auth; return render(); }
+  const login = mail => { S.me = 'c1'; Object.assign(me(), { full: '', age: '', phone: '', email: mail }); S.session = true; ui.tried = false; ui.view = 'inicio'; render(); scrollTo(0, 0); };
+  if (ds.login) return login(ds.login === 'google' ? 'martina.gomez@gmail.com' : '');
+  if (t.id === 'lgo') { const m = $('#lmail').value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); return login(m); }
+  if (t.id === 'pfDone') { if (Object.keys(pfErrors(me())).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } me().name = me().full.trim().split(' ')[0]; toast('¡Listo, ' + me().name + '!'); return render(); }
+  if (t.id === 'logout') { S.session = false; ui.prof = false; ui.auth = 'start'; render(); scrollTo(0, 0); return; }
   if (ds.bmode) { ui.blk.mode = ds.bmode; return render(true); }
   if (t.id === 'addDay') { const k = ui.blk; S.blocks.push({ id: 'k' + Date.now(), date: k.date, res: 'all', allDay: true, start: 0, end: 1440, why: k.why }); toast('Centro cerrado el ' + nice(k.date)); k.why = ''; return render(true); }
   if (t.id === 'addHost') { const m = $('#tmail').value.trim(), n = $('#tname').value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); if (S.team.some(x => x.email === m)) return toast('Ese mail ya es host'); S.team.push({ email: m, name: n }); toast('Invitación enviada a ' + m); return render(true); }
@@ -621,7 +669,7 @@ document.addEventListener('change', e => {
   if (id === 'bstart') { ui.blk.start = +v; if (ui.blk.end <= ui.blk.start) ui.blk.end = Math.min(1320, ui.blk.start + 60); return render(true); }
   if (id === 'bend') { ui.blk.end = +v; return render(true); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'bwhy') ui.blk.why = e.target.value; const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; save(); } });
+document.addEventListener('input', e => { if (e.target.id === 'bwhy') ui.blk.why = e.target.value; const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; save(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 }
 </script>
