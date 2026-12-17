@@ -59,7 +59,7 @@
     ['botas', 'Compresión', [3, 5]], ['crio', 'Crioterapia', [3, 5]], ['contraste', 'Terapia de contraste', [3, 5]]];
   for (const [k, n, veces] of MEMB) {
     const suelta = SUELTAS.find(t => t.id === 't-' + k);
-    for (const v of veces) CIRCUITOS[`m-${k}-${v}`] = { name: n, long: `${n} · ${v}x por semana`, weekly: v, single: true,
+    for (const v of veces) CIRCUITOS[`m-${k}-${v}`] = { name: n, long: `Membresía ${n} · ${v}x por semana`, weekly: v, single: true,
       blocks: [{ id: `m-${k}-${v}-s`, name: 'Membresía', steps: suelta.steps }] };
   }
   // Sesiones libres por semana incluidas en cada protocolo (web, dic 2026). Se renuevan cada lunes.
