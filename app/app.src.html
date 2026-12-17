@@ -239,13 +239,13 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.7';
+const BUILD = '1.7.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
 const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.edad ?? '', email: r.email, phone: r.celular || '',
   plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
-  guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago,
+  guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null,
   complete: !!(full && r.edad && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos });
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
@@ -631,7 +631,7 @@ function vClientes() {
 }
 function vCliente(id) {
   const isNew = id === 'new';
-  const c = isNew ? (ui.draft || (ui.draft = { full: '', email: '', phone: '', plan: 'longevidad', nextPay: addMonth(today()) })) : S.clients.find(x => x.id === id);
+  const c = isNew ? (ui.draft || (ui.draft = { full: '', email: '', phone: '', plan: 'longevidad', start: today(), nextPay: addMonth(today()) })) : S.clients.find(x => x.id === id);
   const ov = overdue(c);
   const off = !isNew && c.estado !== 'activo' && !c.guest;
   const cur = off ? 'off' : c.guest ? 'guest' : (c.plan || '');
@@ -645,11 +645,12 @@ function vCliente(id) {
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
       h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
-        : `<div class="card"><span class="cap mute">Habilitado hasta</span><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div></div>`;
-      h += `<h2 class="cap">Registrar pago</h2>
+        : '';
+      h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a un mes después. El vencimiento también se puede cambiar a mano.</p>`;
+      h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
         <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su mes</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">Sigue con su fecha de siempre (${E.parse(c.nextPay).getDate()} de cada mes).</div></button>
         ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">El mes corre desde hoy. Desde ahora renueva el ${E.parse(fresh).getDate()} de cada mes.</div></button>` : ''}
-        <label class="f">O elegí otra fecha de renovación<input id="cpay" type="date" value="${c.nextPay}"></label>`;
+        <p class="note">Tocalo solo cuando paga: suma un mes más a la fecha de arriba.</p>`;
     }
   } else {
     h += '<p class="mute sm" style="margin:0">Cuando el cliente entre a la app con este mail, ya va a ver su protocolo.</p>';
@@ -662,7 +663,7 @@ function vCliente(id) {
       + bl.map(b => `<div style="margin-top:10px"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(st => st.label + ' ' + st.min + '′').join(' → ')}</div></div>`).join('')
       + (ex.length ? `<div class="mute xs" style="margin-top:10px">Libres por semana: ${ex.map(st => st.label + ' ' + st.min + '′').join(', ')}</div>` : '') + '</div>';
   }
-  if (isNew) h += `<label class="f">Habilitado hasta (próximo pago)<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label>`;
+  if (isNew && c.plan) h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || today()}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label></div>`;
   if (!isNew) {
     const bs = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado').sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
     h += '<h2 class="cap">Turnos</h2>' + (bs.length ? bs.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>`).join('') : '<p class="mute">Sin turnos.</p>');
@@ -896,7 +897,7 @@ document.addEventListener('click', e => {
   if (t.id === 'asGuest') { ui.view = 'registro'; scrollTo(0, 0); return act(() => q(sb.rpc('elegir_alta', { p_pedido: 'invitado' })), 'Entraste como invitado'); }
   if (t.id === 'ownerGo') return act(async () => { const ok = await q(sb.rpc('soy_el_dueno')); if (!ok) throw new Error('Ya hay un dueño configurado'); S.isHost = false; }, 'Listo: ya tenés el panel de host');
   if (ds.enable) { const c = S.clients.find(x => x.id === ds.enable); return act(() => q(sb.from('clientes').update({ estado: 'activo', protocolo: null }).eq('id', c.id)), c.name + ' habilitado para terapias sueltas'); }
-  if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve), np = addMonth(today()); return act(() => q(sb.from('clientes').update(c.pending === 'sueltas' ? { estado: 'activo', protocolo: null } : { estado: 'activo', protocolo: c.pending, proximo_pago: np }).eq('id', c.id)), c.name + ' habilitado' + (c.pending !== 'sueltas' ? ' hasta el ' + nice(np) : '')); }
+  if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve), np = addMonth(today()); return act(() => q(sb.from('clientes').update(c.pending === 'sueltas' ? { estado: 'activo', protocolo: null } : { estado: 'activo', protocolo: c.pending, proximo_pago: np, inicio_membresia: today() }).eq('id', c.id)), c.name + ' habilitado' + (c.pending !== 'sueltas' ? ' hasta el ' + nice(np) : '')); }
   if (ds.tadj) { const k = ui.lk || 'sauna', [id, d] = ds.tadj.split(':'), def = TEMPS[k].find(x => x[0] === id); S.temps = S.temps || {}; const tv = S.temps[k] = { ...tempOf(k) }; tv[id] = Math.min(def[4], Math.max(def[3], tv[id] + +d)); return render(true); }
   if (ds.lk) { ui.lk = ds.lk; return render(true); }
   if (t.id === 'tmGo') { ui.tm = { acc: 0, t0: Date.now(), run: true }; return render(true); }
@@ -995,20 +996,22 @@ document.addEventListener('click', e => {
       () => 'Listo: ' + (list.length - fails.length) + ' turnos agendados'); }
   if (t.id === 'newCli') { ui.cli = 'new'; ui.draft = null; render(); scrollTo(0, 0); return; }
   if (t.id === 'backCli') { ui.cli = null; ui.draft = null; return render(); }
-  if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); if (!/^\S+@\S+\.\S+$/.test(dr.email)) return toast('Escribí un mail válido'); if (S.clients.some(x => (x.email || '').toLowerCase() === dr.email.trim().toLowerCase())) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; return act(() => q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: dr.email.trim().toLowerCase(), celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null })), 'Alta lista: ' + dr.full); }
+  if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); if (!/^\S+@\S+\.\S+$/.test(dr.email)) return toast('Escribí un mail válido'); if (S.clients.some(x => (x.email || '').toLowerCase() === dr.email.trim().toLowerCase())) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; return act(() => q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: dr.email.trim().toLowerCase(), celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null })), 'Alta lista: ' + dr.full); }
   if (ds.renew) { const c = S.clients.find(x => x.id === ui.cli), d = ds.renew; return act(() => q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })), 'Pago registrado: habilitado hasta el ' + nice(d)); }
 });
 document.addEventListener('change', e => {
   const id = e.target.id; let v = e.target.value;
-  if ((id === 'cplan' || id === 'cpay') && ui.cli !== 'new') {
+  if ((id === 'cplan' || id === 'cpay' || id === 'cstart') && ui.cli !== 'new') {
     const c = S.clients.find(x => x.id === ui.cli);
+    if (id === 'cstart') { if (!v) return; const np = addMonth(v); return act(() => q(sb.from('clientes').update({ inicio_membresia: v, proximo_pago: np }).eq('id', c.id)), 'Membresía desde el ' + nice(v) + ', habilitada hasta el ' + nice(np)); }
     if (id === 'cpay') { if (!v) return; return act(() => q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: v })), 'Renovación cambiada al ' + nice(v)); }
-    const np = c.rawPay && c.rawPay >= today() ? c.rawPay : addMonth(today());
+    const vigente = c.rawPay && c.rawPay >= today(), np = vigente ? c.rawPay : addMonth(today());
     const reset = { bloques: null, por_semana: null, extras: null };
-    const upd = v === 'guest' ? { estado: 'invitado', ...reset } : v ? { estado: 'activo', protocolo: v, proximo_pago: np, ...reset } : { estado: 'activo', protocolo: null, ...reset };
+    const upd = v === 'guest' ? { estado: 'invitado', ...reset } : v ? { estado: 'activo', protocolo: v, proximo_pago: np, ...(vigente && c.start ? {} : { inicio_membresia: today() }), ...reset } : { estado: 'activo', protocolo: null, ...reset };
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v === 'guest' ? 'Ahora es invitado' : v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(np) : 'Ahora sin protocolo');
   }
   if (id === 'terms') { ui.terms = e.target.checked; return; }
+  if (id === 'cstart' && ui.cli === 'new') { if (v) { ui.draft.start = v; ui.draft.nextPay = addMonth(v); } return render(true); }
   if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.guest = v === 'guest'; c.pending = null; if (v === 'guest') v = ''; c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') { c.self = false; toast(v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(c.nextPay) : c.guest ? 'Ahora es invitado' : 'Ahora sin protocolo'); } } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
   if (e.target.dataset.ed) { const [path] = e.target.dataset.ed.split(':'), l = edList(path), j = edIdx(path); l[j] = mkStep(v, l[j].min); return render(true); }
   if (e.target.dataset.bl) { const [i, k] = e.target.dataset.bl.split(':'); ui.bulk.rows[+i][k] = k === 'offer' ? v : +v; return render(true); }

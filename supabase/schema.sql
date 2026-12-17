@@ -59,6 +59,7 @@ create table public.clientes (
   protocolo text references public.protocolos(id),
   pedido text, -- lo que pidió al registrarse: id de protocolo o 'sueltas'
   proximo_pago date,
+  inicio_membresia date, -- inicio de la membresía (editable por el host)
   acepto_terminos_at timestamptz,
   created_at timestamptz not null default now()
 );
