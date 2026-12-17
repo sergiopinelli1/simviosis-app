@@ -239,7 +239,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.7.3';
+const BUILD = '1.7.4';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -884,7 +884,7 @@ function render(keepScroll) {
   else if (ui.view === 'agenda' && $('.gridwrap')) $('.gridwrap').scrollLeft = Math.max(0, (Math.max(nowMin(), OPEN) - OPEN - 60) * PX);
   document.querySelectorAll('.days').forEach(el => { if (dx != null) el.scrollLeft = dx; const on = el.querySelector('.on'); if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - el.offsetLeft - 8; });
   const cr = S.role === 'cliente' && S.session && me() ? myCredits(S.me) : [];
-  const ear = $('#ear'); ear.hidden = !cr.length || ui.view === 'reservar'; ear.innerHTML = 'Libres <b>' + cr.length + '</b>';
+  const ear = $('#ear'); ear.hidden = true; // Sin oreja lateral (Sergio 17/12): las libres se ven en Inicio. ear.innerHTML = 'Libres <b>' + cr.length + '</b>';
   if (ui.ear && !cr.length) ui.ear = false;
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
