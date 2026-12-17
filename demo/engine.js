@@ -27,6 +27,11 @@
   ];
   // Bloques de cada circuito (una visita = un bloque). Cámara de 60 → 70 por descompresión.
   const CIRCUITOS = {
+    // Protocolo base (Sergio 17/12): la base de todos; los demás = base + cámara. Web: "Membresía mensual sin cámara hiperbárica".
+    'deporte-base': { name: 'Protocolo base', long: 'Protocolo base', blocks: [
+      { id: 'dpb-1', name: 'Día 1', steps: [S.sauna(20), S.crio(5), S.luz(24)] },
+      { id: 'dpb-2', name: 'Día 2', steps: [S.sauna(20), S.crio(5), S.botas(20)] },
+      { id: 'dpb-3', name: 'Día 3', steps: [S.luz(24), S.sauna(20), S.botas(20)] } ] },
     longevidad: { name: 'Longevidad', blocks: [
       { id: 'lon-1', name: 'Bloque 1', steps: [S.luz(24), S.hiper(70), S.sauna(20)] },
       { id: 'lon-2', name: 'Bloque 2', steps: [S.luz(24), S.sauna(20)] },
@@ -48,11 +53,6 @@
       { id: 'bie-1', name: 'Bloque 1', steps: [S.luz(24), S.hiper(70), S.sauna(20)] },
       { id: 'bie-2', name: 'Bloque 2', steps: [S.luz(24), S.sauna(20)] },
       { id: 'bie-3', name: 'Bloque 3', steps: [S.luz(24), S.sauna(20), S.crio(3)] } ] },
-    // Web, circuito deportivo: "Membresía mensual sin cámara hiperbárica" (3 visitas por semana).
-    'deporte-base': { name: 'Rendimiento deportivo base', long: 'Rendimiento deportivo base (sin cámara)', blocks: [
-      { id: 'dpb-1', name: 'Día 1', steps: [S.sauna(20), S.crio(5), S.luz(24)] },
-      { id: 'dpb-2', name: 'Día 2', steps: [S.sauna(20), S.crio(5), S.botas(20)] },
-      { id: 'dpb-3', name: 'Día 3', steps: [S.luz(24), S.sauna(20), S.botas(20)] } ] },
   };
   // Membresías de una sola terapia: cámara 1, 2 o 3 veces por semana; el resto 3 o 5.
   const MEMB = [['hiper', 'Cámara hiperbárica', [1, 2, 3]], ['luz', 'Luz roja', [3, 5]], ['sauna', 'Sauna seco', [3, 5]],

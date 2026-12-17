@@ -422,7 +422,7 @@ insert into public.ofertas (id, protocolo_id, nombre, bloque, pasos, orden) valu
   ('tis-1', 'tissue', 'Tissue Repair · Sesión', 'Sesión', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":90},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 17);
 -- Membresías por terapia y protocolo base de deporte (17/12)
 insert into public.protocolos (id, nombre, nombre_largo, orden, por_semana) values
-  ('deporte-base', 'Rendimiento deportivo base', 'Rendimiento deportivo base (sin cámara)', 7, 3),
+  ('deporte-base', 'Protocolo base', 'Protocolo base', 0, 3),
   ('m-hiper-1', 'Cámara hiperbárica', 'Cámara hiperbárica · 1x por semana', 8, 1),
   ('m-hiper-2', 'Cámara hiperbárica', 'Cámara hiperbárica · 2x por semana', 9, 2),
   ('m-hiper-3', 'Cámara hiperbárica', 'Cámara hiperbárica · 3x por semana', 10, 3),
@@ -438,9 +438,9 @@ insert into public.protocolos (id, nombre, nombre_largo, orden, por_semana) valu
   ('m-contraste-5', 'Terapia de contraste', 'Terapia de contraste · 5x por semana', 20, 5)
 on conflict (id) do nothing;
 insert into public.ofertas (id, protocolo_id, nombre, bloque, pasos, orden) values
-  ('dpb-1', 'deporte-base', 'Rendimiento deportivo base · Día 1', 'Día 1', '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 18),
-  ('dpb-2', 'deporte-base', 'Rendimiento deportivo base · Día 2', 'Día 2', '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 19),
-  ('dpb-3', 'deporte-base', 'Rendimiento deportivo base · Día 3', 'Día 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 20),
+  ('dpb-1', 'deporte-base', 'Protocolo base · Día 1', 'Día 1', '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 18),
+  ('dpb-2', 'deporte-base', 'Protocolo base · Día 2', 'Día 2', '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 19),
+  ('dpb-3', 'deporte-base', 'Protocolo base · Día 3', 'Día 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 20),
   ('m-hiper-1-s', 'm-hiper-1', 'Cámara hiperbárica · Membresía', 'Membresía', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70}]'::jsonb, 21),
   ('m-hiper-2-s', 'm-hiper-2', 'Cámara hiperbárica · Membresía', 'Membresía', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70}]'::jsonb, 22),
   ('m-hiper-3-s', 'm-hiper-3', 'Cámara hiperbárica · Membresía', 'Membresía', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70}]'::jsonb, 23),
@@ -654,3 +654,6 @@ insert into public.ofertas (id, protocolo_id, nombre, bloque, pasos, orden) valu
   ('bie-3', 'bienestar', 'Bienestar · Bloque 3', 'Bloque 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3}]'::jsonb, 42)
 on conflict (id) do nothing;
 update public.protocolos set extras = normalizar_pasos('[{"k":"sauna","min":20}]'::jsonb, 10) where id = 'bienestar';
+
+-- Avisos en el celular (Web Push), pg_cron y Vault: ver supabase/migrations/20261217d_protocolo_base_y_avisos.sql
+-- (no van acá porque las pruebas locales corren sin pg_cron ni Vault).
