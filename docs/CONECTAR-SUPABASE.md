@@ -15,6 +15,8 @@ La app real está en `app/` y se publica en
 2. **Authentication → Emails → Magic Link** (plantilla): agregá esta línea al texto del mail, así llega un código para escribir en la app:
    `<p>Tu código: <b>{{ .Token }}</b></p>`
 
+3. **Authentication → Sign In / Providers → Email**: apagá **Confirm email** y guardá. Así la gente entra con mail y contraseña sin esperar ningún mail.
+
 ## 3. Conectar la app
 1. En Supabase: **Project Settings → API** (o **Data API**). Copiá la *Project URL* y la clave *anon public* (o *publishable*).
    No uses nunca la clave *service_role* ni *secret*.
