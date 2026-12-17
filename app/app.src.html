@@ -239,7 +239,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.7.1';
+const BUILD = '1.7.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -604,7 +604,8 @@ function blockList() {
   return h;
 }
 const overdue = c => !!(c && c.plan && c.nextPay && c.nextPay < today());
-const addMonth = s => { const d = E.parse(s); d.setMonth(d.getMonth() + 1); return E.ymd(d); };
+// La membresía dura 30 días corridos (Sergio 17/12), cuenten o no los días que el centro está cerrado.
+const DIAS_MEMB = 30, addMonth = s => addDays(s, DIAS_MEMB);
 function vClientes() {
   const d = today();
   if (ui.bulk) return vAgendar();
@@ -646,11 +647,11 @@ function vCliente(id) {
       const keep = renewTo(c), fresh = addMonth(today());
       h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
         : '';
-      h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a un mes después. El vencimiento también se puede cambiar a mano.</p>`;
+      h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. El vencimiento también se puede cambiar a mano.</p>`;
       h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
-        <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su mes</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">Sigue con su fecha de siempre (${E.parse(c.nextPay).getDate()} de cada mes).</div></button>
-        ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">El mes corre desde hoy. Desde ahora renueva el ${E.parse(fresh).getDate()} de cada mes.</div></button>` : ''}
-        <p class="note">Tocalo solo cuando paga: suma un mes más a la fecha de arriba.</p>`;
+        <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su fecha</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">30 días más desde su vencimiento (${nice(c.nextPay)}).</div></button>
+        ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">Los 30 días corren desde hoy.</div></button>` : ''}
+        <p class="note">Tocalo solo cuando paga: suma 30 días más a la fecha de arriba.</p>`;
     }
   } else {
     h += '<p class="mute sm" style="margin:0">Cuando el cliente entre a la app con este mail, ya va a ver su protocolo.</p>';
@@ -716,7 +717,7 @@ function vAgendar() {
     <label class="f wide">Qué hace<select data-bl="${i}:offer">${offers.map(o => `<option value="${o.id}" ${r.offer === o.id ? 'selected' : ''}>${esc(o.name)}${o.plan ? '' : ' (suelta)'} · ${total(o.steps)} min</option>`).join('')}</select></label></div>`).join('');
   h += '<button class="link" id="blAdd" style="display:block;margin:12px 0 0">+ Otro día</button>';
   h += `<div class="grid2"><label class="f" style="margin:0">Desde<input type="date" id="blfrom" value="${b.from}"></label><label class="f" style="margin:0">Hasta<input type="date" id="blto" value="${b.to}"></label></div>`;
-  if (c.plan) h += `<p class="note">Su mes pagado llega hasta el ${nice(addDays(c.nextPay, -1))}. Las sesiones del plan respetan el máximo de ${wkOf(c)} por semana.</p>`;
+  if (c.plan) h += `<p class="note">Sus 30 días pagados llegan hasta el ${nice(addDays(c.nextPay, -1))}. Las sesiones del plan respetan el máximo de ${wkOf(c)} por semana.</p>`;
   const pv = b.prev = bulkPlan(b), ok = pv.filter(x => !x.why);
   h += `<h2 class="cap">Vista previa · ${ok.length} de ${pv.length} entran</h2>` + (pv.length ? pv.map(x => `<div class="blok ${x.why ? 'no' : ''}"><span><b>${nice(x.date)}</b> ${E.hhmm(x.at)} · ${esc(x.name)}</span><span>${x.why ? esc(x.why) : '✓'}</span></div>`).join('') : '<p class="mute">No hay fechas en ese rango.</p>');
   if (pv.length > ok.length) h += '<p class="note">Los que no entran no se cargan. Podés cambiar la hora de ese día o darlos de a uno después.</p>';
