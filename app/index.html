@@ -252,6 +252,11 @@ input.bad{border-color:#E43A22!important}
       { id: 'res-1', name: 'Sesión', steps: [S.hiper(70), S.crio(5), S.luz(24)] } ] },
     tissue: { name: 'Tissue Repair', blocks: [
       { id: 'tis-1', name: 'Sesión', steps: [S.hiper(90), S.luz(24)] } ] },
+    // Web, página de longevidad: "Membresía mensual bienestar" (3 visitas por semana + 1 sauna libre).
+    bienestar: { name: 'Bienestar', blocks: [
+      { id: 'bie-1', name: 'Bloque 1', steps: [S.luz(24), S.hiper(70), S.sauna(20)] },
+      { id: 'bie-2', name: 'Bloque 2', steps: [S.luz(24), S.sauna(20)] },
+      { id: 'bie-3', name: 'Bloque 3', steps: [S.luz(24), S.sauna(20), S.crio(3)] } ] },
     // Web, circuito deportivo: "Membresía mensual sin cámara hiperbárica" (3 visitas por semana).
     'deporte-base': { name: 'Rendimiento deportivo base', long: 'Rendimiento deportivo base (sin cámara)', blocks: [
       { id: 'dpb-1', name: 'Día 1', steps: [S.sauna(20), S.crio(5), S.luz(24)] },
@@ -268,7 +273,7 @@ input.bad{border-color:#E43A22!important}
   }
   // Sesiones libres por semana incluidas en cada protocolo (web, dic 2026). Se renuevan cada lunes.
   const EXTRAS = { longevidad: [S.sauna(20), S.botas(20)], deporte: [S.botas(30), S.botas(30), S.sauna(20)],
-    estetica: [S.sauna(20), S.sauna(20), S.botas(20), S.botas(20)], 'deporte-base': [S.sauna(20)] };
+    estetica: [S.sauna(20), S.sauna(20), S.botas(20), S.botas(20)], 'deporte-base': [S.sauna(20)], bienestar: [S.sauna(20)] };
   for (const [k, c] of Object.entries(CIRCUITOS)) c.extras = EXTRAS[k] || [];
   for (const [k, c] of Object.entries(CIRCUITOS)) { c.weekly = c.weekly || 3; c.long = c.long || (k === 'restored' || k === 'tissue' ? c.name : 'Membresía ' + c.name); }
   const RULES = { slotStep: 10, weeklyLimit: 3, minChangeHours: 2 };
@@ -400,7 +405,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.5';
+const BUILD = '1.6';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -975,7 +980,7 @@ function vRegistro() {
   return h;
 }
 setInterval(() => { const el = document.getElementById('tmv'); if (el && ui.tm && ui.tm.run) el.textContent = mmss(tmSecs()); }, 250);
-const PLAN_DESC = { longevidad: 'Optimización celular a largo plazo', deporte: 'Recuperación muscular más rápida', 'deporte-base': 'Sauna, frío, luz y compresión. Sin cámara', estetica: 'Piel, inflamación y colágeno', restored: 'Recuperación para deportistas', tissue: 'Reparación de tejidos' };
+const PLAN_DESC = { longevidad: 'Optimización celular a largo plazo', deporte: 'Recuperación muscular más rápida', 'deporte-base': 'Sauna, frío, luz y compresión. Sin cámara', bienestar: 'Luz roja, calor, oxígeno y frío para sentirte mejor', estetica: 'Piel, inflamación y colágeno', restored: 'Recuperación para deportistas', tissue: 'Reparación de tejidos' };
 function planCards(sel, locked) {
   const lk = locked ? '<span class="cap">🔒 Socios</span>' : '';
   return CIRC().map(([k, c]) => `<button class="opt ${sel === k ? 'on' : ''} ${locked ? 'lockd' : ''}" data-pick="${k}"><div class="row sp"><b>${PLAN_NAMES[k]}</b>${lk || `<span class="mute xs">${c.blocks.length > 1 ? c.blocks.length + ' bloques · ' : ''}${c.weekly}x semana</span>`}</div><div class="mute xs">${PLAN_DESC[k] || ''}</div>${stepsDots(c.blocks[0].steps)}</button>`).join('')

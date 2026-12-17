@@ -43,6 +43,11 @@
       { id: 'res-1', name: 'Sesión', steps: [S.hiper(70), S.crio(5), S.luz(24)] } ] },
     tissue: { name: 'Tissue Repair', blocks: [
       { id: 'tis-1', name: 'Sesión', steps: [S.hiper(90), S.luz(24)] } ] },
+    // Web, página de longevidad: "Membresía mensual bienestar" (3 visitas por semana + 1 sauna libre).
+    bienestar: { name: 'Bienestar', blocks: [
+      { id: 'bie-1', name: 'Bloque 1', steps: [S.luz(24), S.hiper(70), S.sauna(20)] },
+      { id: 'bie-2', name: 'Bloque 2', steps: [S.luz(24), S.sauna(20)] },
+      { id: 'bie-3', name: 'Bloque 3', steps: [S.luz(24), S.sauna(20), S.crio(3)] } ] },
     // Web, circuito deportivo: "Membresía mensual sin cámara hiperbárica" (3 visitas por semana).
     'deporte-base': { name: 'Rendimiento deportivo base', long: 'Rendimiento deportivo base (sin cámara)', blocks: [
       { id: 'dpb-1', name: 'Día 1', steps: [S.sauna(20), S.crio(5), S.luz(24)] },
@@ -59,7 +64,7 @@
   }
   // Sesiones libres por semana incluidas en cada protocolo (web, dic 2026). Se renuevan cada lunes.
   const EXTRAS = { longevidad: [S.sauna(20), S.botas(20)], deporte: [S.botas(30), S.botas(30), S.sauna(20)],
-    estetica: [S.sauna(20), S.sauna(20), S.botas(20), S.botas(20)], 'deporte-base': [S.sauna(20)] };
+    estetica: [S.sauna(20), S.sauna(20), S.botas(20), S.botas(20)], 'deporte-base': [S.sauna(20)], bienestar: [S.sauna(20)] };
   for (const [k, c] of Object.entries(CIRCUITOS)) c.extras = EXTRAS[k] || [];
   for (const [k, c] of Object.entries(CIRCUITOS)) { c.weekly = c.weekly || 3; c.long = c.long || (k === 'restored' || k === 'tissue' ? c.name : 'Membresía ' + c.name); }
   const RULES = { slotStep: 10, weeklyLimit: 3, minChangeHours: 2 };
