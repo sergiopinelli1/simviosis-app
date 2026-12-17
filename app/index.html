@@ -358,7 +358,7 @@ const PLAN_NAMES = { longevidad: 'Membresía Longevidad', deporte: 'Membresía R
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.1';
+const BUILD = '1.2';
 let S = { bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -368,7 +368,9 @@ const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, u
   complete: !!(full && r.edad && r.celular && r.acepto_terminos_at) }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos });
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
-const errMsg = e => (e && (e.message || e.error_description || e.msg)) || 'Algo salió mal. Probá de nuevo';
+const errMsg = e => { const m = (e && (e.message || e.error_description || e.msg)) || '';
+  if (/rate limit|only request this after|over_email_send/i.test(m + (e && e.code || ''))) return 'Ya te mandamos un mail hace poco. Buscalo en tu casilla (y en Spam) o probá de nuevo en un rato';
+  return m || 'Algo salió mal. Probá de nuevo'; };
 async function load() {
   if (!sb) { S.loaded = true; return; }
   const { data: { session } } = await sb.auth.getSession();
