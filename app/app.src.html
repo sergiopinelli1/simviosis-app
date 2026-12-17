@@ -239,7 +239,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.7.2';
+const BUILD = '1.7.3';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -303,7 +303,9 @@ const me = () => S.clients.find(c => c.id === S.me);
 const cname = id => (S.clients.find(c => c.id === id) || {}).name || '—';
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600); };
 const isOpen = d => E.hours(d) && !E.closedDay(S, d);
-const openDays = n => { const out = []; for (let i = 0; out.length < n && i < 40; i++) out.push(addDays(today(), i)); return out; };
+const openDays = n => { const out = []; for (let i = 0; out.length < n && i < 120; i++) out.push(addDays(today(), i)); return out; };
+// Días que se pueden ver y reservar hacia adelante: dos meses desde hoy, se corre solo cada día (Sergio 17/12).
+const DIAS_AGENDA = 61;
 
 const stepsOf = b => b.steps || E.findOffer(b.offerId).steps;
 // Libres: las que trae el protocolo cada semana (se renuevan el lunes) + las que destildó de un bloque.
@@ -320,7 +322,7 @@ function flowOffer(f) {
   return { ...o, steps: o.steps.filter((_, i) => !skip.includes(i)), skipped: o.steps.filter((_, i) => skip.includes(i)) };
 }
 function dayStrip(sel, attr, ok) {
-  return '<div class="days">' + openDays(14).map(d => { const x = E.parse(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}" ${E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d)) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${MON[x.getMonth()]}</small></button>`; }).join('') + '</div>';
+  return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}" ${E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d)) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${MON[x.getMonth()]}</small></button>`; }).join('') + '</div>';
 }
 function slotPicker(date, steps, sel, ignoreId) {
   if (!E.hours(date)) return '<p class="mute">Domingo cerrado.</p>';
@@ -869,7 +871,7 @@ const vCargando = () => `<div class="auth">${LOGO}<p class="mute" style="text-al
 const vSinFicha = () => `<div class="auth">${LOGO}<h1 class="ah">no encontramos tu ficha</h1><p class="mute">Cerrá sesión y volvé a entrar. Si sigue pasando, avisá en recepción.</p><button class="btn" id="logout">Cerrar sesión</button></div>`;
 function render(keepScroll) {
   if (!ui.view || !NAV[S.role].some(n => n[0] === ui.view) && !(ui.view === 'reservar' && ui.flow)) ui.view = NAV[S.role][0][0];
-  const y = scrollY, gx = $('.gridwrap')?.scrollLeft;
+  const y = scrollY, gx = $('.gridwrap')?.scrollLeft, dx = $('.days')?.scrollLeft;
   const gate = !S.loaded ? vCargando : !S.session ? vLogin : ui.newPass ? vNuevaClave : S.role === 'cliente' && (!me() ? vSinFicha : !me().complete && !ui.prof ? vDatos : me().onb ? vElegir : null);
   document.body.classList.toggle('nohost', !S.isHost);
   document.body.classList.toggle('desk', desk());
@@ -880,6 +882,7 @@ function render(keepScroll) {
   $('#r-cliente').classList.toggle('on', S.role === 'cliente'); $('#r-host').classList.toggle('on', S.role === 'host');
   if (keepScroll) { scrollTo(0, y); if (gx != null && $('.gridwrap')) $('.gridwrap').scrollLeft = gx; }
   else if (ui.view === 'agenda' && $('.gridwrap')) $('.gridwrap').scrollLeft = Math.max(0, (Math.max(nowMin(), OPEN) - OPEN - 60) * PX);
+  document.querySelectorAll('.days').forEach(el => { if (dx != null) el.scrollLeft = dx; const on = el.querySelector('.on'); if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - el.offsetLeft - 8; });
   const cr = S.role === 'cliente' && S.session && me() ? myCredits(S.me) : [];
   const ear = $('#ear'); ear.hidden = !cr.length || ui.view === 'reservar'; ear.innerHTML = 'Libres <b>' + cr.length + '</b>';
   if (ui.ear && !cr.length) ui.ear = false;
