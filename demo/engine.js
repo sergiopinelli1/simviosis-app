@@ -43,7 +43,21 @@
       { id: 'res-1', name: 'Sesión', steps: [S.hiper(70), S.crio(5), S.luz(24)] } ] },
     tissue: { name: 'Tissue Repair', blocks: [
       { id: 'tis-1', name: 'Sesión', steps: [S.hiper(90), S.luz(24)] } ] },
+    // Web, circuito deportivo: "Membresía mensual sin cámara hiperbárica" (3 visitas por semana).
+    'deporte-base': { name: 'Rendimiento deportivo base', long: 'Rendimiento deportivo base (sin cámara)', blocks: [
+      { id: 'dpb-1', name: 'Día 1', steps: [S.sauna(20), S.crio(5), S.luz(24)] },
+      { id: 'dpb-2', name: 'Día 2', steps: [S.sauna(20), S.crio(5), S.botas(20)] },
+      { id: 'dpb-3', name: 'Día 3', steps: [S.luz(24), S.sauna(20), S.botas(20)] } ] },
   };
+  // Membresías de una sola terapia: cámara 1, 2 o 3 veces por semana; el resto 3 o 5.
+  const MEMB = [['hiper', 'Cámara hiperbárica', [1, 2, 3]], ['luz', 'Luz roja', [3, 5]], ['sauna', 'Sauna seco', [3, 5]],
+    ['botas', 'Compresión', [3, 5]], ['crio', 'Crioterapia', [3, 5]], ['contraste', 'Terapia de contraste', [3, 5]]];
+  for (const [k, n, veces] of MEMB) {
+    const suelta = SUELTAS.find(t => t.id === 't-' + k);
+    for (const v of veces) CIRCUITOS[`m-${k}-${v}`] = { name: n, long: `${n} · ${v}x por semana`, weekly: v, single: true,
+      blocks: [{ id: `m-${k}-${v}-s`, name: 'Membresía', steps: suelta.steps }] };
+  }
+  for (const [k, c] of Object.entries(CIRCUITOS)) { c.weekly = c.weekly || 3; c.long = c.long || (k === 'restored' || k === 'tissue' ? c.name : 'Membresía ' + c.name); }
   const RULES = { slotStep: 10, weeklyLimit: 3, minChangeHours: 2 };
 
   const pad = n => String(n).padStart(2, '0');
@@ -111,9 +125,12 @@
     const at = new Date(y, m - 1, d, 0, b.start);
     return (at - now) / 36e5 >= RULES.minChangeHours;
   }
-  function book(state, { client, date, offer, start, plan }) {
+  // Sesiones por semana de un protocolo (3 en los circuitos; 1 a 5 en las membresías por terapia).
+  const weekly = plan => (CIRCUITOS[plan] && CIRCUITOS[plan].weekly) || RULES.weeklyLimit;
+  function book(state, { client, date, offer, start, plan, limit }) {
     if (plan) {
-      if (weekUsed(state, client, date) >= RULES.weeklyLimit) throw new Error('Ya usaste las 3 sesiones de esa semana');
+      const max = limit || RULES.weeklyLimit;
+      if (weekUsed(state, client, date) >= max) throw new Error(`Ya usaste las ${max} sesiones de esa semana`);
     }
     const why = check(state, date, offer.steps, start);
     if (why) throw new Error('Ese horario ya no está disponible (' + why + ')');
@@ -134,6 +151,6 @@
     for (const c of Object.values(CIRCUITOS)) for (const b of c.blocks) if (b.id === id) return { ...b, name: c.name + ' · ' + b.name };
     return null;
   }
-  const api = { span, closedDay, RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
+  const api = { weekly, span, closedDay, RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
   if (typeof module !== 'undefined') module.exports = api; else root.SimEngine = api;
 })(this);

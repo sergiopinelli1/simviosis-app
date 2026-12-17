@@ -119,6 +119,18 @@ select registrar_pago((select id from clientes where email = 'ana@test.com'), cu
 reset role; select como('ana@test.com'); set role authenticated;
 select reservar('t-luz', (select lun from dia) + 8, 600);
 
+-- 12) Membresías por terapia: el límite semanal sale del protocolo; el host agenda por el cliente
+reset role; select como('sergio@test.com'); set role authenticated;
+update clientes set protocolo = 'm-hiper-1', proximo_pago = current_date + 30 where email = 'c1@test.com';
+update clientes set protocolo = 'm-crio-5', proximo_pago = current_date + 30 where email = 'c2@test.com';
+select reservar('m-hiper-1-s', (select lun from dia) + 14, 600, (select id from clientes where email = 'c1@test.com'));
+select falla($$ select reservar('m-hiper-1-s', (select lun from dia) + 15, 600, (select id from clientes where email = 'c1@test.com')) $$, '1 sesiones');
+select reservar('m-crio-5-s', (select lun from dia) + 14 + i, 600, (select id from clientes where email = 'c2@test.com')) from generate_series(0, 4) i;
+select falla($$ select reservar('m-crio-5-s', (select lun from dia) + 19, 610, (select id from clientes where email = 'c2@test.com')) $$, '5 sesiones');
+select falla($$ select reservar('dpb-1', (select lun from dia) + 14, 900, (select id from clientes where email = 'c2@test.com')) $$, 'no es de tu protocolo');
+update clientes set protocolo = 'deporte-base' where email = 'c3@test.com';
+select reservar('dpb-' || (i + 1), (select lun from dia) + 14 + i, 900, (select id from clientes where email = 'c3@test.com')) from generate_series(0, 2) i;
+
 -- 11) Registro de terapias y borrar cuenta
 reset role; select como('bob@test.com'); set role authenticated;
 insert into registros (cliente_id, terapia, fecha, hora, segundos, temperatura) values (mi_cliente_id(), 'sauna', current_date, 600, 900, '{"t": 85}');

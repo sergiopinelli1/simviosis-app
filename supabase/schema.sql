@@ -23,7 +23,8 @@ create table public.protocolos (
   id text primary key,
   nombre text not null,
   nombre_largo text not null,
-  orden int not null default 0
+  orden int not null default 0,
+  por_semana int not null default 3 check (por_semana between 1 and 7) -- sesiones del plan por semana
 );
 
 -- Una oferta es una terapia suelta (protocolo_id null) o un bloque de un protocolo.
@@ -301,7 +302,7 @@ declare
   v_host boolean := es_host();
   cid uuid := coalesce(case when v_host then p_cliente end, mi_cliente_id());
   c clientes; o ofertas; l libres;
-  v_pasos jsonb; v_omitidos jsonb := '[]'::jsonb; v_tramos jsonb; v_plan boolean; v_motivo text; t turnos; v_nombre text;
+  v_pasos jsonb; v_omitidos jsonb := '[]'::jsonb; v_tramos jsonb; v_plan boolean; v_motivo text; t turnos; v_nombre text; v_max int;
 begin
   select * into c from clientes where id = cid;
   if c.id is null then raise exception 'No encontramos la ficha del cliente'; end if;
@@ -332,9 +333,10 @@ begin
   end if;
 
   perform trabar_dia(p_fecha);
+  v_max := coalesce((select por_semana from protocolos where id = c.protocolo), 3);
   if v_plan and (select count(*) from turnos where cliente_id = cid and del_plan and estado <> 'cancelado'
-               and semana(fecha) = semana(p_fecha)) >= 3 then
-    raise exception 'Ya usaste las 3 sesiones de esa semana';
+               and semana(fecha) = semana(p_fecha)) >= v_max then
+    raise exception 'Ya usaste las % sesiones de esa semana', v_max;
   end if;
   v_tramos := armar_tramos(v_pasos, p_inicio);
   v_motivo := chequear(p_fecha, v_tramos);
@@ -352,7 +354,7 @@ end $$;
 
 create or replace function public.mover_turno(p_id uuid, p_fecha date, p_inicio int) returns public.turnos
 language plpgsql security definer set search_path = public as $$
-declare v_host boolean := es_host(); t turnos; v_tramos jsonb; v_motivo text;
+declare v_host boolean := es_host(); t turnos; v_tramos jsonb; v_motivo text; v_max int;
 begin
   select * into t from turnos where id = p_id;
   if t.id is null or (not v_host and t.cliente_id is distinct from mi_cliente_id()) then raise exception 'Turno inexistente'; end if;
@@ -361,9 +363,10 @@ begin
     raise exception 'Faltan menos de 2 horas: ya no se puede cambiar';
   end if;
   if not v_host and minutos_hasta(p_fecha, p_inicio) < 0 then raise exception 'Ese horario ya pasó'; end if;
+  v_max := coalesce((select p.por_semana from clientes c join protocolos p on p.id = c.protocolo where c.id = t.cliente_id), 3);
   if t.del_plan and semana(p_fecha) <> semana(t.fecha) and (select count(*) from turnos where cliente_id = t.cliente_id
-      and del_plan and estado <> 'cancelado' and semana(fecha) = semana(p_fecha)) >= 3 then
-    raise exception 'Ya hay 3 sesiones en esa semana';
+      and del_plan and estado <> 'cancelado' and semana(fecha) = semana(p_fecha)) >= v_max then
+    raise exception 'Ya hay % sesiones en esa semana', v_max;
   end if;
   perform trabar_dia(least(p_fecha, t.fecha));
   perform trabar_dia(greatest(p_fecha, t.fecha));
@@ -498,3 +501,38 @@ insert into public.ofertas (id, protocolo_id, nombre, bloque, pasos, orden) valu
   ('est-3', 'estetica', 'Estética · Bloque 3', 'Bloque 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 15),
   ('res-1', 'restored', 'Restored Athletic · Sesión', 'Sesión', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 16),
   ('tis-1', 'tissue', 'Tissue Repair · Sesión', 'Sesión', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":90},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 17);
+-- Membresías por terapia y protocolo base de deporte (17/12)
+insert into public.protocolos (id, nombre, nombre_largo, orden, por_semana) values
+  ('deporte-base', 'Rendimiento deportivo base', 'Rendimiento deportivo base (sin cámara)', 7, 3),
+  ('m-hiper-1', 'Cámara hiperbárica', 'Cámara hiperbárica · 1x por semana', 8, 1),
+  ('m-hiper-2', 'Cámara hiperbárica', 'Cámara hiperbárica · 2x por semana', 9, 2),
+  ('m-hiper-3', 'Cámara hiperbárica', 'Cámara hiperbárica · 3x por semana', 10, 3),
+  ('m-luz-3', 'Luz roja', 'Luz roja · 3x por semana', 11, 3),
+  ('m-luz-5', 'Luz roja', 'Luz roja · 5x por semana', 12, 5),
+  ('m-sauna-3', 'Sauna seco', 'Sauna seco · 3x por semana', 13, 3),
+  ('m-sauna-5', 'Sauna seco', 'Sauna seco · 5x por semana', 14, 5),
+  ('m-botas-3', 'Compresión', 'Compresión · 3x por semana', 15, 3),
+  ('m-botas-5', 'Compresión', 'Compresión · 5x por semana', 16, 5),
+  ('m-crio-3', 'Crioterapia', 'Crioterapia · 3x por semana', 17, 3),
+  ('m-crio-5', 'Crioterapia', 'Crioterapia · 5x por semana', 18, 5),
+  ('m-contraste-3', 'Terapia de contraste', 'Terapia de contraste · 3x por semana', 19, 3),
+  ('m-contraste-5', 'Terapia de contraste', 'Terapia de contraste · 5x por semana', 20, 5)
+on conflict (id) do nothing;
+insert into public.ofertas (id, protocolo_id, nombre, bloque, pasos, orden) values
+  ('dpb-1', 'deporte-base', 'Rendimiento deportivo base · Día 1', 'Día 1', '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 18),
+  ('dpb-2', 'deporte-base', 'Rendimiento deportivo base · Día 2', 'Día 2', '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 19),
+  ('dpb-3', 'deporte-base', 'Rendimiento deportivo base · Día 3', 'Día 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 20),
+  ('m-hiper-1-s', 'm-hiper-1', 'Cámara hiperbárica · Membresía', 'Membresía', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70}]'::jsonb, 21),
+  ('m-hiper-2-s', 'm-hiper-2', 'Cámara hiperbárica · Membresía', 'Membresía', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70}]'::jsonb, 22),
+  ('m-hiper-3-s', 'm-hiper-3', 'Cámara hiperbárica · Membresía', 'Membresía', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70}]'::jsonb, 23),
+  ('m-luz-3-s', 'm-luz-3', 'Luz roja · Membresía', 'Membresía', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 24),
+  ('m-luz-5-s', 'm-luz-5', 'Luz roja · Membresía', 'Membresía', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 25),
+  ('m-sauna-3-s', 'm-sauna-3', 'Sauna seco · Membresía', 'Membresía', '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":30}]'::jsonb, 26),
+  ('m-sauna-5-s', 'm-sauna-5', 'Sauna seco · Membresía', 'Membresía', '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":30}]'::jsonb, 27),
+  ('m-botas-3-s', 'm-botas-3', 'Compresión · Membresía', 'Membresía', '[{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 28),
+  ('m-botas-5-s', 'm-botas-5', 'Compresión · Membresía', 'Membresía', '[{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 29),
+  ('m-crio-3-s', 'm-crio-3', 'Crioterapia · Membresía', 'Membresía', '[{"k":"crio","label":"Crioterapia","res":["crio"],"min":10}]'::jsonb, 30),
+  ('m-crio-5-s', 'm-crio-5', 'Crioterapia · Membresía', 'Membresía', '[{"k":"crio","label":"Crioterapia","res":["crio"],"min":10}]'::jsonb, 31),
+  ('m-contraste-3-s', 'm-contraste-3', 'Terapia de contraste · Membresía', 'Membresía', '[{"k":"contraste","label":"Contraste","res":["sauna","crio"],"min":25}]'::jsonb, 32),
+  ('m-contraste-5-s', 'm-contraste-5', 'Terapia de contraste · Membresía', 'Membresía', '[{"k":"contraste","label":"Contraste","res":["sauna","crio"],"min":25}]'::jsonb, 33)
+on conflict (id) do nothing;
