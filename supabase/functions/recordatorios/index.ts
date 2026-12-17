@@ -1,0 +1,86 @@
+// Recordatorio del turno de mañana como notificación de la app (Web Push).
+// - GET  → devuelve la clave pública VAPID (la genera la primera vez).
+// - POST → lo llama pg_cron todos los días a las 18:00 (Argentina) con la
+//          clave de Vault en x-cron-key; avisa a cada cliente con turno mañana.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
+
+const TZ = "America/Argentina/Buenos_Aires";
+const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type" };
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+async function claves() {
+  const { data } = await db.from("push_config").select("public_key, private_key").eq("id", 1).maybeSingle();
+  if (data) return data;
+  const k = webpush.generateVAPIDKeys();
+  await db.from("push_config").upsert({ id: 1, public_key: k.publicKey, private_key: k.privateKey }, { onConflict: "id", ignoreDuplicates: true });
+  const { data: d2 } = await db.from("push_config").select("public_key, private_key").eq("id", 1).single();
+  return d2!;
+}
+
+// Fecha de mañana en Argentina (YYYY-MM-DD).
+function manana(): string {
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+  const d = new Date(hoy + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+const hora = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const k = await claves();
+  if (req.method === "GET") return json({ publicKey: k.public_key });
+
+  const { data: clave } = await db.rpc("recordatorios_clave");
+  if (!clave || req.headers.get("x-cron-key") !== clave) return json({ error: "no autorizado" }, 401);
+  webpush.setVapidDetails("mailto:contacto@simviosis.com", k.public_key, k.private_key);
+
+  const fecha = manana();
+  const { data: turnos, error } = await db.from("turnos")
+    .select("id, cliente_id, fecha, inicio, nombre").eq("fecha", fecha).eq("estado", "reservado").order("inicio");
+  if (error) return json({ error: error.message }, 500);
+  const { data: hechos } = await db.from("recordatorios").select("turno_id, inicio").eq("fecha", fecha).eq("ok", true);
+  const ya = new Set((hechos || []).map((r) => `${r.turno_id}|${r.inicio}`));
+  const ids = [...new Set((turnos || []).map((t) => t.cliente_id))];
+  const { data: subs } = ids.length
+    ? await db.from("push_suscripciones").select("endpoint, cliente_id, p256dh, auth").in("cliente_id", ids)
+    : { data: [] };
+
+  const [y, m, dd] = fecha.split("-").map(Number);
+  const dia = `${DIAS[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]} ${dd}/${m}`;
+  const r = { fecha, avisados: 0, sin_avisos: 0, ya_avisados: 0, fallidos: 0 };
+
+  for (const t of turnos || []) {
+    if (ya.has(`${t.id}|${t.inicio}`)) { r.ya_avisados++; continue; }
+    const mias = (subs || []).filter((s) => s.cliente_id === t.cliente_id);
+    if (!mias.length) { r.sin_avisos++; continue; }
+    const payload = JSON.stringify({
+      title: "Mañana tenés turno en Simviosis",
+      body: `${dia} a las ${hora(t.inicio)} hs · ${t.nombre}. Si no podés venir, cancelalo desde la app.`,
+      tag: `turno-${t.id}`,
+      url: "./",
+    });
+    let ok = false;
+    const errores: string[] = [];
+    for (const s of mias) {
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 43200 });
+        ok = true;
+      } catch (e) {
+        // deno-lint-ignore no-explicit-any
+        const code = (e as any)?.statusCode;
+        errores.push(String(code || e));
+        if (code === 404 || code === 410) await db.from("push_suscripciones").delete().eq("endpoint", s.endpoint);
+      }
+    }
+    if (ok) r.avisados++; else r.fallidos++;
+    await db.from("recordatorios").insert({ turno_id: t.id, fecha, inicio: t.inicio, ok, detalle: errores.join(", ").slice(0, 500) || null });
+  }
+  return json({ ok: true, ...r });
+});
