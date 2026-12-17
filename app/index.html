@@ -164,6 +164,11 @@ input.bad{border-color:#E43A22!important}
 .hrow{display:flex!important;align-items:center;justify-content:space-between;gap:12px}.hd{width:12px;height:12px;border-radius:50%;flex:none}
 .opt.lockd{opacity:.6}
 .freq{display:flex;gap:8px;margin-top:12px}.freq button{flex:1;min-height:40px;border-radius:99px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:600 11px/1 'Plus Jakarta Sans',sans-serif;text-transform:uppercase;letter-spacing:.08em}.freq button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.edrow{display:grid;grid-template-columns:minmax(0,1fr) auto 40px;gap:8px;align-items:center;margin-top:10px}.edrow select{min-height:44px;border:1.5px solid var(--line);border-radius:14px;padding:0 10px;background:var(--bg);font:inherit;font-size:15px}.edrow .x{height:40px;border:0;background:var(--bg);border-radius:50%;font-size:18px}
+.mins{display:flex;align-items:center;gap:6px}.mins button{width:40px;height:40px;border-radius:50%;border:0;background:var(--bg);font-size:20px;font-weight:600}.card .mins button{background:#fff}.mins b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
+.edname{border:0;background:none;font:600 17px/1.2 inherit;padding:6px 0;min-width:0;flex:1}
+.evo{padding:14px 0;border-bottom:1px solid var(--line)}.bars{display:flex;align-items:flex-end;gap:2px;height:64px;margin:10px 0 6px}.bw{flex:1;height:100%;display:flex;align-items:flex-end}.bw i{display:block;width:100%;border-radius:4px 4px 0 0}
+.tblv{margin-top:14px}.tblv table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tblv th,.tblv td{text-align:left;padding:4px;border-bottom:1px solid var(--line)}
 .blrow{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:end;margin-top:10px}.blrow .f{margin:0}.blrow .wide{grid-column:1 / 3}.blrow .x{height:44px;border:0;background:var(--soft);border-radius:50%;font-size:18px}
 .blok{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.blok.no{color:#E43A22}.st.pend{background:#1756E6;color:#fff}
 .temps{display:flex;justify-content:center;gap:12px;margin-top:6px;flex-wrap:wrap}
@@ -261,6 +266,10 @@ input.bad{border-color:#E43A22!important}
     for (const v of veces) CIRCUITOS[`m-${k}-${v}`] = { name: n, long: `${n} · ${v}x por semana`, weekly: v, single: true,
       blocks: [{ id: `m-${k}-${v}-s`, name: 'Membresía', steps: suelta.steps }] };
   }
+  // Sesiones libres por semana incluidas en cada protocolo (web, dic 2026). Se renuevan cada lunes.
+  const EXTRAS = { longevidad: [S.sauna(20), S.botas(20)], deporte: [S.botas(30), S.botas(30), S.sauna(20)],
+    estetica: [S.sauna(20), S.sauna(20), S.botas(20), S.botas(20)], 'deporte-base': [S.sauna(20)] };
+  for (const [k, c] of Object.entries(CIRCUITOS)) c.extras = EXTRAS[k] || [];
   for (const [k, c] of Object.entries(CIRCUITOS)) { c.weekly = c.weekly || 3; c.long = c.long || (k === 'restored' || k === 'tissue' ? c.name : 'Membresía ' + c.name); }
   const RULES = { slotStep: 10, weeklyLimit: 3, minChangeHours: 2 };
 
@@ -355,7 +364,8 @@ input.bad{border-color:#E43A22!important}
     for (const c of Object.values(CIRCUITOS)) for (const b of c.blocks) if (b.id === id) return { ...b, name: c.name + ' · ' + b.name };
     return null;
   }
-  const api = { weekly, span, closedDay, RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
+  const STEP = S;
+  const api = { STEP, weekly, span, closedDay, RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
   if (typeof module !== 'undefined') module.exports = api; else root.SimEngine = api;
 })(this);
 </script>
@@ -376,20 +386,28 @@ const chips = steps => '<div class="chipline">' + steps.map(s => `<span class="c
 const total = steps => steps.reduce((a, s) => a + s.min, 0);
 const PLAN_NAMES = Object.fromEntries(Object.entries(E.CIRCUITOS).map(([k, c]) => [k, c.long]));
 const WK = p => E.weekly(p);
+const wkOf = c => (c && c.perWeek) || E.weekly(c && c.plan);
+// Días del protocolo: el personal que armó el host o el estándar.
+const planBlocks = c => !c || !c.plan ? [] : c.custom ? c.custom.map((b, i) => ({ id: 'mio-' + i, name: E.CIRCUITOS[c.plan].name + ' · ' + b.name, block: b.name, steps: b.steps, mine: true }))
+  : E.CIRCUITOS[c.plan].blocks.map(b => ({ ...E.findOffer(b.id), block: b.name }));
+const offerFor = (c, id) => planBlocks(c).find(o => o.id === id) || E.findOffer(id);
+const extrasOf = c => !c || !c.plan ? [] : c.extras || E.CIRCUITOS[c.plan].extras || [];
+const waitFree = w => E.slots(occState(), w.date, w.steps, { notBefore: w.date === today() ? nowMin() : null }).length > 0;
+const flowCli = () => ui.flow && ui.flow.hostFor ? S.clients.find(x => x.id === ui.flow.hostFor) : me();
 const CIRC = () => Object.entries(E.CIRCUITOS).filter(([, c]) => !c.single);
 const MEMBS = () => { const g = {}; for (const [k, c] of Object.entries(E.CIRCUITOS)) if (c.single) (g[c.name] = g[c.name] || []).push([k, c]); return Object.entries(g); };
 const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${PLAN_NAMES[k]}</option>`).join('')}</optgroup><optgroup label="Membresía por terapia">${MEMBS().map(([, l]) => l.map(([k]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${PLAN_NAMES[k]}</option>`).join('')).join('')}</optgroup>`;
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.4';
-let S = { bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
+const BUILD = '1.5';
+let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
 const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.edad ?? '', email: r.email, phone: r.celular || '',
   plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago,
-  complete: !!(full && r.edad && r.celular && r.acepto_terminos_at) }; };
+  complete: !!(full && r.edad && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos });
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
 const errMsg = e => { const m = (e && (e.message || e.error_description || e.msg)) || '';
@@ -402,12 +420,13 @@ async function load() {
   if (!user) { S = { ...S, session: false, isHost: false, me: null, clients: [], bookings: [], occ: [], credits: [], log: [], team: [], loaded: true }; return; }
   const t = today();
   const [isHost, hasHosts] = await Promise.all([q(sb.rpc('es_host')), q(sb.rpc('hay_hosts'))]);
-  const [cl, bk, bl, lb, tm] = await Promise.all([
+  const [cl, bk, bl, lb, tm, wt] = await Promise.all([
     q(sb.from('clientes').select('*').order('nombre', { nullsFirst: false })),
     q(sb.from('turnos').select('*').gte('fecha', addDays(t, isHost ? -60 : -180)).order('fecha').order('inicio')),
     q(sb.from('bloqueos').select('*').gte('fecha', addDays(t, -1))),
     q(sb.from('libres').select('*').gte('semana', addDays(t, -7))),
-    isHost ? q(sb.from('hosts').select('*').order('created_at')) : Promise.resolve([]) ]);
+    isHost ? q(sb.from('hosts').select('*').order('created_at')) : Promise.resolve([]),
+    q(sb.from('espera').select('*').gte('fecha', t).order('fecha')).catch(() => []) ]);
   const mine = cl.find(c => c.user_id === user.id);
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
@@ -417,7 +436,8 @@ async function load() {
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
     log: lg.map(x => ({ id: x.id, client: x.cliente_id, k: x.terapia, date: x.fecha, at: x.hora, secs: x.segundos, temp: x.temperatura })),
-    team: tm.map(h => ({ email: h.email, name: h.nombre, owner: h.dueno })) });
+    team: tm.map(h => ({ email: h.email, name: h.nombre, owner: h.dueno })),
+    wait: wt.map(w => ({ id: w.id, client: w.cliente_id, date: w.fecha, offer: w.oferta_id, name: w.nombre, steps: w.pasos, skip: w.omitir || [] })) });
   S.occ = isHost ? S.bookings : occ.map(o => ({ id: o.turno, date: o.fecha, segs: o.tramos, status: 'reservado' }));
   if (!isHost) S.role = 'cliente';
   else if (firstHost) { let pref = null; try { pref = localStorage.getItem('simviosis-rol'); } catch (e) {} S.role = location.hash === '#host' || innerWidth >= 900 ? 'host' : pref || 'host'; }
@@ -447,11 +467,16 @@ const isOpen = d => E.hours(d) && !E.closedDay(S, d);
 const openDays = n => { const out = []; for (let i = 0; out.length < n && i < 40; i++) out.push(addDays(today(), i)); return out; };
 
 const stepsOf = b => b.steps || E.findOffer(b.offerId).steps;
-const myCredits = id => S.credits.filter(c => c.client === id && !c.used && c.week >= E.weekKey(today()));
+// Libres: las que trae el protocolo cada semana (se renuevan el lunes) + las que destildó de un bloque.
+const myCredits = id => { const c = S.clients.find(x => x.id === id), wk = E.weekKey(today());
+  const inc = overdue(c) ? [] : extrasOf(c).map((st, i) => ({ id: 'x' + i, extra: i, step: st, week: wk, client: id }))
+    .filter(x => !S.bookings.some(b => b.client === id && b.offerId === 'extra-' + x.extra && b.status !== 'cancelado' && E.weekKey(b.date) === wk));
+  return inc.concat(S.credits.filter(c => c.client === id && !c.used && c.week >= wk)); };
+const creditBy = id => myCredits(flowCli() ? flowCli().id : S.me).find(x => x.id === id);
 function flowOffer(f) {
   if (f.moveId) { const b = S.bookings.find(x => x.id === f.moveId); return { id: b.offerId, name: b.name, steps: stepsOf(b) }; }
-  if (f.credit) { const c = S.credits.find(x => x.id === f.credit); return { id: 'cr', name: c.step.label + ' · libre de tu bloque', steps: [c.step] }; }
-  const o = f.offer && E.findOffer(f.offer); if (!o) return null;
+  if (f.credit) { const c = creditBy(f.credit); if (!c) return null; return { id: 'cr', name: c.step.label + (c.extra != null ? ' · libre de la semana' : ' · libre de tu bloque'), steps: [c.step] }; }
+  const o = f.offer && offerFor(flowCli(), f.offer); if (!o) return null;
   const skip = f.skip || [];
   return { ...o, steps: o.steps.filter((_, i) => !skip.includes(i)), skipped: o.steps.filter((_, i) => skip.includes(i)) };
 }
@@ -473,9 +498,43 @@ function timeline(steps, start) {
 }
 
 /* ---------- CLIENTE ---------- */
+/* ---------- Evolución (dosis por terapia) ---------- */
+const EVK = [['sauna', 'Sauna'], ['crio', 'Crioterapia'], ['luz', 'Luz roja'], ['hiper', 'Cámara hiperbárica'], ['botas', 'Compresión'], ['contraste', 'Contraste']];
+const evColor = k => k === 'contraste' ? 'linear-gradient(180deg,#1E8BFF,#5B25DB)' : R[k].color;
+// Sesiones hechas: turnos con asistencia (o ya pasados sin marcar) + lo que registró con el cronómetro.
+function doseData() {
+  const c = me(), d = today(), now = nowMin();
+  const bk = (ui.allMine || S.bookings.filter(b => b.client === c.id)).filter(b => b.status === 'asistio' || (b.status === 'reservado' && (b.date < d || (b.date === d && b.end <= now))));
+  const ev = [];
+  for (const b of bk) for (const sg of b.segs) ev.push({ k: sg.k, date: b.date, min: sg.end - sg.start });
+  for (const x of S.log.filter(x => x.client === c.id)) ev.push({ k: x.k, date: x.date, min: Math.round(x.secs / 60) });
+  return ev;
+}
+function vEvolucion() {
+  const ev = doseData(), wk0 = E.weekKey(today()), N = 8, weeks = [];
+  for (let i = N - 1; i >= 0; i--) weeks.push(addDays(wk0, -7 * i));
+  const mon = today().slice(0, 7), mEv = ev.filter(x => x.date.slice(0, 7) === mon);
+  let h = '<h1>tu <span class="acc">evolución</span></h1><p class="mute sm" style="margin:0">Minutos de cada terapia por semana, de tus turnos y de lo que registrás.</p>';
+  if (!ui.allMine) h += '<p class="mute">Cargando…</p>';
+  h += `<div class="plan"><div class="k cap">Este mes</div><div class="big">${mEv.reduce((a, x) => a + x.min, 0)}<span style="font-size:18px;opacity:.6"> min</span></div><div class="k">${new Set(mEv.map(x => x.date)).size} días con terapias en ${MESES[+mon.slice(5) - 1]}</div></div>`;
+  const rows = EVK.filter(([k]) => ev.some(x => x.k === k));
+  if (!rows.length) return h + '<p class="mute">Cuando hagas tus primeras sesiones vas a ver acá cómo crece tu dosis semana a semana.</p><button class="btn ghost" id="evoBack">Volver</button>';
+  const tbl = [];
+  h += rows.map(([k, l]) => {
+    const per = weeks.map(w => ev.filter(x => x.k === k && E.weekKey(x.date) === w).reduce((a, x) => a + x.min, 0)), max = Math.max(1, ...per);
+    const ses = ev.filter(x => x.k === k).sort((a, b) => a.date.localeCompare(b.date)), first = ses[0].min, last = ses[ses.length - 1].min;
+    tbl.push([l, per]);
+    return `<div class="evo"><div class="row sp"><span class="row" style="gap:8px"><i class="hd" style="background:${evColor(k)}"></i><b>${l}</b></span><span class="sm"><b>${per[N - 1]}</b> min esta semana</span></div>
+      <div class="bars" role="img" aria-label="${l}: minutos por semana, últimas ${N} semanas">${per.map((v, i) => `<div class="bw" title="Semana del ${nice(weeks[i])}: ${v} min"><i style="height:${v ? Math.max(4, v * 100 / max) : 0}%;background:${evColor(k)}"></i></div>`).join('')}</div>
+      <div class="row sp xs mute"><span>${nice(weeks[0]).slice(4)}</span><span>${last !== first ? `por sesión: ${first}′ → ${last}′` : `por sesión: ${last}′`}</span></div></div>`;
+  }).join('');
+  h += `<details class="tblv"><summary class="link">Ver como tabla</summary><table><tr><th>Semana</th>${tbl.map(r => `<th>${r[0]}</th>`).join('')}</tr>${weeks.map((w, i) => `<tr><td>${nice(w)}</td>${tbl.map(r => `<td>${r[1][i]}</td>`).join('')}</tr>`).join('')}</table></details>`;
+  return h + '<button class="btn ghost" id="evoBack">Volver</button>';
+}
 function vInicio() {
+  if (ui.evo) return vEvolucion();
   const c = me(), d = today();
-  const used = E.weekUsed(S, c.id, d), wk = c.plan ? WK(c.plan) : 3, left = overdue(c) ? 0 : Math.max(0, wk - used);
+  const used = E.weekUsed(S, c.id, d), wk = c.plan ? wkOf(c) : 3, left = overdue(c) ? 0 : Math.max(0, wk - used);
   const mine = S.bookings.filter(b => b.client === c.id && b.status === 'reservado' && (b.date > d || (b.date === d && b.end > nowMin()))).sort((a, b) => (a.date + E.hhmm(a.start)).localeCompare(b.date + E.hhmm(b.start)));
   const nx = mine[0];
   const pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
@@ -497,8 +556,12 @@ function vInicio() {
     h += `<div class="plan"><div class="k">Sin membresía</div><div style="font-size:20px;font-weight:600;margin-top:2px">Terapias sueltas</div><div class="k" style="margin-top:10px">Reservás cada sesión. Con una membresía tenés sesiones fijas por semana, de un circuito o de una sola terapia.</div></div>
       <button class="opt" data-go="registro" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
   }
+  if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + bl.map(b => `<div class="row sp" style="padding:6px 0"><div><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(st => st.label + ' ' + st.min + '′').join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', 'class="steps" style="margin:0;width:64px"')}</div>`).join('') + '</div>'; }
+  h += `<button class="opt" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
   const cr = myCredits(c.id);
-  if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Las guardaste al no hacer el bloque completo. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
+  if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Vienen con tu protocolo o las guardaste de un bloque. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
+  const ws = S.wait.filter(w => w.client === c.id);
+  if (ws.length) h += '<h2 class="cap">Lista de espera</h2>' + ws.map(w => { const ok = waitFree(w); return `<div class="card"><div class="row sp"><b>${esc(w.name)}</b><span class="st ${ok ? 'asistio' : ''}">${ok ? '¡Hay lugar!' : 'Esperando'}</span></div><div class="mute sm">${nice(w.date)}</div>${ok ? `<button class="btn" data-wfree="${w.id}">Reservar ahora</button>` : ''}<button class="link" style="display:block;margin-top:10px" data-wdel="${w.id}">Salir de la lista</button></div>`; }).join('');
   h += '<h2 class="cap">Próximo turno</h2>';
   if (nx) {
         h += `<div class="card"><div class="row sp"><b>${esc(nx.name)}</b><span class="st">${nice(nx.date)}</span></div><div class="mute sm">${E.hhmm(nx.start)} a ${E.hhmm(nx.end)}</div>${timeline(stepsOf(nx), nx.start)}</div>`;
@@ -528,32 +591,36 @@ function vReservar() {
   let h = `<h1>${editing ? 'cambiar <span class="acc">turno</span>' : f.hostFor ? 'nuevo turno' : 'reservá tu <span class="acc">turno</span>'}</h1>`;
   if (f.hostFor) h += `<label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === f.hostFor ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>`;
   if (f.credit) {
-    const cc = S.credits.find(x => x.id === f.credit);
-    h += `<div class="card"><span class="cap mute">Terapia libre de tu bloque</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${cc.step.min} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
+    const cc = creditBy(f.credit);
+    h += `<div class="card"><span class="cap mute">${cc.extra != null ? 'Sesión libre incluida en tu protocolo' : 'Terapia libre de tu bloque'}</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${cc.step.min} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
   } else if (!editing) {
     h += '<div class="tabs">' + (c.plan ? `<button data-tab="plan" class="${f.tab === 'plan' ? 'on' : ''}">${E.CIRCUITOS[c.plan].single ? 'Mi membresía' : 'Mi circuito'}</button>` : '') + `<button data-tab="sueltas" class="${f.tab === 'sueltas' ? 'on' : ''}">Terapia suelta</button></div>`;
-    const offers = f.tab === 'plan' && c.plan ? E.CIRCUITOS[c.plan].blocks.map(b => E.findOffer(b.id)) : E.SUELTAS;
+    const offers = f.tab === 'plan' && c.plan ? planBlocks(c) : E.SUELTAS;
     if (f.tab === 'plan' && c.plan) {
       const used = E.weekUsed(S, c.id, f.date);
-      h += `<p class="note">${PLAN_NAMES[c.plan]} · semana del ${nice(E.weekKey(f.date))}: ${used} de ${WK(c.plan)} sesiones usadas.</p>`;
+      h += `<p class="note">${PLAN_NAMES[c.plan]} · semana del ${nice(E.weekKey(f.date))}: ${used} de ${wkOf(c)} sesiones usadas.</p>`;
     }
     h += offers.map(o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + s.min + '′').join(' → ')}</div></button>`).join('');
   } else {
     h += `<div class="card"><b>${esc(editing.name)}</b> <span class="mute sm">· ${cname(editing.client)}</span><div class="mute sm">Ahora: ${nice(editing.date)} ${E.hhmm(editing.start)}</div></div>`;
   }
-  const base = f.offer && !editing && !f.credit && E.findOffer(f.offer);
+  const base = f.offer && !editing && !f.credit && offerFor(c, f.offer);
   if (base && f.tab === 'plan' && base.steps.length > 1) {
     const skip = f.skip || [];
     h += `<h2>¿Hacés todo el bloque?</h2><p class="mute sm" style="margin:0">Destildá lo que hoy no vas a hacer. Te queda guardado como terapia libre para usar esta semana.</p><div class="togs">` + base.steps.map((st, i) => `<button class="tog ${skip.includes(i) ? 'off' : 'on'}" data-tog="${i}"><span class="bx">${skip.includes(i) ? '' : '✓'}</span><i style="background:${st.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[st.res[0]].color}"></i><span>${st.label} · ${st.min} min</span></button>`).join('') + '</div>';
   }
   const off = flowOffer(f);
   if (off) {
-    const planOver = f.tab === 'plan' && !editing && !f.credit && E.weekUsed(S, c.id, f.date) >= WK(c.plan);
-    const cw = f.credit && S.credits.find(x => x.id === f.credit).week;
+    const planOver = f.tab === 'plan' && !editing && !f.credit && E.weekUsed(S, c.id, f.date) >= wkOf(c);
+    const cw = f.credit && (creditBy(f.credit) || {}).week;
     h += '<h2>¿Qué día?</h2>' + dayStrip(f.date, 'day', cw ? d => E.weekKey(d) === cw : null);
-    if (planOver) h += `<div class="warn">Ya usaste las ${WK(c.plan)} sesiones de la semana del ${nice(E.weekKey(f.date))}. Elegí un día de la semana siguiente o una terapia suelta.</div>`;
+    if (planOver) h += `<div class="warn">Ya usaste las ${wkOf(c)} sesiones de la semana del ${nice(E.weekKey(f.date))}. Elegí un día de la semana siguiente o una terapia suelta.</div>`;
     else {
       h += slotPicker(f.date, off.steps, f.slot, f.moveId);
+      if (!f.hostFor && !editing && !f.credit && isOpen(f.date) && !E.slots(occState(), f.date, off.steps, { notBefore: f.date === today() ? nowMin() : null }).length) {
+        const inW = S.wait.some(w => w.client === S.me && w.date === f.date && w.offer === f.offer);
+        h += inW ? '<div class="card"><b>Estás en lista de espera para este día.</b><div class="mute xs">Si alguien cancela, te aparece en Inicio para reservar.</div></div>' : '<button class="btn line" id="waitGo">Anotarme en lista de espera</button><p class="note">Si se libera un lugar ese día para esto, lo vas a ver en Inicio.</p>';
+      }
       if (f.slot != null) h += `<h2>Tu recorrido</h2>${timeline(off.steps, f.slot)}<button class="btn" id="confirm">${editing ? 'Mover a ' : 'Confirmar '} ${nice(f.date)} ${E.hhmm(f.slot)}</button>`;
     }
   }
@@ -574,7 +641,7 @@ function vHistorial() {
     return `<h2 class="cap">${MESES[m - 1]} ${y} · ${fue} ${fue === 1 ? 'sesión' : 'sesiones'}${aus ? ' · ' + aus + ' no vino' : ''}</h2>` + l.map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div></div>`).join(''); }).join('');
   return h + '<button class="btn ghost" id="histBack">Volver</button>';
 }
-async function loadMine() { try { ui.allMine = (await q(sb.from('turnos').select('*').eq('cliente_id', S.me).order('fecha'))).map(mapBk); } catch (e) { ui.allMine = []; } if (ui.histOn) render(true); }
+async function loadMine() { try { ui.allMine = (await q(sb.from('turnos').select('*').eq('cliente_id', S.me).order('fecha'))).map(mapBk); } catch (e) { ui.allMine = []; } if (ui.histOn || ui.evo) render(true); }
 function vTurnos() {
   if (ui.histOn) return vHistorial();
   const c = me(), d = today(), now = new Date();
@@ -670,6 +737,7 @@ const addMonth = s => { const d = E.parse(s); d.setMonth(d.getMonth() + 1); retu
 function vClientes() {
   const d = today();
   if (ui.bulk) return vAgendar();
+  if (ui.edit) return vEditor();
   if (ui.cli) return vCliente(ui.cli);
   const q = (ui.q || '').toLowerCase();
   const team = new Set(S.team.map(m => m.email));
@@ -678,11 +746,15 @@ function vClientes() {
   let h = `<div class="row sp"><h1>clientes</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newCli">+ Alta</button></div>`;
   const pend = S.clients.filter(c => c.pending);
   if (pend.length) h += `<div class="card"><span class="cap mute">Altas pendientes</span>` + pend.map(c => `<div class="hrow" style="padding:8px 0"><div><b>${esc(c.full || c.name)}</b><div class="mute xs">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div></div><button class="btn" style="width:auto;margin:0;padding:0 16px;min-height:40px" data-approve="${c.id}">Aprobar</button></div>`).join('') + '</div>';
+  const soon = S.clients.filter(c => c.plan && c.nextPay && c.nextPay >= d && c.nextPay <= addDays(d, 5)).sort((a, b) => a.nextPay.localeCompare(b.nextPay));
+  if (soon.length) h += '<div class="card"><span class="cap mute">Vencen en los próximos 5 días</span>' + soon.map(c => `<button class="hrow bk" data-cli="${c.id}" style="padding:8px 0;border:0;background:none;width:100%"><b>${esc(c.full || c.name)}</b><span class="sm">${c.nextPay === d ? 'hoy' : nice(c.nextPay)}</span></button>`).join('') + '</div>';
+  const wl = S.wait.filter(w => S.clients.some(c => c.id === w.client));
+  if (wl.length) h += '<div class="card"><span class="cap mute">Lista de espera</span>' + wl.map(w => { const ok = waitFree(w); return `<button class="hrow bk" data-cli="${w.client}" style="padding:8px 0;border:0;background:none;width:100%"><span><b>${esc(cname(w.client))}</b> <span class="mute sm">${esc(w.name)} · ${nice(w.date)}</span></span><span class="st ${ok ? 'asistio' : ''}">${ok ? 'Hay lugar' : 'Lleno'}</span></button>`; }).join('') + '</div>';
   if (venc) h += `<div class="warn"><b>${venc} membresía${venc > 1 ? 's' : ''} vencida${venc > 1 ? 's' : ''}.</b> Esos clientes no pueden reservar hasta que los habilites.</div>`;
   h += `<label class="f">Buscar<input id="cq" value="${esc(ui.q || '')}" placeholder="Nombre o mail"></label>`;
   h += list.map(c => {
     const used = E.weekUsed(S, c.id, d), ov = overdue(c);
-    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/${WK(c.plan)} esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
+    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/${wkOf(c)} esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
   }).join('');
   return h;
 }
@@ -713,6 +785,12 @@ function vCliente(id) {
     h += `<label class="f">Nombre completo *<input data-cd="full" value="${esc(c.full)}"></label><label class="f">Mail *<input data-cd="email" type="email" value="${esc(c.email)}"></label><label class="f">Celular<input data-cd="phone" type="tel" value="${esc(c.phone)}"></label>`;
   }
   h += `<label class="f">Protocolo<select id="cplan">${opts}</select></label>`;
+  if (!isNew && c.plan) {
+    const bl = planBlocks(c), ex = extrasOf(c);
+    h += `<div class="card"><div class="row sp"><span class="cap mute">${c.custom || c.perWeek || c.extras ? 'Protocolo personal' : 'Protocolo estándar'} · ${wkOf(c)} por semana</span><button class="link" id="editProt">Personalizar</button></div>`
+      + bl.map(b => `<div style="margin-top:10px"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(st => st.label + ' ' + st.min + '′').join(' → ')}</div></div>`).join('')
+      + (ex.length ? `<div class="mute xs" style="margin-top:10px">Libres por semana: ${ex.map(st => st.label + ' ' + st.min + '′').join(', ')}</div>` : '') + '</div>';
+  }
   if (isNew) h += `<label class="f">Habilitado hasta (próximo pago)<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label>`;
   if (!isNew) {
     const bs = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado').sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
@@ -727,13 +805,13 @@ function vCliente(id) {
 /* ---------- Agendar varias semanas (host) ---------- */
 const DOWS = [[1, 'Lunes'], [2, 'Martes'], [3, 'Miércoles'], [4, 'Jueves'], [5, 'Viernes'], [6, 'Sábado']];
 const PICKS = { 1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5] };
-const bulkOffers = c => (c.plan ? E.CIRCUITOS[c.plan].blocks.map(b => ({ ...E.findOffer(b.id), plan: true })) : []).concat(E.SUELTAS.map(o => ({ ...o, plan: false })));
+const bulkOffers = c => planBlocks(c).map(o => ({ ...o, plan: true })).concat(E.SUELTAS.map(o => ({ ...o, plan: false })));
 function bulkNew(c) {
   const from = addDays(today(), 1), fd = E.parse(from);
   const eom = E.ymd(new Date(fd.getFullYear(), fd.getMonth() + 1, 0));
   const to = c.plan && c.nextPay && c.nextPay > from ? addDays(c.nextPay, -1) : eom;
-  const bl = c.plan ? E.CIRCUITOS[c.plan].blocks : [E.SUELTAS[0]];
-  const rows = (PICKS[c.plan ? WK(c.plan) : 1] || [1]).map((d, i) => ({ dow: d, at: 600, offer: bl[i % bl.length].id }));
+  const bl = c.plan ? planBlocks(c) : [E.SUELTAS[0]];
+  const rows = (PICKS[c.plan ? Math.min(5, wkOf(c)) : 1] || [1]).map((d, i) => ({ dow: d, at: 600, offer: bl[i % bl.length].id }));
   return { cli: c.id, rows, from, to, prev: null };
 }
 function bulkPlan(b) {
@@ -748,7 +826,7 @@ function bulkPlan(b) {
       const [y, m, dd] = d.split('-').map(Number);
       if (new Date(y, m - 1, dd, 0, r.at) < now) it.why = 'ya pasó';
       else if (o.plan && c.nextPay && d >= c.nextPay) it.why = 'después del vencimiento (' + nice(c.nextPay) + ')';
-      else try { E.book(st, { client: c.id, date: d, offer: o, start: r.at, plan: o.plan, limit: o.plan ? WK(c.plan) : null }); } catch (e) { it.why = e.message.replace(/^Ese horario ya no está disponible \((.*)\)$/, '$1'); }
+      else try { E.book(st, { client: c.id, date: d, offer: o, start: r.at, plan: o.plan, limit: o.plan ? wkOf(c) : null }); } catch (e) { it.why = e.message.replace(/^Ese horario ya no está disponible \((.*)\)$/, '$1'); }
       out.push(it);
     }
   }
@@ -761,18 +839,38 @@ function vAgendar() {
   const fits = r => { const o = offers.find(x => x.id === r.offer), ds = []; for (let d = b.from; d <= b.to; d = addDays(d, 1)) if (E.parse(d).getDay() === r.dow) ds.push(d);
     const out = []; if (!o || !E.hours(ds[0] || '2026-12-14')) return out;
     for (let t = 480; t < 1320; t += 10) { const n = ds.filter(d => !E.check(st, d, o.steps, t)).length; if (n || t === r.at) out.push([t, n, ds.length]); } return out; };
-  let h = `<h1>agendar <span class="acc">semanas</span></h1><p class="mute sm" style="margin:0">${esc(c.full || c.name)}${c.plan ? ' · ' + PLAN_NAMES[c.plan] + (E.CIRCUITOS[c.plan].single ? '' : ' · ' + WK(c.plan) + ' por semana') : ' · terapias sueltas'}</p>`;
+  let h = `<h1>agendar <span class="acc">semanas</span></h1><p class="mute sm" style="margin:0">${esc(c.full || c.name)}${c.plan ? ' · ' + PLAN_NAMES[c.plan] + (E.CIRCUITOS[c.plan].single ? '' : ' · ' + wkOf(c) + ' por semana') : ' · terapias sueltas'}</p>`;
   h += '<h2 class="cap">Qué días y a qué hora</h2>' + b.rows.map((r, i) => `<div class="blrow"><label class="f">Día<select data-bl="${i}:dow">${DOWS.map(([v, l]) => `<option value="${v}" ${r.dow === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="f">Hora<select data-bl="${i}:at">${fits(r).map(([t, n, m]) => `<option value="${t}" ${r.at === t ? 'selected' : ''}>${E.hhmm(t)}${n < m ? ` · ${n ? 'libre ' + n + ' de ' + m : 'ocupado'}` : ''}</option>`).join('')}</select></label><button class="x" data-bldel="${i}" aria-label="Quitar" ${b.rows.length < 2 ? 'disabled' : ''}>×</button>
     <label class="f wide">Qué hace<select data-bl="${i}:offer">${offers.map(o => `<option value="${o.id}" ${r.offer === o.id ? 'selected' : ''}>${esc(o.name)}${o.plan ? '' : ' (suelta)'} · ${total(o.steps)} min</option>`).join('')}</select></label></div>`).join('');
   h += '<button class="link" id="blAdd" style="display:block;margin:12px 0 0">+ Otro día</button>';
   h += `<div class="grid2"><label class="f" style="margin:0">Desde<input type="date" id="blfrom" value="${b.from}"></label><label class="f" style="margin:0">Hasta<input type="date" id="blto" value="${b.to}"></label></div>`;
-  if (c.plan) h += `<p class="note">Su mes pagado llega hasta el ${nice(addDays(c.nextPay, -1))}. Las sesiones del plan respetan el máximo de ${WK(c.plan)} por semana.</p>`;
+  if (c.plan) h += `<p class="note">Su mes pagado llega hasta el ${nice(addDays(c.nextPay, -1))}. Las sesiones del plan respetan el máximo de ${wkOf(c)} por semana.</p>`;
   const pv = b.prev = bulkPlan(b), ok = pv.filter(x => !x.why);
   h += `<h2 class="cap">Vista previa · ${ok.length} de ${pv.length} entran</h2>` + (pv.length ? pv.map(x => `<div class="blok ${x.why ? 'no' : ''}"><span><b>${nice(x.date)}</b> ${E.hhmm(x.at)} · ${esc(x.name)}</span><span>${x.why ? esc(x.why) : '✓'}</span></div>`).join('') : '<p class="mute">No hay fechas en ese rango.</p>');
   if (pv.length > ok.length) h += '<p class="note">Los que no entran no se cargan. Podés cambiar la hora de ese día o darlos de a uno después.</p>';
   h += `<button class="btn" id="blGo" ${ok.length ? '' : 'disabled'}>Agendar ${ok.length} turno${ok.length === 1 ? '' : 's'}</button><button class="btn ghost" id="blBack">Volver</button>`;
   return h;
 }
+/* ---------- Protocolo personal (host) ---------- */
+const KS = [['luz', 'Luz roja'], ['hiper', 'Cámara hiperbárica'], ['sauna', 'Sauna seco'], ['crio', 'Crioterapia'], ['botas', 'Compresión'], ['contraste', 'Contraste']];
+const mkStep = (k, min) => E.STEP[k](Math.max(1, Math.min(180, Math.round(+min) || 1)));
+const stepRow = (st, path) => `<div class="edrow"><select data-ed="${path}:k">${KS.map(([k, l]) => `<option value="${k}" ${st.k === k ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="mins"><button data-edadj="${path}:-1" aria-label="Menos">−</button><b>${st.min}′</b><button data-edadj="${path}:1" aria-label="Más">+</button></div><button class="x" data-eddel="${path}" aria-label="Quitar">×</button></div>`;
+function vEditor() {
+  const e = ui.edit, c = S.clients.find(x => x.id === e.cli);
+  let h = `<h1>protocolo de <span class="acc">${esc(c.name.toLowerCase())}</span></h1><p class="mute sm" style="margin:0">Partís de ${esc(PLAN_NAMES[c.plan])}. Cambiá días, terapias y minutos a su medida. ${esc(c.name)} lo ve en la app y reserva con esto.</p>`;
+  h += `<div class="card row sp"><div><span class="cap mute">Veces por semana</span><div class="mute xs">Sesiones del plan que puede usar cada semana</div></div><div class="mins"><button data-edwk="-1" aria-label="Menos">−</button><b>${e.perWeek}</b><button data-edwk="1" aria-label="Más">+</button></div></div>`;
+  h += e.blocks.map((b, i) => `<div class="card"><div class="row sp"><input class="edname" data-edname="${i}" value="${esc(b.name)}" aria-label="Nombre del día"><button class="link" data-edrmday="${i}" ${e.blocks.length < 2 ? 'disabled' : ''}>Quitar día</button></div>`
+    + b.steps.map((st, j) => stepRow(st, `b${i}.${j}`)).join('') + `<button class="link" data-edadd="b${i}" style="margin-top:10px">+ Terapia</button><div class="mute xs" style="margin-top:6px">${total(b.steps)} min en total</div></div>`).join('');
+  if (e.blocks.length < 7) h += '<button class="btn line" id="edAddDay">+ Agregar día</button>';
+  h += '<h2 class="cap">Sesiones libres por semana</h2><p class="mute sm" style="margin:0">Las puede reservar cuando quiera dentro de la semana. Se renuevan cada lunes.</p>'
+    + `<div class="card">${e.extras.map((st, j) => stepRow(st, `x.${j}`)).join('') || '<p class="mute sm" style="margin:0">Sin sesiones libres.</p>'}<button class="link" data-edadd="x" style="margin-top:10px">+ Sesión libre</button></div>`;
+  h += '<button class="btn" id="edSave">Guardar protocolo</button>';
+  if (c.custom || c.perWeek || c.extras) h += '<button class="btn line" id="edReset">Volver al protocolo estándar</button>';
+  h += '<button class="btn ghost" id="edBack">Cancelar</button>';
+  return h;
+}
+const edList = path => { const e = ui.edit; if (path === 'x' || path.startsWith('x.')) return e.extras; return e.blocks[+path.slice(1).split('.')[0]].steps; };
+const edIdx = path => +path.split('.')[1];
 const renewTo = c => { const n = addMonth(c.nextPay); return n < today() ? addMonth(today()) : n; };
 function sheetBk(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return '';
@@ -789,8 +887,8 @@ function sheetBk(id) {
 }
 
 function sheetEar(cr) {
-  return `<div class="grab"></div><span class="cap mute">Tus terapias libres</span><h2 style="margin:4px 0 6px">Te quedan ${cr.length} esta semana</h2><p class="mute sm" style="margin:0">Son las que no hiciste de tu bloque. No descuentan otra sesión y vencen el domingo: no se acumulan.</p>`
-    + cr.map(c => `<div class="bk row sp"><div class="row"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${c.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[c.step.res[0]].color}"></span><div><b>${c.step.label}</b><div class="mute xs">${c.step.min} min · semana del ${nice(c.week)}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${c.id}">Reservar</button></div>`).join('');
+  return `<div class="grab"></div><span class="cap mute">Tus terapias libres</span><h2 style="margin:4px 0 6px">Te quedan ${cr.length} esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo cada semana y las que no hiciste de tu bloque. No descuentan sesiones y vencen el domingo: no se acumulan.</p>`
+    + cr.map(c => `<div class="bk row sp"><div class="row"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${c.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[c.step.res[0]].color}"></span><div><b>${c.step.label}</b><div class="mute xs">${c.step.min} min · ${c.extra != null ? 'incluida en tu protocolo' : 'de tu bloque'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${c.id}">Reservar</button></div>`).join('');
 }
 function vEquipo() {
   let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar turnos y bloquear horarios.</p>';
@@ -915,7 +1013,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.view = v; ui.cli = null; ui.bulk = null; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.view = v; ui.cli = null; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) { if (e.target.id === 'sheet') { ui.sheet = null; ui.ear = false; ui.prof = false; ui.confirmDel = false; render(true); } return; }
@@ -964,9 +1062,9 @@ document.addEventListener('click', e => {
   if (t.id === 'addHost') { const m = $('#tmail').value.trim().toLowerCase(), n = $('#tname').value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); if (S.team.some(x => x.email === m)) return toast('Ese mail ya es host'); return act(() => q(sb.from('hosts').insert({ email: m, nombre: n || null })), 'Listo: ' + m + ' ya es host'); }
   if (ds.rmhost) return act(() => q(sb.from('hosts').delete().eq('email', ds.rmhost)), 'Acceso quitado');
   if (ds.tab) { f.tab = ds.tab; f.offer = null; f.slot = null; return render(true); }
-  if (ds.tog) { const i = +ds.tog, sk = f.skip || (f.skip = []); if (sk.includes(i)) sk.splice(sk.indexOf(i), 1); else if (sk.length < E.findOffer(f.offer).steps.length - 1) sk.push(i); else toast('Dejá al menos una terapia'); f.slot = null; return render(true); }
+  if (ds.tog) { const i = +ds.tog, sk = f.skip || (f.skip = []); if (sk.includes(i)) sk.splice(sk.indexOf(i), 1); else if (sk.length < offerFor(flowCli(), f.offer).steps.length - 1) sk.push(i); else toast('Dejá al menos una terapia'); f.slot = null; return render(true); }
   if (t.id === 'ear' || ds.ear) { ui.ear = true; return render(true); }
-  if (ds.usecr) { const c = S.credits.find(x => x.id === ds.usecr); const d = openDays(14).find(x => isOpen(x) && E.weekKey(x) === c.week); ui.ear = false; ui.flow = { credit: c.id, date: d, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
+  if (ds.usecr) { const c = myCredits(S.me).find(x => x.id === ds.usecr); const d = openDays(14).find(x => isOpen(x) && E.weekKey(x) === c.week); ui.ear = false; ui.flow = { credit: c.id, date: d, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.offer) { f.offer = ds.offer; f.slot = null; f.skip = []; render(true); document.querySelector('.days')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (ds.day) { f.date = ds.day; f.slot = null; return render(true); }
   if (ds.slot) { f.slot = +ds.slot; render(true); $('#confirm')?.scrollIntoView({ behavior: 'smooth', block: 'end' }); return; }
@@ -975,9 +1073,10 @@ document.addEventListener('click', e => {
     if (!f.moveId && overdue(S.clients.find(x => x.id === who))) return toast('Membresía vencida: no se puede reservar');
     const finish = () => { const back = f.host ? 'agenda' : 'turnos'; if (f.host) ui.hostDay = f.date; ui.flow = null; ui.view = back; scrollTo(0, 0); };
     if (f.moveId) return act(async () => { await q(sb.rpc('mover_turno', { p_id: f.moveId, p_fecha: f.date, p_inicio: f.slot })); finish(); }, 'Turno movido a ' + nice(f.date) + ' ' + E.hhmm(f.slot));
-    if (f.credit) { const cc = S.credits.find(x => x.id === f.credit); return act(async () => { await q(sb.rpc('reservar', { p_oferta: null, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_libre: cc.id })); finish(); }, 'Listo: usaste tu ' + cc.step.label.toLowerCase() + ' libre'); }
+    if (f.credit) { const cc = creditBy(f.credit); return act(async () => { await q(sb.rpc('reservar', cc.extra != null ? { p_oferta: 'extra-' + cc.extra, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null } : { p_oferta: null, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_libre: cc.id })); finish(); }, 'Listo: usaste tu ' + cc.step.label.toLowerCase() + ' libre'); }
     const plan = f.tab === 'plan', nsk = plan ? (off.skipped || []).length : 0;
-    return act(async () => { await q(sb.rpc('reservar', { p_oferta: f.offer, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_omitir: plan ? (f.skip || []) : [] })); finish(); },
+    return act(async () => { await q(sb.rpc('reservar', { p_oferta: f.offer, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_omitir: plan ? (f.skip || []) : [] }));
+        const w = S.wait.find(x => x.client === who && x.date === f.date && x.offer === f.offer); if (w) await sb.from('espera').delete().eq('id', w.id); finish(); },
       'Listo: ' + nice(f.date) + ' a las ' + E.hhmm(f.slot) + (nsk ? '. Te guardamos ' + nsk + ' terapia libre' + (nsk > 1 ? 's' : '') : ''));
   }
   if (t.id === 'cancelFlow') { const back = f.host ? 'agenda' : 'turnos'; ui.flow = null; ui.view = back; return render(); }
@@ -994,8 +1093,25 @@ document.addEventListener('click', e => {
   if (t.id === 'addBlk') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: k.res, inicio: k.start, fin: k.end, motivo: why || null })), 'Horario bloqueado'); }
   if (ds.unblk) return act(() => q(sb.from('bloqueos').delete().eq('id', ds.unblk)), 'Bloqueo quitado');
   if (ds.cli) { if (ds.fromflow) { ui.flow = null; ui.view = 'clientes'; } ui.cli = ds.cli; render(); scrollTo(0, 0); loadHist(ds.cli); return; }
+  if (t.id === 'waitGo') { const off = flowOffer(f); return act(() => q(sb.from('espera').insert({ cliente_id: S.me, fecha: f.date, oferta_id: f.offer, nombre: off.name, pasos: off.steps, omitir: f.skip || [] })), 'Listo, estás en lista de espera'); }
+  if (ds.wdel) return act(() => q(sb.from('espera').delete().eq('id', ds.wdel)), 'Saliste de la lista de espera');
+  if (ds.wfree) { const w = S.wait.find(x => x.id === ds.wfree), c = me(); ui.flow = { tab: planBlocks(c).some(o => o.id === w.offer) ? 'plan' : 'sueltas', offer: w.offer, skip: w.skip, date: w.date, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
+  if (t.id === 'evoGo') { ui.evo = true; if (!ui.allMine) loadMine(); render(); scrollTo(0, 0); return; }
+  if (t.id === 'evoBack') { ui.evo = false; render(); scrollTo(0, 0); return; }
   if (t.id === 'histGo') { ui.histOn = true; ui.allMine = null; render(); scrollTo(0, 0); loadMine(); return; }
   if (t.id === 'histBack') { ui.histOn = false; render(); scrollTo(0, 0); return; }
+  if (t.id === 'editProt') { const c = S.clients.find(x => x.id === ui.cli); ui.edit = { cli: c.id, perWeek: wkOf(c), blocks: planBlocks(c).map(b => ({ name: b.block || b.name, steps: b.steps.map(st => mkStep(st.k, st.min)) })), extras: extrasOf(c).map(st => mkStep(st.k, st.min)) }; render(); scrollTo(0, 0); return; }
+  if (t.id === 'edBack') { ui.edit = null; return render(); }
+  if (ds.edwk) { const e = ui.edit; e.perWeek = Math.max(1, Math.min(7, e.perWeek + +ds.edwk)); return render(true); }
+  if (ds.edadj) { const [path, d] = ds.edadj.split(':'), l = edList(path), j = edIdx(path), st = l[j], step = st.min < 10 ? 1 : 5; l[j] = mkStep(st.k, +d > 0 ? (st.min < 10 ? st.min + 1 : st.min + 5) : (st.min <= 10 ? st.min - 1 : st.min - 5)); return render(true); }
+  if (ds.eddel) { const l = edList(ds.eddel), j = edIdx(ds.eddel); if (ds.eddel !== 'x' && !ds.eddel.startsWith('x.') && l.length < 2) return toast('Cada día necesita al menos una terapia'); l.splice(j, 1); return render(true); }
+  if (ds.edadd) { edList(ds.edadd).push(mkStep('sauna', 20)); return render(true); }
+  if (ds.edrmday) { ui.edit.blocks.splice(+ds.edrmday, 1); return render(true); }
+  if (t.id === 'edAddDay') { const e = ui.edit; e.blocks.push({ name: 'Día ' + (e.blocks.length + 1), steps: [mkStep('luz', 24)] }); return render(true); }
+  if (t.id === 'edSave') { const e = ui.edit, strip = l => l.map(st => ({ k: st.k, min: st.min }));
+    const upd = { bloques: e.blocks.map(b => ({ name: b.name.trim() || 'Día', steps: strip(b.steps) })), por_semana: e.perWeek, extras: strip(e.extras) };
+    ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update(upd).eq('id', e.cli)), 'Protocolo guardado'); }
+  if (t.id === 'edReset') { const e = ui.edit; ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update({ bloques: null, por_semana: null, extras: null }).eq('id', e.cli)), 'Volvió al protocolo estándar'); }
   if (t.id === 'bulkGo') { ui.bulk = bulkNew(S.clients.find(x => x.id === ui.cli)); render(); scrollTo(0, 0); return; }
   if (t.id === 'blBack') { ui.bulk = null; return render(); }
   if (t.id === 'blAdd') { const r = ui.bulk.rows, l = r[r.length - 1]; r.push({ dow: Math.min(6, l.dow + 1), at: l.at, offer: l.offer }); return render(true); }
@@ -1015,11 +1131,13 @@ document.addEventListener('change', e => {
     const c = S.clients.find(x => x.id === ui.cli);
     if (id === 'cpay') { if (!v) return; return act(() => q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: v })), 'Renovación cambiada al ' + nice(v)); }
     const np = c.rawPay && c.rawPay >= today() ? c.rawPay : addMonth(today());
-    const upd = v === 'guest' ? { estado: 'invitado' } : v ? { estado: 'activo', protocolo: v, proximo_pago: np } : { estado: 'activo', protocolo: null };
+    const reset = { bloques: null, por_semana: null, extras: null };
+    const upd = v === 'guest' ? { estado: 'invitado', ...reset } : v ? { estado: 'activo', protocolo: v, proximo_pago: np, ...reset } : { estado: 'activo', protocolo: null, ...reset };
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v === 'guest' ? 'Ahora es invitado' : v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(np) : 'Ahora sin protocolo');
   }
   if (id === 'terms') { ui.terms = e.target.checked; return; }
   if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.guest = v === 'guest'; c.pending = null; if (v === 'guest') v = ''; c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') { c.self = false; toast(v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(c.nextPay) : c.guest ? 'Ahora es invitado' : 'Ahora sin protocolo'); } } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
+  if (e.target.dataset.ed) { const [path] = e.target.dataset.ed.split(':'), l = edList(path), j = edIdx(path); l[j] = mkStep(v, l[j].min); return render(true); }
   if (e.target.dataset.bl) { const [i, k] = e.target.dataset.bl.split(':'); ui.bulk.rows[+i][k] = k === 'offer' ? v : +v; return render(true); }
   if (id === 'blfrom' || id === 'blto') { if (!v) return; ui.bulk[id === 'blfrom' ? 'from' : 'to'] = v; return render(true); }
   if (id === 'hostClient') { const c = S.clients.find(x => x.id === v); Object.assign(ui.flow, { hostFor: v, tab: c.plan ? 'plan' : 'sueltas', offer: null, slot: null }); return render(true); }
@@ -1027,7 +1145,7 @@ document.addEventListener('change', e => {
   if (id === 'bstart') { ui.blk.start = +v; if (ui.blk.end <= ui.blk.start) ui.blk.end = Math.min(1320, ui.blk.start + 60); return render(true); }
   if (id === 'bend') { ui.blk.end = +v; return render(true); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
+document.addEventListener('input', e => { if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 if (sb) {
   const authErr = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get('error_description');

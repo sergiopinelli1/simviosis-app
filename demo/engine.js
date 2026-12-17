@@ -57,6 +57,10 @@
     for (const v of veces) CIRCUITOS[`m-${k}-${v}`] = { name: n, long: `${n} · ${v}x por semana`, weekly: v, single: true,
       blocks: [{ id: `m-${k}-${v}-s`, name: 'Membresía', steps: suelta.steps }] };
   }
+  // Sesiones libres por semana incluidas en cada protocolo (web, dic 2026). Se renuevan cada lunes.
+  const EXTRAS = { longevidad: [S.sauna(20), S.botas(20)], deporte: [S.botas(30), S.botas(30), S.sauna(20)],
+    estetica: [S.sauna(20), S.sauna(20), S.botas(20), S.botas(20)], 'deporte-base': [S.sauna(20)] };
+  for (const [k, c] of Object.entries(CIRCUITOS)) c.extras = EXTRAS[k] || [];
   for (const [k, c] of Object.entries(CIRCUITOS)) { c.weekly = c.weekly || 3; c.long = c.long || (k === 'restored' || k === 'tissue' ? c.name : 'Membresía ' + c.name); }
   const RULES = { slotStep: 10, weeklyLimit: 3, minChangeHours: 2 };
 
@@ -151,6 +155,7 @@
     for (const c of Object.values(CIRCUITOS)) for (const b of c.blocks) if (b.id === id) return { ...b, name: c.name + ' · ' + b.name };
     return null;
   }
-  const api = { weekly, span, closedDay, RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
+  const STEP = S;
+  const api = { STEP, weekly, span, closedDay, RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
   if (typeof module !== 'undefined') module.exports = api; else root.SimEngine = api;
 })(this);
