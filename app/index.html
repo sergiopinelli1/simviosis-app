@@ -171,6 +171,7 @@ input.bad{border-color:#E43A22!important}
 .mins{display:flex;align-items:center;gap:6px}.mins button{width:40px;height:40px;border-radius:50%;border:0;background:var(--bg);font-size:20px;font-weight:600}.card .mins button{background:#fff}.mins b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
 .edname{border:0;background:none;font:600 17px/1.2 inherit;padding:6px 0;min-width:0;flex:1}
 .evo{padding:14px 0;border-bottom:1px solid var(--line)}.bars{display:flex;align-items:flex-end;gap:2px;height:64px;margin:10px 0 6px}.bw{flex:1;height:100%;display:flex;align-items:flex-end}.bw i{display:block;width:100%;border-radius:4px 4px 0 0}
+.ntiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}.ntile{background:var(--soft);border-radius:18px;padding:12px 14px}.ntile b{display:block;font-size:26px;font-weight:600}.stack{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;margin-bottom:8px}.stack i{display:block}.meter{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;border-radius:4px}
 .tblv{margin-top:14px}.tblv table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tblv th,.tblv td{text-align:left;padding:4px;border-bottom:1px solid var(--line)}
 .blrow{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:end;margin-top:10px}.blrow .f{margin:0}.blrow .wide{grid-column:1 / 3}.blrow .x{height:44px;border:0;background:var(--soft);border-radius:50%;font-size:18px}
 .blok{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.blok.no{color:#E43A22}.st.pend{background:#1756E6;color:#fff}
@@ -424,7 +425,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.9.3';
+const BUILD = '1.9.4';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1093,9 +1094,75 @@ function vElegir() {
     <button class="btn" id="pickGo" ${sel ? '' : 'disabled'}>Pedir el alta</button>
     <button class="btn line" id="asGuest">Entrar como invitado</button><p class="note" style="text-align:center">Como invitado registrás tus terapias donde estés. Podés hacerte socio cuando quieras.</p></div>`;
 }
+// ---------- Números del host: cómo se usan las membresías y el lugar (lógica de gimnasio) ----------
+const NUM_DIAS = 28, NUM_META = 0.8;
+function numeros() {
+  const hoy = today(), nm = nowMin(), desde = addDays(hoy, -NUM_DIAS + 1), past = b => b.date < hoy || (b.date === hoy && b.end <= nm);
+  const enVentana = b => b.status !== 'cancelado' && b.date >= desde && b.date <= hoy && past(b);
+  const bk = S.bookings.filter(enVentana);
+  // Uso de cada socio: sesiones de su membresía (vino o no vino cuenta, como dice la regla) vs. las incluidas.
+  const socios = S.clients.filter(c => c.plan && !overdue(c));
+  const filas = socios.map(c => {
+    const ini = c.start && c.start > desde ? c.start : desde, dias = Math.round((E.parse(hoy) - E.parse(ini)) / 864e5) + 1, sem = dias / 7;
+    const usadas = bk.filter(b => b.client === c.id && b.plan).length, incl = wkOf(c) * sem;
+    return { c, usadas, incl, r: incl ? usadas / incl : 0, nuevo: sem < 1 };
+  });
+  const medibles = filas.filter(f => !f.nuevo), usadas = medibles.reduce((a, f) => a + f.usadas, 0), incl = medibles.reduce((a, f) => a + f.incl, 0);
+  const grupos = { siempre: medibles.filter(f => f.r >= 0.75), aveces: medibles.filter(f => f.r >= 0.25 && f.r < 0.75), nunca: medibles.filter(f => f.r < 0.25) };
+  const vino = bk.filter(b => b.status !== 'ausente').length, aus = bk.filter(b => b.status === 'ausente').length;
+  // Capacidad: minutos abiertos × lugares de cada equipo, sin contar días cerrados.
+  const dias = []; for (let d = desde; d <= hoy; d = addDays(d, 1)) { const h = E.hours(d); if (h && !E.closedDay(S, d)) dias.push([d, h]); }
+  const abierto = dias.reduce((a, [, h]) => a + h.reduce((x, [p, q]) => x + q - p, 0), 0);
+  const ocupado = {}; for (const k in R) ocupado[k] = 0;
+  const porHora = {}; // hora -> [minutos ocupados, minutos de capacidad]
+  for (const [d, h] of dias) for (const [p, q] of h) for (let m = p; m < q; m += 60) { const hr = m / 60 | 0; porHora[hr] = porHora[hr] || [0, 0]; porHora[hr][1] += Object.values(R).reduce((a, r) => a + r.cap, 0) * Math.min(60, q - m); }
+  for (const b of bk) for (const sg of b.segs || []) for (const r of sg.res) {
+    if (ocupado[r] == null) continue; ocupado[r] += sg.end - sg.start;
+    for (let m = sg.start; m < sg.end; ) { const hr = m / 60 | 0, fin = Math.min(sg.end, (hr + 1) * 60); if (porHora[hr]) porHora[hr][0] += fin - m; m = fin; }
+  }
+  const equipos = Object.entries(R).map(([k, r]) => ({ k, r, pct: abierto ? ocupado[k] / (abierto * r.cap) : 0 }));
+  // Margen: con el uso de hoy, cuántos socios más entran hasta que el equipo más cargado llegue al 80 %.
+  const cuello = equipos.filter(e => e.pct > 0).sort((a, b) => b.pct - a.pct)[0];
+  const extra = cuello && socios.length && bk.length >= 20 && cuello.pct >= 0.05 ? Math.max(0, Math.floor(socios.length * (NUM_META / cuello.pct - 1))) : null;
+  const horas = Object.keys(porHora).map(Number).sort((a, b) => a - b).map(hr => ({ hr, pct: porHora[hr][1] ? porHora[hr][0] / porHora[hr][1] : 0 }));
+  const prox = S.bookings.filter(b => b.status !== 'cancelado' && b.date >= hoy && b.date < addDays(hoy, 7) && !past(b)).length;
+  return { desde, socios, filas, medibles, usadas, incl, grupos, vino, aus, equipos, cuello, extra, horas, prox, total: bk.length };
+}
+const pct = x => x > 0 && x < 0.01 ? '<1%' : Math.round(x * 100) + '%';
+function vNumeros() {
+  const n = numeros(), cl = S.clients;
+  let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada turno.</p>`;
+  const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl.filter(c => c.pending || c.onb).length], ['Turnos próx. 7 días', n.prox]];
+  h += `<div class="ntiles">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div>`;
+  if (!n.total) return h + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>';
+  h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
+  const G = [['siempre', 'Vienen siempre', '75 % o más de sus sesiones', '#000'], ['aveces', 'A veces', 'entre 25 y 75 %', '#8a8a90'], ['nunca', 'Casi nunca', 'menos del 25 %', '#d4d4d8']], tot = n.medibles.length;
+  h += `<h2 class="cap">¿Cuántos vienen?</h2><div class="card">`;
+  if (tot) {
+    h += `<div class="stack" role="img" aria-label="Frecuencia de los socios">${G.map(([k, , , c]) => n.grupos[k].length ? `<i style="flex:${n.grupos[k].length};background:${c}"></i>` : '').join('')}</div>`;
+    h += G.map(([k, l, d, c]) => `<div class="hrow" style="padding:6px 0"><span class="row" style="gap:8px"><i class="hd" style="background:${c};border:1px solid var(--line)"></i><span><b>${l}</b> <span class="mute xs">${d}</span></span></span><b style="white-space:nowrap">${n.grupos[k].length} <span class="mute xs">de ${tot}</span></b></div>`).join('');
+    if (n.grupos.nunca.length) h += `<p class="mute xs" style="margin:10px 0 4px">Casi no vienen (conviene escribirles antes de que se den de baja):</p>` + n.grupos.nunca.map(f => `<button class="link" style="display:block;padding:4px 0" data-cli="${f.c.id}">${esc(f.c.full || f.c.name)} · ${f.usadas} de ${Math.round(f.incl)}</button>`).join('');
+  } else h += '<span class="mute sm">Los socios con menos de una semana de membresía todavía no se cuentan.</span>';
+  const nv = n.filas.filter(f => f.nuevo).length; if (nv && tot) h += `<p class="mute xs" style="margin-bottom:0">${nv} socio${nv > 1 ? 's' : ''} con menos de una semana no se cuenta${nv > 1 ? 'n' : ''}.</p>`;
+  h += `<p class="mute xs" style="margin-bottom:0">No vino: ${n.aus} de ${n.vino + n.aus} turnos (${pct(n.aus / Math.max(1, n.vino + n.aus))}).</p></div>`;
+  h += `<h2 class="cap">Ocupación de cada equipo</h2><div class="card">` + n.equipos.map(e => `<div style="padding:6px 0"><div class="row sp sm"><span>${e.r.short} <span class="mute xs">· ${e.r.cap} lugar${e.r.cap > 1 ? 'es' : ''}</span></span><b>${pct(e.pct)}</b></div><div class="meter"><i style="width:${Math.min(100, e.pct * 100)}%;background:${e.r.color}"></i></div></div>`).join('')
+    + `<p class="mute xs" style="margin-bottom:0">Minutos usados sobre los minutos abiertos de cada equipo, sin contar días cerrados.</p></div>`;
+  const fac = n.usadas ? n.incl / n.usadas : 0;
+  h += `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card">`
+    + (fac > 1 ? `<div style="font-size:28px;font-weight:600">${fac.toFixed(1).replace('.', ',')}x</div><div class="mute sm">Como en un gimnasio: los socios usan ${pct(n.usadas / n.incl)} de lo que pagan, así que cada lugar de la agenda alcanza para vender ${fac.toFixed(1).replace('.', ',')} membresías sin que se llene.</div>` : `<div class="mute sm">Hoy los socios usan todas las sesiones que pagan: no hay margen para sobrevender.</div>`)
+    + (n.extra == null ? `<p class="mute sm" style="margin-top:14px">Para estimar cuántos socios más entran hacen falta más turnos (unos 20 en las últimas 4 semanas). Con pocos datos el número engaña.</p>` : '')
+    + (n.extra === 0 ? `<div style="font-size:22px;font-weight:600;margin-top:14px">${n.cuello.k === 'hiper' ? 'La cámara' : n.cuello.r.short} ya está al ${pct(n.cuello.pct)}</div><div class="mute sm">Es el límite hoy: para sumar socios hace falta abrir más horarios de ${n.cuello.k === 'hiper' ? 'cámara' : n.cuello.r.short.toLowerCase()} o vender membresías que no la usen.</div>` : '')
+    + (n.extra ? `<div style="font-size:28px;font-weight:600;margin-top:14px">+${n.extra} socios</div><div class="mute sm">Con el uso de hoy, entran unos ${n.extra} socios más antes de que ${n.cuello.k === 'hiper' ? 'la cámara' : n.cuello.r.short.toLowerCase()} (el equipo más cargado, hoy al ${pct(n.cuello.pct)}) llegue al ${pct(NUM_META)}.</div>` : '')
+    + `<p class="mute xs" style="margin-bottom:0">Es una estimación: supone que los socios nuevos usan su membresía igual que los actuales. Dejamos 20 % libre para picos y sueltas.</p></div>`;
+  const mx = Math.max(0.01, ...n.horas.map(x => x.pct)), top = [...n.horas].sort((a, b) => b.pct - a.pct).slice(0, 3).filter(x => x.pct > 0);
+  h += `<h2 class="cap">Horarios pico</h2><div class="card"><div class="bars" role="img" aria-label="Ocupación promedio por hora">${n.horas.map(x => `<div class="bw" title="${x.hr}:00 · ${pct(x.pct)}"><i style="height:${x.pct ? Math.max(4, x.pct * 100 / mx) : 0}%;background:${top.some(t => t.hr === x.hr) ? '#000' : '#c4c4c8'}"></i></div>`).join('')}</div><div class="row sp xs mute"><span>${n.horas[0] ? n.horas[0].hr + ' h' : ''}</span><span>${n.horas.length ? n.horas[n.horas.length - 1].hr + ' h' : ''}</span></div>`
+    + (top.length ? `<p class="sm" style="margin-bottom:0">Más llenos: ${top.map(t => `<b>${t.hr} a ${t.hr + 1} h</b> (${pct(t.pct)})`).join(', ')}.</p>` : '')
+    + `<details class="tblv"><summary class="link">Ver como tabla</summary><table><tr><th>Hora</th><th>Ocupación</th></tr>${n.horas.map(x => `<tr><td>${x.hr}:00</td><td>${pct(x.pct)}</td></tr>`).join('')}</table></details></div>`;
+  return h;
+}
 /* ---------- render ---------- */
-const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Turnos'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['equipo', 'Equipo']] };
-const VIEWS = { registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, equipo: vEquipo };
+const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Turnos'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
+const VIEWS = { registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, numeros: vNumeros, equipo: vEquipo };
 const vCargando = () => `<div class="auth">${LOGO}<p class="mute" style="text-align:center;margin-top:40px">Cargando…</p></div>`;
 const vSinFicha = () => `<div class="auth">${LOGO}<h1 class="ah">no encontramos tu ficha</h1><p class="mute">Cerrá sesión y volvé a entrar. Si sigue pasando, avisá en recepción.</p><button class="btn" id="logout">Cerrar sesión</button></div>`;
 function render(keepScroll) {
