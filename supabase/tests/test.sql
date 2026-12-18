@@ -38,8 +38,9 @@ select igual((select protocolo from clientes), 'longevidad', 'ana vinculada');
 -- 3) Bob se registra solo: nuevo → pide sueltas → pendiente; no puede reservar ni activarse solo
 reset role; select como('bob@test.com'); set role authenticated;
 select igual((select estado from clientes), 'nuevo', 'bob nuevo');
-select falla($$ select guardar_mis_datos('', 30, '11') $$, 'Completá');
-select guardar_mis_datos('Bob Pérez', 30, '11 5555', true);
+select falla($$ select guardar_mis_datos('', '1995-01-01', '11', array['bienestar']) $$, 'Completá');
+select falla($$ select guardar_mis_datos('Bob Pérez', '1995-01-01', '11 5555', array[]::text[]) $$, 'Completá');
+select guardar_mis_datos('Bob Pérez', '1995-01-01', '11 5555', array['bienestar', 'dolores'], true);
 select elegir_alta('sueltas');
 select igual((select estado from clientes), 'pendiente', 'bob pendiente');
 update clientes set estado = 'activo';
