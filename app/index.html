@@ -82,7 +82,7 @@ h2{font-size:20px;font-weight:600;margin:28px 0 10px}
 .tl div::before{content:"";position:absolute;left:-25px;top:9px;width:12px;height:12px;border-radius:50%;background:var(--c)}
 .tl div.end::before{background:var(--bg);border:2px solid var(--ink);width:8px;height:8px}
 nav.bot{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:min(444px,calc(100% - 24px));display:flex;background:#ffffffee;backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:99px;padding:6px;box-shadow:0 8px 30px #0002;z-index:9}
-nav.bot button{flex:1;border:0;background:none;border-radius:99px;min-height:48px;font-weight:600;font-size:14px;color:var(--mute)}
+nav.bot button{position:relative;flex:1;border:0;background:none;border-radius:99px;min-height:48px;font-weight:600;font-size:14px;color:var(--mute)}
 nav.bot button.on{background:var(--soft);color:var(--ink)}
 .bk{border-bottom:1px solid var(--line);padding:14px 0;display:block;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0}
 .st{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--soft)}
@@ -174,6 +174,8 @@ input.bad{border-color:#E43A22!important}
 .edname{border:0;background:none;font:600 17px/1.2 inherit;padding:6px 0;min-width:0;flex:1}
 .evo{padding:14px 0;border-bottom:1px solid var(--line)}.bars{display:flex;align-items:flex-end;gap:2px;height:64px;margin:10px 0 6px}.bw{flex:1;height:100%;display:flex;align-items:flex-end}.bw i{display:block;width:100%;border-radius:4px 4px 0 0}
 .ntiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}.ntile{background:var(--soft);border-radius:18px;padding:12px 14px}.ntile b{display:block;font-size:26px;font-weight:600}.stack{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;margin-bottom:8px}.stack i{display:block}.meter{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;border-radius:4px}
+.nbadge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:99px;background:#E43A22;color:#fff;font-size:10px;font-weight:700;letter-spacing:0;vertical-align:1px}
+nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbadge{position:static;margin-left:6px}
 .tblv{margin-top:14px}.tblv table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tblv th,.tblv td{text-align:left;padding:4px;border-bottom:1px solid var(--line)}
 .blrow{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:end;margin-top:10px}.blrow .f{margin:0}.blrow .wide{grid-column:1 / 3}.blrow .x{height:44px;border:0;background:var(--soft);border-radius:50%;font-size:18px}
 .blok{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.blok.no{color:#E43A22}.st.pend{background:#1756E6;color:#fff}
@@ -427,7 +429,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.9.8';
+const BUILD = '1.9.9';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1183,7 +1185,7 @@ function render(keepScroll) {
   if (desk()) { const w = Math.min(innerWidth, 1480) - 240 - 64 - 86 - 24; PX = Math.max(1, w / (1320 - OPEN)); } else PX = 2;
   document.body.classList.toggle('gated', !!gate); document.body.classList.toggle('login', gate === vLogin);
   $('#main').innerHTML = gate ? gate() : VIEWS[ui.view]();
-  $('#nav').innerHTML = (desk() ? `<img class="navlogo" src="${document.querySelector('.hlogo').src}" alt=""><span class="cap mute navcap">Panel de host</span>` : '') + NAV[S.role].map(([k, l]) => `<button data-go="${k}" class="${ui.view === k ? 'on' : ''}">${l}</button>`).join('');
+  $('#nav').innerHTML = (desk() ? `<img class="navlogo" src="${document.querySelector('.hlogo').src}" alt=""><span class="cap mute navcap">Panel de host</span>` : '') + NAV[S.role].map(([k, l]) => { const nb = k === 'clientes' ? S.clients.filter(c => c.pending).length : 0; return `<button data-go="${k}" class="${ui.view === k ? 'on' : ''}">${l}${nb ? `<span class="nbadge" aria-label="${nb} pendiente${nb > 1 ? 's' : ''}">${nb}</span>` : ''}</button>`; }).join('');
   $('#r-cliente').classList.toggle('on', S.role === 'cliente'); $('#r-host').classList.toggle('on', S.role === 'host');
   if (keepScroll) { scrollTo(0, y); if (gx != null && $('.gridwrap')) $('.gridwrap').scrollLeft = gx; }
   else if (ui.view === 'agenda' && $('.gridwrap')) $('.gridwrap').scrollLeft = Math.max(0, (Math.max(nowMin(), OPEN) - OPEN - 60) * PX);
