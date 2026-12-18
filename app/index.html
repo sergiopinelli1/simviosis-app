@@ -243,6 +243,8 @@ nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbad
     { id: 't-botas', name: 'Botas de compresión', steps: [S.botas(20)], price: 40000 },
     { id: 't-crio', name: 'Crioterapia', steps: [S.crio(10)], price: 40000 },
     { id: 't-contraste', name: 'Terapia de contraste', steps: [S.contraste(25)], price: 40000 },
+    // Cámara larga de 90 min (Sergio 18/12), además de la de 70.
+    { id: 't-hiperlarga', name: 'Cámara hiperbárica', steps: [S.hiper(90)], price: 85000 },
   ];
   // Pass day (Sergio 18/12): todas las terapias en una visita: luz, botas, sauna y crio (o contraste al final).
   // Con cámara, la cámara va primero. Minutos de circuito (supuesto): luz 24, botas 20, sauna 20, crio 5, contraste 25.
@@ -431,7 +433,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.13.2';
+const BUILD = '1.14';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -444,6 +446,15 @@ async function q(p) { const { data, error } = await p; if (error) throw error; r
 const errMsg = e => { const m = (e && (e.message || e.error_description || e.msg)) || '';
   if (/rate limit|only request this after|over_email_send/i.test(m + (e && e.code || ''))) return 'Ya te mandamos un mail hace poco. Buscalo en tu casilla (y en Spam) o probá de nuevo en un rato';
   return m || 'Algo salió mal. Probá de nuevo'; };
+// Protocolos estándar: la base manda (el host los edita en Clientes → Protocolos estándar).
+async function cargarCatalogo() {
+  try {
+    const [ps, os] = await Promise.all([q(sb.from('protocolos').select('id, por_semana, extras')), q(sb.from('ofertas').select('id, protocolo_id, bloque, pasos, orden').not('protocolo_id', 'is', null).order('orden'))]);
+    for (const p of ps) { const c = E.CIRCUITOS[p.id]; if (!c) continue; const bl = os.filter(o => o.protocolo_id === p.id);
+      c.weekly = p.por_semana; c.extras = p.extras || [];
+      if (bl.length) c.blocks = bl.map(o => ({ id: o.id, name: o.bloque || 'Día', steps: o.pasos })); }
+  } catch (e) {}
+}
 async function load() {
   if (!sb) { S.loaded = true; return; }
   const { data: { session } } = await sb.auth.getSession();
@@ -451,6 +462,7 @@ async function load() {
   if (!user) { S = { ...S, session: false, isHost: false, me: null, clients: [], bookings: [], occ: [], credits: [], log: [], team: [], loaded: true }; return; }
   const t = today();
   const [isHost, hasHosts] = await Promise.all([q(sb.rpc('es_host')), q(sb.rpc('hay_hosts'))]);
+  await cargarCatalogo();
   const [cl, bk, bl, lb, tm, wt] = await Promise.all([
     q(sb.from('clientes').select('*').order('nombre', { nullsFirst: false })),
     q(sb.from('turnos').select('*').gte('fecha', addDays(t, isHost ? -60 : -180)).order('fecha').order('inicio')),
@@ -847,10 +859,17 @@ function descargarClientes() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'clientes-simviosis-' + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   toast('Planilla descargada');
 }
+function vProtList() {
+  const fila = ([k, c]) => `<button class="bk" data-editstd="${k}"><div class="row sp"><b>${esc(c.long || c.name)}</b><span class="sm">Editar</span></div><div class="mute sm">${c.single ? '' : c.blocks.length + ' día' + (c.blocks.length > 1 ? 's' : '') + ' · '}${c.weekly}x por semana${(c.extras || []).length ? ' · ' + c.extras.length + ' libre' + (c.extras.length > 1 ? 's' : '') : ''}</div></button>`;
+  return `<h1>protocolos estándar</h1><p class="mute sm" style="margin:0">La distribución que ven todos los clientes de cada protocolo. Para cambiarle algo a una sola persona, usá "Personalizar" en su ficha.</p>`
+    + CIRC().map(fila).join('') + '<h2 class="cap">Membresías por terapia</h2>' + Object.entries(E.CIRCUITOS).filter(([, c]) => c.single).map(fila).join('')
+    + '<button class="btn ghost" id="protBack">Volver</button>';
+}
 function vClientes() {
   const d = today();
   if (ui.bulk) return vAgendar();
   if (ui.edit) return vEditor();
+  if (ui.protList) return vProtList();
   if (ui.cli) return vCliente(ui.cli);
   const q = (ui.q || '').toLowerCase();
   const team = new Set(S.team.map(m => m.email));
@@ -864,6 +883,7 @@ function vClientes() {
   const wl = S.wait.filter(w => S.clients.some(c => c.id === w.client && !c.baja));
   if (wl.length) h += '<div class="card"><span class="cap mute">Lista de espera</span>' + wl.map(w => { const ok = waitFree(w); return `<button class="hrow bk" data-cli="${w.client}" style="padding:8px 0;border:0;background:none;width:100%"><span><b>${esc(cname(w.client))}</b> <span class="mute sm">${esc(w.name)} · ${nice(w.date)}</span></span><span class="st ${ok ? 'asistio' : ''}">${ok ? 'Hay lugar' : 'Lleno'}</span></button>`; }).join('') + '</div>';
   if (venc) h += `<div class="warn"><b>${venc} membresía${venc > 1 ? 's' : ''} vencida${venc > 1 ? 's' : ''}.</b> Esos clientes no pueden reservar hasta que los habilites.</div>`;
+  h += `<button class="link" style="display:block;margin:12px 0 0" id="protList">Editar protocolos estándar →</button>`;
   h += `<label class="f">Buscar<input id="cq" value="${esc(ui.q || '')}" placeholder="Nombre o mail"></label>`;
   const rank = c => c.baja ? 2 : overdue(c) ? 1 : 0, dmy = x => x.slice(0, 10).split('-').reverse().join('/');
   h += list.map((c, i) => [c, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([c]) => {
@@ -982,8 +1002,9 @@ const KS = [['luz', 'Luz roja'], ['hiper', 'Cámara hiperbárica'], ['sauna', 'S
 const mkStep = (k, min) => E.STEP[k](Math.max(1, Math.min(180, Math.round(+min) || 1)));
 const stepRow = (st, path) => `<div class="edrow"><select data-ed="${path}:k">${KS.map(([k, l]) => `<option value="${k}" ${st.k === k ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="mins"><button data-edadj="${path}:-1" aria-label="Menos">−</button><b>${st.min}′</b><button data-edadj="${path}:1" aria-label="Más">+</button></div><button class="x" data-eddel="${path}" aria-label="Quitar">×</button></div>`;
 function vEditor() {
-  const e = ui.edit, c = S.clients.find(x => x.id === e.cli);
-  let h = `<h1>protocolo de <span class="acc">${esc(c.name.toLowerCase())}</span></h1><p class="mute sm" style="margin:0">Partís de ${esc(PLAN_NAMES[c.plan])}. Cambiá días, terapias y minutos a su medida. ${esc(c.name)} lo ve en la app y reserva con esto.</p>`;
+  const e = ui.edit, c = e.prot ? null : S.clients.find(x => x.id === e.cli);
+  let h = e.prot ? `<h1>${esc(PLAN_NAMES[e.prot].toLowerCase())}</h1><p class="mute sm" style="margin:0">Protocolo estándar. Si lo cambiás, lo ven todos los clientes con este protocolo (menos los que tienen uno personalizado). Los turnos ya sacados no cambian.</p>`
+    : `<h1>protocolo de <span class="acc">${esc(c.name.toLowerCase())}</span></h1><p class="mute sm" style="margin:0">Partís de ${esc(PLAN_NAMES[c.plan])}. Cambiá días, terapias y minutos a su medida. ${esc(c.name)} lo ve en la app y reserva con esto.</p>`;
   h += `<div class="card row sp"><div><span class="cap mute">Veces por semana</span><div class="mute xs">Sesiones del plan que puede usar cada semana</div></div><div class="mins"><button data-edwk="-1" aria-label="Menos">−</button><b>${e.perWeek}</b><button data-edwk="1" aria-label="Más">+</button></div></div>`;
   h += e.blocks.map((b, i) => `<div class="card"><div class="row sp"><input class="edname" data-edname="${i}" value="${esc(b.name)}" aria-label="Nombre del día"><button class="link" data-edrmday="${i}" ${e.blocks.length < 2 ? 'disabled' : ''}>Quitar día</button></div>`
     + b.steps.map((st, j) => stepRow(st, `b${i}.${j}`)).join('') + `<button class="link" data-edadd="b${i}" style="margin-top:10px">+ Terapia</button><div class="mute xs" style="margin-top:6px">${total(b.steps)} min en total</div></div>`).join('');
@@ -991,7 +1012,7 @@ function vEditor() {
   h += '<h2 class="cap">Sesiones libres por semana</h2><p class="mute sm" style="margin:0">Las puede reservar cuando quiera dentro de la semana. Se renuevan cada lunes.</p>'
     + `<div class="card">${e.extras.map((st, j) => stepRow(st, `x.${j}`)).join('') || '<p class="mute sm" style="margin:0">Sin sesiones libres.</p>'}<button class="link" data-edadd="x" style="margin-top:10px">+ Sesión libre</button></div>`;
   h += '<button class="btn" id="edSave">Guardar protocolo</button>';
-  if (c.custom || c.perWeek || c.extras) h += '<button class="btn line" id="edReset">Volver al protocolo estándar</button>';
+  if (c && (c.custom || c.perWeek || c.extras)) h += '<button class="btn line" id="edReset">Volver al protocolo estándar</button>';
   h += '<button class="btn ghost" id="edBack">Cancelar</button>';
   return h;
 }
@@ -1269,7 +1290,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.view = v; ui.cli = null; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.view = v; ui.cli = null; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -1332,7 +1353,7 @@ document.addEventListener('click', e => {
   if (ds.tog) { const i = +ds.tog, sk = f.skip || (f.skip = []); if (sk.includes(i)) sk.splice(sk.indexOf(i), 1); else if (sk.length < offerFor(flowCli(), f.offer).steps.length - 1) sk.push(i); else toast('Dejá al menos una terapia'); f.slot = null; return render(true); }
   if (t.id === 'ear' || ds.ear) { ui.ear = true; return render(true); }
   if (ds.usecr) { const c = myCredits(S.me).find(x => x.id === ds.usecr); const d = openDays(14).find(x => isOpen(x) && E.weekKey(x) === c.week); ui.ear = false; ui.flow = { credit: c.id, date: d, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
-  if (ds.tpick) { const p = f.pick || (f.pick = []), i = p.indexOf(ds.tpick); i >= 0 ? p.splice(i, 1) : p.push(ds.tpick); f.offer = p.length ? (p.length > 1 ? 'combo:' + p.join(',') : 't-' + p[0]) : null; f.slot = null; f.skip = []; return render(true); }
+  if (ds.tpick) { const p = f.pick || (f.pick = []), i = p.indexOf(ds.tpick); if (i >= 0) p.splice(i, 1); else { const otra = { hiper: 'hiperlarga', hiperlarga: 'hiper' }[ds.tpick], j = p.indexOf(otra); if (j >= 0) p.splice(j, 1); p.push(ds.tpick); } f.offer = p.length ? (p.length > 1 ? 'combo:' + p.join(',') : 't-' + p[0]) : null; f.slot = null; f.skip = []; return render(true); }
   if (ds.offer) { f.pick = []; f.offer = ds.offer; f.slot = null; f.skip = []; render(true); document.querySelector('.days')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (ds.day) { f.date = ds.day; f.slot = null; return render(true); }
   if (ds.slot) { f.slot = +ds.slot; render(true); $('#confirm')?.scrollIntoView({ behavior: 'smooth', block: 'end' }); return; }
@@ -1378,6 +1399,9 @@ document.addEventListener('click', e => {
   if (t.id === 'histBack') { ui.histOn = false; render(); scrollTo(0, 0); return; }
   if (t.id === 'editProt') { const c = S.clients.find(x => x.id === ui.cli); ui.edit = { cli: c.id, perWeek: wkOf(c), blocks: planBlocks(c).map(b => ({ name: b.block || b.name, steps: b.steps.map(st => mkStep(st.k, st.min)) })), extras: extrasOf(c).map(st => mkStep(st.k, st.min)) }; render(); scrollTo(0, 0); return; }
   if (t.id === 'edBack') { ui.edit = null; return render(); }
+  if (t.id === 'protList') { ui.protList = true; ui.cli = null; render(); scrollTo(0, 0); return; }
+  if (t.id === 'protBack') { ui.protList = false; return render(); }
+  if (ds.editstd) { const k = ds.editstd, cc = E.CIRCUITOS[k]; ui.edit = { prot: k, perWeek: cc.weekly, blocks: cc.blocks.map(b => ({ name: b.name, steps: b.steps.map(st => mkStep(st.k, st.min)) })), extras: (cc.extras || []).map(st => mkStep(st.k, st.min)) }; render(); scrollTo(0, 0); return; }
   if (ds.edwk) { const e = ui.edit; e.perWeek = Math.max(1, Math.min(7, e.perWeek + +ds.edwk)); return render(true); }
   if (ds.edadj) { const [path, d] = ds.edadj.split(':'), l = edList(path), j = edIdx(path), st = l[j], step = st.min < 10 ? 1 : 5; l[j] = mkStep(st.k, +d > 0 ? (st.min < 10 ? st.min + 1 : st.min + 5) : (st.min <= 10 ? st.min - 1 : st.min - 5)); return render(true); }
   if (ds.eddel) { const l = edList(ds.eddel), j = edIdx(ds.eddel); if (ds.eddel !== 'x' && !ds.eddel.startsWith('x.') && l.length < 2) return toast('Cada día necesita al menos una terapia'); l.splice(j, 1); return render(true); }
@@ -1386,6 +1410,7 @@ document.addEventListener('click', e => {
   if (t.id === 'edAddDay') { const e = ui.edit; e.blocks.push({ name: 'Día ' + (e.blocks.length + 1), steps: [mkStep('luz', 24)] }); return render(true); }
   if (t.id === 'edSave') { const e = ui.edit, strip = l => l.map(st => ({ k: st.k, min: st.min }));
     const upd = { bloques: e.blocks.map(b => ({ name: b.name.trim() || 'Día', steps: strip(b.steps) })), por_semana: e.perWeek, extras: strip(e.extras) };
+    if (e.prot) { ui.edit = null; scrollTo(0, 0); return act(() => q(sb.rpc('guardar_protocolo', { p_id: e.prot, p_bloques: upd.bloques, p_por_semana: upd.por_semana, p_extras: upd.extras })), 'Protocolo estándar guardado'); }
     ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update(upd).eq('id', e.cli)), 'Protocolo guardado'); }
   if (t.id === 'edReset') { const e = ui.edit; ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update({ bloques: null, por_semana: null, extras: null }).eq('id', e.cli)), 'Volvió al protocolo estándar'); }
   if (t.id === 'bulkGo') { ui.bulk = bulkNew(S.clients.find(x => x.id === ui.cli)); render(); scrollTo(0, 0); return; }
