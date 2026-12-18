@@ -176,6 +176,7 @@ input.bad{border-color:#E43A22!important}
 .ntiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}.ntile{background:var(--soft);border-radius:18px;padding:12px 14px}.ntile b{display:block;font-size:26px;font-weight:600}.stack{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;margin-bottom:8px}.stack i{display:block}.meter{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;border-radius:4px}
 .nbadge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:99px;background:#E43A22;color:#fff;font-size:10px;font-weight:700;letter-spacing:0;vertical-align:1px}
 nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbadge{position:static;margin-left:6px}
+.segrow summary{list-style:none;cursor:pointer;padding:6px 0}.segrow summary::-webkit-details-marker{display:none}.goal.sm2{padding:6px 12px;font-size:13px}
 .tblv{margin-top:14px}.tblv table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tblv th,.tblv td{text-align:left;padding:4px;border-bottom:1px solid var(--line)}
 .blrow{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:end;margin-top:10px}.blrow .f{margin:0}.blrow .wide{grid-column:1 / 3}.blrow .x{height:44px;border:0;background:var(--soft);border-radius:50%;font-size:18px}
 .blok{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.blok.no{color:#E43A22}.st.pend{background:#1756E6;color:#fff}
@@ -247,7 +248,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.11';
+const BUILD = '1.12';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -978,6 +979,39 @@ function numeros() {
   return { desde, socios, filas, medibles, usadas, incl, grupos, vino, aus, equipos, cuello, extra, horas, prox, total: bk.length };
 }
 const pct = x => x > 0 && x < 0.01 ? '<1%' : Math.round(x * 100) + '%';
+// ---------- Segmentación de clientes (Sergio 18/12) ----------
+const SEGS = [['protocolo', 'Protocolo'], ['libres', 'Sesiones libres'], ['objetivo', 'Objetivo'], ['conocio', 'Cómo nos conoció'], ['sexo', 'Sexo'], ['edad', 'Edad']];
+const SCOPES = [['todos', 'Todos'], ['socios', 'Socios'], ['sueltas', 'Sin protocolo'], ['invitados', 'Invitados'], ['bajas', 'Bajas']];
+const tipoCli = c => c.baja ? 'bajas' : c.guest ? 'invitados' : c.pending || c.onb ? 'pendientes' : c.plan ? 'socios' : 'sueltas';
+function segGrupos(c, seg, desde) {
+  if (seg === 'protocolo') return [c.baja ? 'Dados de baja' : c.guest ? 'Invitados' : c.pending ? 'Pendiente de alta' : c.onb ? 'Nuevo sin habilitar' : c.plan ? PLAN_NAMES[c.plan] + (overdue(c) ? ' (vencida)' : '') : 'Sin protocolo (sueltas)'];
+  if (seg === 'objetivo') return (c.goals || []).length ? c.goals.map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]) : ['Sin dato'];
+  if (seg === 'conocio') return [c.found ? (CONOCIO.find(o => o[0] === c.found) || [c.found, c.found])[1] : 'Sin dato'];
+  if (seg === 'sexo') return [c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : 'Sin dato'];
+  if (seg === 'edad') { const a = c.age; return [a === '' || a == null ? 'Sin dato' : a < 25 ? 'Menos de 25' : a < 35 ? '25 a 34' : a < 45 ? '35 a 44' : a < 55 ? '45 a 54' : '55 o más']; }
+  if (seg === 'libres') {
+    if (!c.plan) return ['No tiene libres'];
+    const usadas = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado' && b.date >= desde && (String(b.offerId || '').startsWith('extra-'))).length
+      + S.credits.filter(x => x.client === c.id && x.used && x.week >= E.weekKey(desde)).length;
+    return [usadas >= 4 ? 'Las usa casi siempre (4 o más)' : usadas ? 'Las usa a veces (1 a 3)' : 'No usa sus libres'];
+  }
+  return ['—'];
+}
+const EDAD_ORD = ['Menos de 25', '25 a 34', '35 a 44', '45 a 54', '55 o más', 'Sin dato'];
+function segHtml() {
+  const seg = ui.seg || 'protocolo', scope = ui.segScope || 'todos', desde = addDays(today(), -NUM_DIAS + 1);
+  const base = S.clients.filter(c => !(c.onb && S.team.some(m => m.email === c.email)));
+  const pool = base.filter(c => scope === 'todos' ? !c.baja : tipoCli(c) === scope);
+  const cnt = {}; for (const c of pool) for (const g of new Set(segGrupos(c, seg, desde))) (cnt[g] = cnt[g] || []).push(c);
+  let rows = Object.entries(cnt).sort((a, b) => seg === 'edad' ? EDAD_ORD.indexOf(a[0]) - EDAD_ORD.indexOf(b[0]) : (a[0] === 'Sin dato') - (b[0] === 'Sin dato') || b[1].length - a[1].length);
+  const tot = pool.length, max = Math.max(1, ...rows.map(r => r[1].length));
+  let h = `<h2 class="cap">Tus clientes por grupo</h2><div class="card"><span class="cap mute">Agrupar por</span><div class="goals" style="margin-top:6px">${SEGS.map(([k, l]) => `<button class="goal ${seg === k ? 'on' : ''}" data-seg="${k}">${l}</button>`).join('')}</div>
+    <span class="cap mute" style="display:block;margin-top:14px">Quiénes</span><div class="goals" style="margin:6px 0 10px">${SCOPES.map(([k, l]) => `<button class="goal sm2 ${scope === k ? 'on' : ''}" data-segscope="${k}">${l} <span class="mute">${k === 'todos' ? base.filter(c => !c.baja).length : base.filter(c => tipoCli(c) === k).length}</span></button>`).join('')}</div>`;
+  if (!tot) return h + '<p class="mute sm" style="margin-bottom:0">No hay clientes en este grupo.</p></div>';
+  h += rows.map(([g, l]) => `<details class="segrow"><summary><div class="row sp sm"><span>${esc(g)}</span><b>${l.length} <span class="mute xs">${pct(l.length / tot)}</span></b></div><div class="meter"><i style="width:${l.length * 100 / max}%;background:#000"></i></div></summary><div class="xs" style="padding:4px 0 6px">${l.map(c => `<button class="link" style="margin:2px 10px 2px 0" data-cli="${c.id}">${esc(c.full || c.name)}</button>`).join('')}</div></details>`).join('');
+  const nota = seg === 'objetivo' ? 'Cada persona puede tener varios objetivos, por eso los % suman más de 100. ' : seg === 'libres' ? 'Sesiones libres usadas en las últimas 4 semanas (las incluidas en su protocolo y las que dejó sin hacer de un bloque). ' : '';
+  return h + `<p class="mute xs" style="margin-bottom:0">${nota}Tocá un grupo para ver quiénes son. ${tot} cliente${tot > 1 ? 's' : ''} en total.</p></div>`;
+}
 function vNumeros() {
   const n = numeros(), cl = S.clients;
   let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada turno.</p>`;
@@ -990,7 +1024,7 @@ function vNumeros() {
   const ant = n.socios.filter(c => c.start).map(c => ({ c, m: Math.max(0, (E.parse(today()) - E.parse(c.start)) / 864e5 / 30.44) })).sort((a, b) => b.m - a.m);
   if (ant.length) { const prom = ant.reduce((a, x) => a + x.m, 0) / ant.length, f1 = x => x.toFixed(1).replace('.', ',');
     h += `<div class="card"><span class="cap mute">Fidelización promedio</span><div style="font-size:28px;font-weight:600">${f1(prom)} meses</div><div class="mute sm">Hace cuánto ${ant.length === 1 ? 'es socio el único activo' : `son socios, en promedio, los ${ant.length} activos`}. El más antiguo: ${esc(ant[0].c.full || ant[0].c.name)}, ${f1(ant[0].m)} meses.</div><p class="mute xs" style="margin-bottom:0">Se cuenta desde el inicio de la membresía de cada uno. Para los socios de antes de la app, cargá en su ficha la fecha en que empezaron.</p></div>`; }
-  if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con los turnos de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay turnos pasados, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>';
+  if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con los turnos de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay turnos pasados, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>' + segHtml();
   h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
   const G = [['siempre', 'Vienen siempre', '75 % o más de sus sesiones', '#000'], ['aveces', 'A veces', 'entre 25 y 75 %', '#8a8a90'], ['nunca', 'Casi nunca', 'menos del 25 %', '#d4d4d8']], tot = n.medibles.length;
   h += `<h2 class="cap">¿Cuántos vienen?</h2><div class="card">`;
@@ -1014,7 +1048,7 @@ function vNumeros() {
   h += `<h2 class="cap">Horarios pico</h2><div class="card"><div class="bars" role="img" aria-label="Ocupación promedio por hora">${n.horas.map(x => `<div class="bw" title="${x.hr}:00 · ${pct(x.pct)}"><i style="height:${x.pct ? Math.max(4, x.pct * 100 / mx) : 0}%;background:${top.some(t => t.hr === x.hr) ? '#000' : '#c4c4c8'}"></i></div>`).join('')}</div><div class="row sp xs mute"><span>${n.horas[0] ? n.horas[0].hr + ' h' : ''}</span><span>${n.horas.length ? n.horas[n.horas.length - 1].hr + ' h' : ''}</span></div>`
     + (top.length ? `<p class="sm" style="margin-bottom:0">Más llenos: ${top.map(t => `<b>${t.hr} a ${t.hr + 1} h</b> (${pct(t.pct)})`).join(', ')}.</p>` : '')
     + `<details class="tblv"><summary class="link">Ver como tabla</summary><table><tr><th>Hora</th><th>Ocupación</th></tr>${n.horas.map(x => `<tr><td>${x.hr}:00</td><td>${pct(x.pct)}</td></tr>`).join('')}</table></details></div>`;
-  return h;
+  return h + segHtml();
 }
 /* ---------- render ---------- */
 const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Turnos'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
@@ -1049,6 +1083,8 @@ document.addEventListener('click', e => {
   const ds = t.dataset, f = ui.flow;
   if (t.id === 'r-cliente' || t.id === 'r-host') { if (!S.isHost) return; S.role = t.id.slice(2); try { localStorage.setItem('simviosis-rol', S.role); } catch (e) {} ui.view = null; ui.flow = null; ui.sheet = null; render(); return; }
   if (ds.go) return go(ds.go);
+  if (ds.seg) { ui.seg = ds.seg; return render(true); }
+  if (ds.segscope) { ui.segScope = ds.segscope; return render(true); }
   if (ds.dscroll) { const el = t.parentElement.previousElementSibling; if (el) el.scrollBy({ left: +ds.dscroll * el.clientWidth * 0.8, behavior: 'smooth' }); return; }
   if (ds.pick) { ui.pick = ds.pick; return render(true); }
   if (t.id === 'pickGo') { if (!ui.pick) return; const p = ui.pick; ui.pick = null; ui.view = 'inicio'; scrollTo(0, 0); return act(() => q(sb.rpc('elegir_alta', { p_pedido: p })), 'Listo, pediste el alta. Te avisamos cuando te habiliten'); }
