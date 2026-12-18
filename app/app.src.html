@@ -242,7 +242,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.8.5';
+const BUILD = '1.9';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -387,13 +387,27 @@ async function pushState() {
   if (ui.push === 'on' && me()?.id) { const j = sub.toJSON(); sb.rpc('guardar_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }).then(() => {}, () => {}); }
   render();
 }
+async function pushSub() {
+  if (await Notification.requestPermission() !== 'granted') return null;
+  let key = (await sb.rpc('push_clave_publica')).data;
+  if (!key) key = (await (await fetch(CFG.supabaseUrl + '/functions/v1/recordatorios')).json()).publicKey;
+  const reg = await navigator.serviceWorker.ready;
+  return await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+}
+// Host: aviso en el celular o la compu cada vez que un cliente reserva.
+async function pushHostOn() {
+  try {
+    if (!('PushManager' in window)) return toast(IOS && !INSTALADA ? 'En iPhone, primero agregá la app a la pantalla de inicio' : 'Este navegador no permite avisos');
+    const sub = await pushSub(); if (!sub) return toast('No se activaron los avisos');
+    const j = sub.toJSON(), r = await sb.rpc('guardar_push_host', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    if (r.error) throw r.error;
+    localStorage.setItem('simviosis-push-host', '1'); render(); toast('Te vamos a avisar cada reserva');
+  } catch (e) { toast('No se pudieron activar los avisos'); }
+}
 async function pushOn() {
   try {
-    if (await Notification.requestPermission() !== 'granted') { ui.push = Notification.permission === 'denied' ? 'denied' : 'off'; render(); return toast('No se activaron los avisos'); }
-    let key = (await sb.rpc('push_clave_publica')).data;
-    if (!key) key = (await (await fetch(CFG.supabaseUrl + '/functions/v1/recordatorios')).json()).publicKey;
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+    const sub = await pushSub();
+    if (!sub) { ui.push = Notification.permission === 'denied' ? 'denied' : 'off'; render(); return toast('No se activaron los avisos'); }
     const j = sub.toJSON(), r = await sb.rpc('guardar_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
     if (r.error) throw r.error;
     ui.push = 'on'; render(); toast('Avisos activados');
@@ -471,10 +485,18 @@ function vReservar() {
     h += `<div class="card"><span class="cap mute">${cc.extra != null ? 'Sesión libre incluida en tu protocolo' : 'Terapia libre de tu bloque'}</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${cc.step.min} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
   } else if (!editing) {
     h += '<div class="tabs">' + (c.plan ? `<button data-tab="plan" class="${f.tab === 'plan' ? 'on' : ''}">${E.CIRCUITOS[c.plan].single ? 'Mi membresía' : 'Mi circuito'}</button>` : '') + `<button data-tab="sueltas" class="${f.tab === 'sueltas' ? 'on' : ''}">Terapia suelta</button></div>`;
-    const offers = f.tab === 'plan' && c.plan ? planBlocks(c) : E.SUELTAS;
+    const offers = f.tab === 'plan' && c.plan ? planBlocks(c) : [];
     if (f.tab === 'plan' && c.plan) {
       const used = E.weekUsed(S, c.id, f.date);
       h += `<p class="note">${PLAN_NAMES[c.plan]} · semana del ${nice(E.weekKey(f.date))}: ${used} de ${wkOf(c)} sesiones usadas.</p>`;
+    }
+    const card = o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + s.min + '′').join(' → ')}</div></button>`;
+    if (f.tab !== 'plan' || !c.plan) {
+      const pick = f.pick || [];
+      h += '<h2 class="cap">Terapias sueltas</h2><p class="mute sm" style="margin:0">Elegí una o varias. Se hacen en el orden en que las tocás.</p><div class="goals">' + E.SUELTAS.map(t => { const k = t.id.slice(2), i = pick.indexOf(k); return `<button type="button" class="goal ${i >= 0 ? 'on' : ''}" data-tpick="${k}">${i >= 0 && pick.length > 1 ? (i + 1) + '. ' : ''}${esc(t.name)} · ${total(t.steps)}′</button>`; }).join('') + '</div>';
+      const sel = pick.length ? E.findOffer(pick.length > 1 ? 'combo:' + pick.join(',') : 't-' + pick[0]) : null;
+      if (sel) h += `<div class="card"><div class="row sp"><b>${esc(sel.name)}</b><span class="mute sm">${total(sel.steps)} min</span></div>${stepsDots(sel.steps)}</div>`;
+      h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + E.PASES.map(card).join('');
     }
     h += offers.map(o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + s.min + '′').join(' → ')}</div></button>`).join('');
   } else {
@@ -556,7 +578,9 @@ function lanes(date) {
 }
 function vAgenda() {
   const d = ui.hostDay, h0 = E.span(d), hr = E.hours(d);
-  let h = `<div class="row sp"><h1>agenda</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newBk">+ Turno</button></div>` + dayStrip(d, 'hday');
+  let h = `<div class="row sp"><h1>agenda</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newBk">+ Turno</button></div>`;
+  if (!localStorage.getItem('simviosis-push-host') && 'serviceWorker' in navigator) h += `<div class="card"><div class="row sp"><div><b>Avisarme cada reserva</b><div class="mute xs">Te llega una notificación con el detalle cuando un cliente reserva.</div></div><button class="btn" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="pushHostGo">Activar</button></div></div>`;
+  h += dayStrip(d, 'hday');
   if (!h0) return h + '<p class="mute">Domingo cerrado.</p>';
   const cl = S.blocks.find(k => k.date === d && k.allDay);
   if (cl) return h + `<div class="warn"><b>Centro cerrado todo el día.</b> ${esc(cl.why || '')}</div>`;
@@ -963,7 +987,8 @@ document.addEventListener('click', e => {
   if (ds.tog) { const i = +ds.tog, sk = f.skip || (f.skip = []); if (sk.includes(i)) sk.splice(sk.indexOf(i), 1); else if (sk.length < offerFor(flowCli(), f.offer).steps.length - 1) sk.push(i); else toast('Dejá al menos una terapia'); f.slot = null; return render(true); }
   if (t.id === 'ear' || ds.ear) { ui.ear = true; return render(true); }
   if (ds.usecr) { const c = myCredits(S.me).find(x => x.id === ds.usecr); const d = openDays(14).find(x => isOpen(x) && E.weekKey(x) === c.week); ui.ear = false; ui.flow = { credit: c.id, date: d, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
-  if (ds.offer) { f.offer = ds.offer; f.slot = null; f.skip = []; render(true); document.querySelector('.days')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  if (ds.tpick) { const p = f.pick || (f.pick = []), i = p.indexOf(ds.tpick); i >= 0 ? p.splice(i, 1) : p.push(ds.tpick); f.offer = p.length ? (p.length > 1 ? 'combo:' + p.join(',') : 't-' + p[0]) : null; f.slot = null; f.skip = []; return render(true); }
+  if (ds.offer) { f.pick = []; f.offer = ds.offer; f.slot = null; f.skip = []; render(true); document.querySelector('.days')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (ds.day) { f.date = ds.day; f.slot = null; return render(true); }
   if (ds.slot) { f.slot = +ds.slot; render(true); $('#confirm')?.scrollIntoView({ behavior: 'smooth', block: 'end' }); return; }
   if (t.id === 'confirm') {
@@ -997,6 +1022,7 @@ document.addEventListener('click', e => {
   if (ds.found) { me().found = ds.found; return render(true); }
   if (ds.goal) { const c = me(), g = new Set(c.goals || []); g.has(ds.goal) ? g.delete(ds.goal) : g.add(ds.goal); c.goals = [...g]; return render(true); }
   if (t.id === 'pushGo') return pushOn();
+  if (t.id === 'pushHostGo') return pushHostOn();
   if (t.id === 'pushNo') { localStorage.setItem('simviosis-push-no', '1'); return render(); }
   if (t.id === 'evoGo') { ui.evo = true; if (!ui.allMine) loadMine(); render(); scrollTo(0, 0); return; }
   if (t.id === 'evoBack') { ui.evo = false; render(); scrollTo(0, 0); return; }

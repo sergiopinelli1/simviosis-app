@@ -540,7 +540,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   v_host boolean := es_host();
   cid uuid := coalesce(case when v_host then p_cliente end, mi_cliente_id());
-  c clientes; o ofertas; l libres;
+  c clientes; o ofertas; l libres; v_ks text[];
   v_src jsonb; v_bloque text;
   v_pasos jsonb; v_omitidos jsonb := '[]'::jsonb; v_tramos jsonb; v_plan boolean; v_motivo text; t turnos; v_nombre text; v_max int;
 begin
@@ -575,6 +575,19 @@ begin
       v_src := c.bloques -> substring(p_oferta from 5)::int;
       if v_src is null then raise exception 'Ese día de tu protocolo no existe'; end if;
       v_plan := true; v_bloque := v_src->>'name'; v_src := v_src->'steps';
+    elsif p_oferta ~ '^combo:[a-z]+(,[a-z]+)+$' then
+      -- Varias terapias sueltas juntas, en el orden elegido (Sergio 18/12).
+      v_ks := string_to_array(substring(p_oferta from 7), ',');
+      if cardinality(v_ks) > 6 or (select count(distinct k) from unnest(v_ks) k) <> cardinality(v_ks)
+         or (select count(*) from unnest(v_ks) k join ofertas o2 on o2.id = 't-' || k and o2.protocolo_id is null) <> cardinality(v_ks) then
+        raise exception 'Combinación de terapias inválida';
+      end if;
+      select jsonb_agg(e.x order by u.i, e.j) into v_src
+        from unnest(v_ks) with ordinality u(k, i) join ofertas o2 on o2.id = 't-' || u.k
+        cross join lateral jsonb_array_elements(o2.pasos) with ordinality e(x, j);
+      select string_agg(o2.nombre, ' + ' order by u.i) into v_nombre
+        from unnest(v_ks) with ordinality u(k, i) join ofertas o2 on o2.id = 't-' || u.k;
+      v_plan := false;
     else
       select * into o from ofertas where id = p_oferta;
       if o.id is null then raise exception 'Terapia inexistente'; end if;
@@ -588,7 +601,7 @@ begin
       from jsonb_array_elements(v_src) with ordinality e(x, i) where (i - 1)::int = any(p_omitir);
     if jsonb_array_length(v_pasos) = 0 then raise exception 'Elegí al menos una terapia del bloque'; end if;
     if jsonb_array_length(v_omitidos) > 0 and not v_plan then raise exception 'Solo se pueden destildar terapias de un bloque'; end if;
-    v_nombre := case when v_plan then (select p.nombre from protocolos p where id = c.protocolo) || ' · ' || v_bloque else o.nombre end;
+    v_nombre := case when v_plan then (select p.nombre from protocolos p where id = c.protocolo) || ' · ' || v_bloque else coalesce(o.nombre, v_nombre) end;
   end if;
 
   perform trabar_dia(p_fecha);
@@ -671,3 +684,13 @@ update public.protocolos set extras = normalizar_pasos('[{"k":"sauna","min":20}]
 
 -- Avisos en el celular (Web Push), pg_cron y Vault: ver supabase/migrations/20261217d_protocolo_base_y_avisos.sql
 -- (no van acá porque las pruebas locales corren sin pg_cron ni Vault).
+
+-- Pass day (Sergio 18/12).
+insert into public.ofertas (id, protocolo_id, nombre, bloque, pasos, orden) values
+  ('pd-cam', null, 'Pass day con cámara', null, '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5}]'::jsonb, 40),
+  ('pd-cam-c', null, 'Pass day con cámara · final contraste', null, '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20},{"k":"contraste","label":"Contraste","res":["sauna","crio"],"min":25}]'::jsonb, 41),
+  ('pd', null, 'Pass day sin cámara', null, '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5}]'::jsonb, 42),
+  ('pd-c', null, 'Pass day sin cámara · final contraste', null, '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20},{"k":"contraste","label":"Contraste","res":["sauna","crio"],"min":25}]'::jsonb, 43)
+on conflict (id) do update set nombre = excluded.nombre, pasos = excluded.pasos, orden = excluded.orden;
+
+-- Aviso al host de cada reserva: ver supabase/migrations/20261218e_passday_combos_aviso_host.sql (usa pg_net y Vault).

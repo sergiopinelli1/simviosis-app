@@ -25,6 +25,20 @@
     { id: 't-crio', name: 'Crioterapia', steps: [S.crio(10)], price: 40000 },
     { id: 't-contraste', name: 'Terapia de contraste', steps: [S.contraste(25)], price: 40000 },
   ];
+  // Pass day (Sergio 18/12): todas las terapias en una visita: luz, botas, sauna y crio (o contraste al final).
+  // Con cámara, la cámara va primero. Minutos de circuito (supuesto): luz 24, botas 20, sauna 20, crio 5, contraste 25.
+  const PASES = [
+    { id: 'pd-cam', name: 'Pass day con cámara', steps: [S.hiper(70), S.luz(24), S.botas(20), S.sauna(20), S.crio(5)] },
+    { id: 'pd-cam-c', name: 'Pass day con cámara · final contraste', steps: [S.hiper(70), S.luz(24), S.botas(20), S.contraste(25)] },
+    { id: 'pd', name: 'Pass day sin cámara', steps: [S.luz(24), S.botas(20), S.sauna(20), S.crio(5)] },
+    { id: 'pd-c', name: 'Pass day sin cámara · final contraste', steps: [S.luz(24), S.botas(20), S.contraste(25)] },
+  ];
+  // Varias terapias sueltas juntas, en el orden elegido: id "combo:hiper,luz".
+  function combo(id) {
+    const ks = id.slice(6).split(','), ts = ks.map(k => SUELTAS.find(t => t.id === 't-' + k));
+    if (ks.length < 2 || ts.some(t => !t) || new Set(ks).size !== ks.length) return null;
+    return { id, name: ts.map(t => t.name).join(' + '), steps: ts.flatMap(t => t.steps) };
+  }
   // Bloques de cada circuito (una visita = un bloque). Cámara de 60 → 70 por descompresión.
   const CIRCUITOS = {
     // Protocolo base (Sergio 17/12): la base de todos; los demás = base + cámara. Web: "Membresía mensual sin cámara hiperbárica".
@@ -157,10 +171,12 @@
   }
   function findOffer(id) {
     for (const t of SUELTAS) if (t.id === id) return t;
+    for (const t of PASES) if (t.id === id) return t;
+    if (String(id).startsWith('combo:')) return combo(id);
     for (const c of Object.values(CIRCUITOS)) for (const b of c.blocks) if (b.id === id) return { ...b, name: c.name + ' · ' + b.name };
     return null;
   }
   const STEP = S;
-  const api = { STEP, weekly, span, closedDay, RES, SUELTAS, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
+  const api = { STEP, weekly, span, closedDay, RES, SUELTAS, PASES, combo, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
   if (typeof module !== 'undefined') module.exports = api; else root.SimEngine = api;
 })(this);

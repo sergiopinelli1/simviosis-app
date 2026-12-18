@@ -61,6 +61,15 @@ select falla($$ select reservar('lon-1', (select lun from dia), 576) $$, 'Hiperb
 select reservar('lon-1', (select lun from dia), 480); -- luz 480, cámara 504-574, sauna 574
 select falla($$ select reservar('t-hiper', (select lun from dia), 750) $$, 'fuera de horario'); -- cruza el mediodía
 select falla($$ select reservar('t-luz', (select lun from dia) - 1, 600) $$, 'cerrado'); -- domingo
+-- Varias sueltas juntas y pass day (18/12).
+select falla($$ select reservar('combo:luz,luz', (select lun from dia) + 1, 900) $$, 'inválida');
+select falla($$ select reservar('combo:luz,nada', (select lun from dia) + 1, 900) $$, 'inválida');
+do $$ declare t turnos; begin
+  t := reservar('combo:hiper,luz', (select lun from dia) + 1, 900);
+  if t.nombre <> 'Cámara hiperbárica + Luz roja e infrarroja' or t.fin <> 900 + 94 or jsonb_array_length(t.pasos) <> 2 then raise exception 'combo mal: % %', t.nombre, t.fin; end if;
+  t := reservar('pd', (select lun from dia) + 2, 900);
+  if t.nombre <> 'Pass day sin cámara' or t.fin <> 900 + 69 then raise exception 'pass day mal: % %', t.nombre, t.fin; end if;
+end $$;
 select falla($$ select reservar('t-luz', current_date - 1, 600) $$, 'pasó');
 
 -- 5) Límite semanal de 3 y terapias destildadas
