@@ -249,11 +249,11 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.13.1';
+const BUILD = '1.13.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
-const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_terminos_at || null, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
+const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_terminos_at || null, promos: r.acepta_promos, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
   plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
@@ -658,9 +658,9 @@ const DIAS_MEMB = 30, addMonth = s => addDays(s, DIAS_MEMB);
 function descargarClientes() {
   const lab = (arr, v) => (arr.find(o => o[0] === v) || [v, v || ''])[1];
   const estado = c => c.baja ? 'Dado de baja' : overdue(c) ? 'Vencida' : c.guest ? 'Invitado' : c.pending ? 'Pendiente' : c.onb ? 'Nuevo sin habilitar' : c.plan ? 'Activo' : 'Sin protocolo';
-  const head = ['Nombre', 'Mail', 'Celular', 'Sexo', 'Nacimiento', 'Edad', 'Objetivos', 'Cómo nos conoció', 'Estado', 'Protocolo', 'Inicio membresía', 'Vence', 'Baja', 'Turnos (últimos 60 días)', 'Asistió', 'No vino'];
+  const head = ['Nombre', 'Mail', 'Celular', 'Sexo', 'Nacimiento', 'Edad', 'Objetivos', 'Cómo nos conoció', 'Estado', 'Protocolo', 'Inicio membresía', 'Vence', 'Baja', 'Turnos (últimos 60 días)', 'Asistió', 'No vino', 'Acepta promociones'];
   const rows = S.clients.map(c => { const bk = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado'), pl = c.plan || c.rawPlan;
-    return [c.full || c.name, c.email || '', c.phoneFull || '', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '', c.birth || '', c.age ?? '', (c.goals || []).map(g => lab(OBJETIVOS, g)).join(', '), c.found === 'otro' ? 'Otro: ' + (c.foundOther || '') : lab(CONOCIO, c.found), estado(c), pl ? (PLAN_NAMES[pl] || pl) : '', c.start || '', c.nextPay || c.rawPay || '', c.bajaAt ? c.bajaAt.slice(0, 10) : '', bk.length, bk.filter(b => b.status === 'asistio').length, bk.filter(b => b.status === 'ausente').length]; });
+    return [c.full || c.name, c.email || '', c.phoneFull || '', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '', c.birth || '', c.age ?? '', (c.goals || []).map(g => lab(OBJETIVOS, g)).join(', '), c.found === 'otro' ? 'Otro: ' + (c.foundOther || '') : lab(CONOCIO, c.found), estado(c), pl ? (PLAN_NAMES[pl] || pl) : '', c.start || '', c.nextPay || c.rawPay || '', c.bajaAt ? c.bajaAt.slice(0, 10) : '', bk.length, bk.filter(b => b.status === 'asistio').length, bk.filter(b => b.status === 'ausente').length, c.promos == null ? '' : c.promos ? 'Sí' : 'No']; });
   const csv = '\ufeff' + [head, ...rows].map(r => r.map(v => { v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'clientes-simviosis-' + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   toast('Planilla descargada');
@@ -711,7 +711,7 @@ function vCliente(id) {
       + dRow('Mail', c.email) + dRow('Celular', c.phoneFull) + dRow('Sexo', c.sex ? (c.sex === 'mujer' ? 'Mujer' : 'Hombre') : '')
       + dRow('Nacimiento', c.birth ? dmy(c.birth) + (c.age !== '' ? ' · ' + c.age + ' años' : '') : c.age !== '' ? c.age + ' años' : '')
       + dRow('Objetivo', (c.goals || []).map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', '))
-      + dRow('Nos conoció', conocio) + dRow('Términos', c.terms ? 'Aceptados el ' + dmy(c.terms.slice(0, 10)) : '')
+      + dRow('Nos conoció', conocio) + dRow('Términos', c.terms ? 'Aceptados el ' + dmy(c.terms.slice(0, 10)) : '') + dRow('Promociones', c.promos == null ? '' : c.promos ? 'Acepta recibirlas' : 'No quiere recibirlas')
       + (abs ? dRow('Ausencias', abs + ' turno' + (abs > 1 ? 's' : '')) : '') + '</div>';
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
@@ -913,7 +913,8 @@ function pfFields(c, show) {
 function vDatos() {
   const c = me();
   return `<div class="auth">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 1 de ${c.onb ? 2 : 1}</span><h1 class="ah" style="margin-top:6px">completá tus datos</h1><p class="mute sm">Los necesitamos para tus turnos. Todos son obligatorios.</p>${pfFields(c, ui.tried)}
-  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Acepto los <a href="legal/terminos.html" target="_blank">Términos</a> y la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a>, y que Simviosis use mis datos y mi registro de terapias para gestionar mis turnos y enviarme novedades, y que los conserve aunque deje de ser socio.</span></label>
+  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Acepto los <a href="legal/terminos.html" target="_blank">Términos</a> y la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a>, y que Simviosis use mis datos y mi registro de terapias para gestionar mis turnos y los conserve aunque deje de ser socio.</span></label>
+  <label class="chk"><input type="checkbox" id="promos" ${ui.promos !== false ? 'checked' : ''}><span>Quiero recibir novedades y promociones de Simviosis por mail o WhatsApp.</span></label>
   <button class="btn" id="pfDone">Empezar</button><button class="btn ghost" id="logout">Salir</button></div>`;
 }
 const LOGT = [['sauna', 'Sauna'], ['crio', 'Crio / agua fría'], ['luz', 'Luz roja'], ['botas', 'Compresión'], ['hiper', 'Hiperbárica'], ['contraste', 'Contraste']];
@@ -1139,7 +1140,7 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'lnewgo') { const pw = $('#lnewpass').value; if (pw.length < 6) return toast('La contraseña tiene que tener al menos 6 caracteres');
     return act(async () => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; ui.newPass = false; }, 'Listo, ya tenés tu contraseña nueva'); }
-  if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c), p_acepta: true })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
+  if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c), p_acepta: true, p_promos: ui.promos !== false })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
   if (t.id === 'logout') { ui.prof = false; ui.auth = 'start'; ui.flow = null; ui.view = null; scrollTo(0, 0); return act(() => sb.auth.signOut()); }
   if (ds.bmode) { ui.blk.mode = ds.bmode; return render(true); }
   if (t.id === 'addDay') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: 'all', dia_entero: true, inicio: 0, fin: 1440, motivo: why || null })), 'Centro cerrado el ' + nice(k.date)); }
@@ -1230,6 +1231,7 @@ document.addEventListener('change', e => {
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v === 'guest' ? 'Ahora es invitado' : v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(np) : 'Ahora sin protocolo');
   }
   if (id === 'terms') { ui.terms = e.target.checked; return; }
+  if (id === 'promos') { ui.promos = e.target.checked; return; }
   if (e.target.hasAttribute('data-cc')) { me().cc = v; return; }
   if (id === 'cstart' && ui.cli === 'new') { if (v) { ui.draft.start = v; if (v >= addDays(today(), -DIAS_MEMB)) ui.draft.nextPay = addMonth(v); } return render(true); }
   if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.guest = v === 'guest'; c.pending = null; if (v === 'guest') v = ''; c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') { c.self = false; toast(v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(c.nextPay) : c.guest ? 'Ahora es invitado' : 'Ahora sin protocolo'); } } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
