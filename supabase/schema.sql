@@ -62,7 +62,7 @@ create table public.clientes (
   inicio_membresia date, -- inicio de la membresía (editable por el host)
   fecha_nacimiento date,
   objetivos text[] check (objetivos <@ array['bienestar', 'longevidad', 'estetica', 'deporte', 'dolores']::text[]),
-  como_nos_conocio text check (como_nos_conocio in ('recomendacion', 'google', 'local', 'profesional', 'anuncio_instagram', 'anuncio_facebook', 'anuncio_google', 'instagram', 'otro')),
+  como_nos_conocio text check (como_nos_conocio in ('recomendacion', 'publicacion_instagram', 'instagram', 'google', 'local', 'profesional', 'anuncio_instagram', 'anuncio_facebook', 'anuncio_google', 'otro')),
   acepto_terminos_at timestamptz,
   created_at timestamptz not null default now()
 );
