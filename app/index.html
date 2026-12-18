@@ -425,7 +425,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.9.5';
+const BUILD = '1.9.6';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -859,7 +859,7 @@ function vCliente(id) {
       const keep = renewTo(c), fresh = addMonth(today());
       h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
         : '';
-      h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. El vencimiento también se puede cambiar a mano.</p>`;
+      h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. Si es socio de hace más tiempo, poné la fecha en que empezó: cuenta para la fidelización y no toca el vencimiento.</p>`;
       h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
         <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su fecha</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">30 días más desde su vencimiento (${nice(c.nextPay)}).</div></button>
         ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">Los 30 días corren desde hoy.</div></button>` : ''}
@@ -1137,6 +1137,10 @@ function vNumeros() {
   // Crecimiento del mes: altas = membresías que empezaron este mes; bajas = vencieron este mes y no renovaron.
   const mes = today().slice(0, 7), altas = cl.filter(c => c.plan && (c.start || '').slice(0, 7) === mes).length, bajas = cl.filter(c => overdue(c) && c.nextPay.slice(0, 7) === mes).length, neto = altas - bajas;
   h += `<h2 class="cap">Este mes (${MESES[+mes.slice(5) - 1]})</h2><div class="ntiles" style="grid-template-columns:1fr 1fr 1fr;margin-top:0">${[['Altas', altas], ['Bajas', bajas], ['Crecimiento', (neto > 0 ? '+' : '') + neto]].map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div><p class="mute xs" style="margin:6px 0 0">Altas: membresías que empezaron este mes. Bajas: vencieron este mes y todavía no renovaron.</p>`;
+  // Fidelización: hace cuánto es socio cada uno de los activos (desde el inicio de su membresía), en promedio.
+  const ant = n.socios.filter(c => c.start).map(c => ({ c, m: Math.max(0, (E.parse(today()) - E.parse(c.start)) / 864e5 / 30.44) })).sort((a, b) => b.m - a.m);
+  if (ant.length) { const prom = ant.reduce((a, x) => a + x.m, 0) / ant.length, f1 = x => x.toFixed(1).replace('.', ',');
+    h += `<div class="card"><span class="cap mute">Fidelización promedio</span><div style="font-size:28px;font-weight:600">${f1(prom)} meses</div><div class="mute sm">Hace cuánto ${ant.length === 1 ? 'es socio el único activo' : `son socios, en promedio, los ${ant.length} activos`}. El más antiguo: ${esc(ant[0].c.full || ant[0].c.name)}, ${f1(ant[0].m)} meses.</div><p class="mute xs" style="margin-bottom:0">Se cuenta desde el inicio de la membresía de cada uno. Para los socios de antes de la app, cargá en su ficha la fecha en que empezaron.</p></div>`; }
   if (!n.total) return h + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>';
   h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
   const G = [['siempre', 'Vienen siempre', '75 % o más de sus sesiones', '#000'], ['aveces', 'A veces', 'entre 25 y 75 %', '#8a8a90'], ['nunca', 'Casi nunca', 'menos del 25 %', '#d4d4d8']], tot = n.medibles.length;
@@ -1313,7 +1317,7 @@ document.addEventListener('change', e => {
   const id = e.target.id; let v = e.target.value;
   if ((id === 'cplan' || id === 'cpay' || id === 'cstart') && ui.cli !== 'new') {
     const c = S.clients.find(x => x.id === ui.cli);
-    if (id === 'cstart') { if (!v) return; const np = addMonth(v); return act(() => q(sb.from('clientes').update({ inicio_membresia: v, proximo_pago: np }).eq('id', c.id)), 'Membresía desde el ' + nice(v) + ', habilitada hasta el ' + nice(np)); }
+    if (id === 'cstart') { if (!v) return; if (v < addDays(today(), -DIAS_MEMB)) return act(() => q(sb.from('clientes').update({ inicio_membresia: v }).eq('id', c.id)), 'Socio desde el ' + nice(v) + ' (no cambia su vencimiento)'); const np = addMonth(v); return act(() => q(sb.from('clientes').update({ inicio_membresia: v, proximo_pago: np }).eq('id', c.id)), 'Membresía desde el ' + nice(v) + ', habilitada hasta el ' + nice(np)); }
     if (id === 'cpay') { if (!v) return; return act(() => q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: v })), 'Renovación cambiada al ' + nice(v)); }
     const vigente = c.rawPay && c.rawPay >= today(), np = vigente ? c.rawPay : addMonth(today());
     const reset = { bloques: null, por_semana: null, extras: null };
@@ -1322,7 +1326,7 @@ document.addEventListener('change', e => {
   }
   if (id === 'terms') { ui.terms = e.target.checked; return; }
   if (e.target.hasAttribute('data-cc')) { me().cc = v; return; }
-  if (id === 'cstart' && ui.cli === 'new') { if (v) { ui.draft.start = v; ui.draft.nextPay = addMonth(v); } return render(true); }
+  if (id === 'cstart' && ui.cli === 'new') { if (v) { ui.draft.start = v; if (v >= addDays(today(), -DIAS_MEMB)) ui.draft.nextPay = addMonth(v); } return render(true); }
   if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.guest = v === 'guest'; c.pending = null; if (v === 'guest') v = ''; c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') { c.self = false; toast(v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(c.nextPay) : c.guest ? 'Ahora es invitado' : 'Ahora sin protocolo'); } } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
   if (e.target.dataset.ed) { const [path] = e.target.dataset.ed.split(':'), l = edList(path), j = edIdx(path); l[j] = mkStep(v, l[j].min); return render(true); }
   if (e.target.dataset.bl) { const [i, k] = e.target.dataset.bl.split(':'); ui.bulk.rows[+i][k] = k === 'offer' ? v : +v; return render(true); }
