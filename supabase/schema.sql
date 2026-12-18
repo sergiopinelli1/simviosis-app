@@ -769,3 +769,7 @@ insert into public.precios (id, monto, promo) values
   ('t-hiper', 85000, null), ('t-hiperlarga', 100000, null), ('t-luz', 40000, null), ('t-sauna', 40000, null), ('t-botas', 40000, null),
   ('t-crio', 40000, null), ('t-contraste', 40000, null), ('pd-cam', null, null), ('pd-cam-c', null, null), ('pd', null, null), ('pd-c', null, null)
 on conflict (id) do nothing;
+-- Precios de Sergio 18/12: pass day $80.000 / con cámara $160.000; toallón $3.500 por día y $40.000 por mes.
+insert into public.precios (id, monto) values ('pd', 80000), ('pd-c', 80000), ('pd-cam', 160000), ('pd-cam-c', 160000), ('toallon-dia', 3500), ('toallon-mes', 40000)
+on conflict (id) do update set monto = excluded.monto, actualizado_at = now();
+-- Los clientes no ven ningún precio (Sergio 18/12): todo sigue siendo solo del host.
