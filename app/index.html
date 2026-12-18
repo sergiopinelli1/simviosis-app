@@ -431,7 +431,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.13';
+const BUILD = '1.13.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1095,7 +1095,7 @@ function pfFields(c, show) {
 function vDatos() {
   const c = me();
   return `<div class="auth">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 1 de ${c.onb ? 2 : 1}</span><h1 class="ah" style="margin-top:6px">completá tus datos</h1><p class="mute sm">Los necesitamos para tus turnos. Todos son obligatorios.</p>${pfFields(c, ui.tried)}
-  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Acepto los <a href="legal/terminos.html" target="_blank">Términos</a> y la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a>, y que Simviosis use mis datos y mi registro de terapias para gestionar mis turnos y enviarme novedades.</span></label>
+  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Acepto los <a href="legal/terminos.html" target="_blank">Términos</a> y la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a>, y que Simviosis use mis datos y mi registro de terapias para gestionar mis turnos y enviarme novedades, y que los conserve aunque deje de ser socio.</span></label>
   <button class="btn" id="pfDone">Empezar</button><button class="btn ghost" id="logout">Salir</button></div>`;
 }
 const LOGT = [['sauna', 'Sauna'], ['crio', 'Crio / agua fría'], ['luz', 'Luz roja'], ['botas', 'Compresión'], ['hiper', 'Hiperbárica'], ['contraste', 'Contraste']];
