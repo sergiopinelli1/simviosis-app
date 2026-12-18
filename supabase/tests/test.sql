@@ -181,4 +181,16 @@ select igual((select count(*)::int from clientes where email is null), 2, 'clien
 -- cliente dado de baja: la ficha queda y no puede reservar
 update clientes set estado = 'baja', baja_at = now() where email = 'c1@test.com';
 select igual((select count(*)::int from clientes where estado = 'baja'), 1, 'baja guardada');
+-- protocolos estándar editables por el host
+select como('sergio@test.com'); set role authenticated;
+select guardar_protocolo('longevidad', '[{"name":"Día A","steps":[{"k":"luz","min":30},{"k":"sauna","min":25}]},{"name":"Día B","steps":[{"k":"hiper","min":90}]}]'::jsonb, 2, '[{"k":"botas","min":20}]'::jsonb);
+reset role;
+select igual((select count(*)::int from ofertas where protocolo_id = 'longevidad'), 2, 'longevidad con 2 días');
+select igual((select por_semana from protocolos where id = 'longevidad'), 2, 'longevidad 2x');
+select igual((select (pasos->0->>'min')::int from ofertas where id = 'lon-1'), 30, 'minutos nuevos');
+select igual((select pasos->0->>'label' from ofertas where id = 'lon-1'), 'Luz roja'::text, 'label normalizado');
+select como('ana@test.com'); set role authenticated;
+select falla($$ select guardar_protocolo('longevidad', '[{"name":"x","steps":[{"k":"luz","min":5}]}]'::jsonb, 3) $$, 'Solo para hosts');
+reset role;
+select igual((select (pasos->0->>'min')::int from ofertas where id = 't-hiperlarga'), 90, 'cámara 90 suelta');
 \echo TODAS LAS PRUEBAS PASARON

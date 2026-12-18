@@ -24,6 +24,8 @@
     { id: 't-botas', name: 'Botas de compresión', steps: [S.botas(20)], price: 40000 },
     { id: 't-crio', name: 'Crioterapia', steps: [S.crio(10)], price: 40000 },
     { id: 't-contraste', name: 'Terapia de contraste', steps: [S.contraste(25)], price: 40000 },
+    // Cámara larga de 90 min (Sergio 18/12), además de la de 70.
+    { id: 't-hiperlarga', name: 'Cámara hiperbárica', steps: [S.hiper(90)], price: 85000 },
   ];
   // Pass day (Sergio 18/12): todas las terapias en una visita: luz, botas, sauna y crio (o contraste al final).
   // Con cámara, la cámara va primero. Minutos de circuito (supuesto): luz 24, botas 20, sauna 20, crio 5, contraste 25.
