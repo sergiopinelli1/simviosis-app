@@ -177,6 +177,7 @@ input.bad{border-color:#E43A22!important}
 .nbadge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:99px;background:#E43A22;color:#fff;font-size:10px;font-weight:700;letter-spacing:0;vertical-align:1px}
 nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbadge{position:static;margin-left:6px}
 .segrow summary{list-style:none;cursor:pointer;padding:6px 0}.segrow summary::-webkit-details-marker{display:none}.goal.sm2{padding:6px 12px;font-size:13px}
+.bk.dim{opacity:.5}
 .tblv{margin-top:14px}.tblv table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tblv th,.tblv td{text-align:left;padding:4px;border-bottom:1px solid var(--line)}
 .blrow{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:end;margin-top:10px}.blrow .f{margin:0}.blrow .wide{grid-column:1 / 3}.blrow .x{height:44px;border:0;background:var(--soft);border-radius:50%;font-size:18px}
 .blok{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.blok.no{color:#E43A22}.st.pend{background:#1756E6;color:#fff}
@@ -430,7 +431,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.12.4';
+const BUILD = '1.13';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -836,6 +837,16 @@ function blockList() {
 const overdue = c => !!(c && c.plan && c.nextPay && c.nextPay < today());
 // La membresía dura 30 días corridos (Sergio 17/12), cuenten o no los días que el centro está cerrado.
 const DIAS_MEMB = 30, addMonth = s => addDays(s, DIAS_MEMB);
+function descargarClientes() {
+  const lab = (arr, v) => (arr.find(o => o[0] === v) || [v, v || ''])[1];
+  const estado = c => c.baja ? 'Dado de baja' : overdue(c) ? 'Vencida' : c.guest ? 'Invitado' : c.pending ? 'Pendiente' : c.onb ? 'Nuevo sin habilitar' : c.plan ? 'Activo' : 'Sin protocolo';
+  const head = ['Nombre', 'Mail', 'Celular', 'Sexo', 'Nacimiento', 'Edad', 'Objetivos', 'Cómo nos conoció', 'Estado', 'Protocolo', 'Inicio membresía', 'Vence', 'Baja', 'Turnos (últimos 60 días)', 'Asistió', 'No vino'];
+  const rows = S.clients.map(c => { const bk = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado'), pl = c.plan || c.rawPlan;
+    return [c.full || c.name, c.email || '', c.phoneFull || '', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '', c.birth || '', c.age ?? '', (c.goals || []).map(g => lab(OBJETIVOS, g)).join(', '), c.found === 'otro' ? 'Otro: ' + (c.foundOther || '') : lab(CONOCIO, c.found), estado(c), pl ? (PLAN_NAMES[pl] || pl) : '', c.start || '', c.nextPay || c.rawPay || '', c.bajaAt ? c.bajaAt.slice(0, 10) : '', bk.length, bk.filter(b => b.status === 'asistio').length, bk.filter(b => b.status === 'ausente').length]; });
+  const csv = '\ufeff' + [head, ...rows].map(r => r.map(v => { v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'clientes-simviosis-' + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  toast('Planilla descargada');
+}
 function vClientes() {
   const d = today();
   if (ui.bulk) return vAgendar();
@@ -843,8 +854,7 @@ function vClientes() {
   if (ui.cli) return vCliente(ui.cli);
   const q = (ui.q || '').toLowerCase();
   const team = new Set(S.team.map(m => m.email));
-  const bajas = S.clients.filter(c => c.baja);
-  const list = S.clients.filter(c => !(c.onb && team.has(c.email))).filter(c => q ? true : !c.baja).filter(c => !q || (c.full || c.name).toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
+  const list = S.clients.filter(c => !(c.onb && team.has(c.email))).filter(c => !q || (c.full || c.name).toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
   const venc = S.clients.filter(overdue).length;
   let h = `<div class="row sp"><h1>clientes</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newCli">+ Alta</button></div>`;
   const pend = S.clients.filter(c => c.pending);
@@ -855,11 +865,12 @@ function vClientes() {
   if (wl.length) h += '<div class="card"><span class="cap mute">Lista de espera</span>' + wl.map(w => { const ok = waitFree(w); return `<button class="hrow bk" data-cli="${w.client}" style="padding:8px 0;border:0;background:none;width:100%"><span><b>${esc(cname(w.client))}</b> <span class="mute sm">${esc(w.name)} · ${nice(w.date)}</span></span><span class="st ${ok ? 'asistio' : ''}">${ok ? 'Hay lugar' : 'Lleno'}</span></button>`; }).join('') + '</div>';
   if (venc) h += `<div class="warn"><b>${venc} membresía${venc > 1 ? 's' : ''} vencida${venc > 1 ? 's' : ''}.</b> Esos clientes no pueden reservar hasta que los habilites.</div>`;
   h += `<label class="f">Buscar<input id="cq" value="${esc(ui.q || '')}" placeholder="Nombre o mail"></label>`;
-  h += list.map(c => {
+  const rank = c => c.baja ? 2 : overdue(c) ? 1 : 0, dmy = x => x.slice(0, 10).split('-').reverse().join('/');
+  h += list.map((c, i) => [c, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([c]) => {
     const used = E.weekUsed(S, c.id, d), ov = overdue(c);
-    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${c.baja ? '<span class="st">Baja</span>' : ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/${wkOf(c)} esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
+    return `<button class="bk ${c.baja || ov ? 'dim' : ''}" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${c.baja ? '<span class="st">Dado de baja</span>' : ov ? '<span class="st ausente">Vencida</span>' : c.plan ? `<span class="sm">${used}/${wkOf(c)} esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.baja ? (c.rawPlan ? (PLAN_NAMES[c.rawPlan] || c.rawPlan) + ' · ' : '') + (c.bajaAt ? 'de baja desde el ' + dmy(c.bajaAt) : 'dado de baja') : c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' + dmy(c.nextPay) : 'vence el ' + nice(c.nextPay)) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
   }).join('');
-  if (bajas.length && !q) h += `<details class="tblv"><summary class="link">Dados de baja (${bajas.length})</summary>${bajas.map(c => `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b><span class="st">Baja</span></div><div class="mute sm">${c.bajaAt ? 'Desde el ' + nice(c.bajaAt.slice(0, 10)) : ''}</div></button>`).join('')}</details>`;
+  h += `<button class="btn line" id="csvCli">Descargar clientes (planilla para Excel)</button><p class="note">Todos los clientes con sus datos, estado, protocolo, fechas y turnos. Nada se borra: los dados de baja y vencidos también salen.</p>`;
   return h;
 }
 function vCliente(id) {
@@ -1265,6 +1276,7 @@ document.addEventListener('click', e => {
   const ds = t.dataset, f = ui.flow;
   if (t.id === 'r-cliente' || t.id === 'r-host') { if (!S.isHost) return; S.role = t.id.slice(2); try { localStorage.setItem('simviosis-rol', S.role); } catch (e) {} ui.view = null; ui.flow = null; ui.sheet = null; render(); return; }
   if (ds.go) return go(ds.go);
+  if (t.id === 'csvCli') return descargarClientes();
   if (ds.seg) { ui.seg = ds.seg; return render(true); }
   if (ds.segscope) { ui.segScope = ds.segscope; return render(true); }
   if (ds.dscroll) { const el = t.parentElement.previousElementSibling; if (el) el.scrollBy({ left: +ds.dscroll * el.clientWidth * 0.8, behavior: 'smooth' }); return; }
