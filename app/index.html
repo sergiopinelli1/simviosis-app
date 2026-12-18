@@ -430,7 +430,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.12.1';
+const BUILD = '1.12.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1031,7 +1031,9 @@ function vNuevaClave() {
 function vLogin() {
   if (!sb) return `<div class="auth">${LOGO}<h1 class="ah">falta conectar la base de datos</h1><p class="mute">Completá el archivo config.js con la dirección y la clave pública de Supabase.</p></div>`;
   if (ui.auth === 'sent') return `<div class="auth">${LOGO}<h1 class="ah">revisá tu mail</h1><p class="mute">${esc(ui.sentMsg || '')}</p>
-    <p class="mute sm">Abrí el mail y tocá el link desde este mismo celular o compu. Si no llega en unos minutos, revisá Spam.</p><button class="btn ghost" data-auth="email">Volver</button></div>`;
+    <label class="f">Código del mail<input id="lcode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456"></label>
+    <button class="btn" id="lcodeGo">Confirmar</button>
+    <p class="mute sm">Escribí el código que te llegó. Si el mail trae un link en vez de un código, tocalo desde este mismo celular o compu. Si no llega en unos minutos, revisá Spam.</p><button class="btn ghost" data-auth="email">Volver</button></div>`;
   if (ui.auth === 'email') { const nuevo = ui.authMode === 'signup';
     return `<div class="auth">${LOGO}<h1 class="ah">${nuevo ? 'creá tu cuenta' : 'entrá con tu mail'}</h1>
     <p class="mute">${nuevo ? 'Elegí una contraseña de al menos 6 caracteres.' : 'Escribí tu mail y tu contraseña.'}</p>
@@ -1288,11 +1290,13 @@ document.addEventListener('click', e => {
   if (ds.auth) { ui.auth = ds.auth; return render(); }
   if (ds.login) return act(async () => { const on = await proveedores(); if (on && !on[ds.login]) { toast('Todavía no está activo. Por ahora entrá con tu mail.'); return; } const { error } = await sb.auth.signInWithOAuth({ provider: ds.login, options: { redirectTo: location.origin + location.pathname } }); if (error) throw error; });
   if (t.id === 'lmode') { ui.mail = $('#lmail').value.trim().toLowerCase(); ui.authMode = ui.authMode === 'signup' ? 'login' : 'signup'; return render(); }
+  if (t.id === 'lcodeGo') { const code = ($('#lcode').value || '').replace(/\D/g, ''); if (code.length < 6) return toast('Escribí el código del mail');
+    return act(async () => { const { error } = await sb.auth.verifyOtp({ email: ui.mail, token: code, type: ui.otpType || 'signup' }); if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'El código no es válido o venció. Pedí uno nuevo.' : errMsg(error)); if (ui.otpType === 'recovery') ui.newPass = true; ui.auth = 'start'; ui.view = null; }); }
   if (t.id === 'lgo' || t.id === 'lsignup' || t.id === 'lforgot') {
     const m = $('#lmail').value.trim().toLowerCase(), pw = $('#lpass').value; ui.mail = m;
     if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido');
     const back = location.origin + location.pathname;
-    if (t.id === 'lforgot') return act(async () => { const { error } = await sb.auth.resetPasswordForEmail(m, { redirectTo: back }); if (error) throw error; ui.sentMsg = 'Te mandamos un mail a ' + m + ' con un link para elegir una contraseña nueva.'; ui.otpType = 'recovery'; ui.auth = 'sent'; });
+    if (t.id === 'lforgot') return act(async () => { const { error } = await sb.auth.resetPasswordForEmail(m, { redirectTo: back }); if (error) throw error; ui.sentMsg = 'Te mandamos un mail a ' + m + ' para elegir una contraseña nueva.'; ui.otpType = 'recovery'; ui.auth = 'sent'; });
     if (pw.length < 6) return toast('La contraseña tiene que tener al menos 6 caracteres');
     if (t.id === 'lgo') return act(async () => { const { error } = await sb.auth.signInWithPassword({ email: m, password: pw });
       if (error) throw new Error(/confirm/i.test(error.message) ? 'Tu cuenta todavía no está confirmada' : /invalid/i.test(error.message) ? 'Mail o contraseña incorrectos' : errMsg(error)); ui.auth = 'start'; ui.view = null; });
@@ -1300,7 +1304,7 @@ document.addEventListener('click', e => {
       if (error) throw new Error(/already|registered/i.test(error.message) ? 'Ese mail ya tiene cuenta: tocá "Ya tengo cuenta"' : /weak|password/i.test(error.message) ? 'Elegí una contraseña más difícil' : errMsg(error));
       if (data.session) { ui.auth = 'start'; ui.view = null; return; }
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('Ese mail ya tiene cuenta: tocá "Ya tengo cuenta"');
-      ui.sentMsg = 'Te mandamos un mail a ' + m + ' con un link para confirmar tu cuenta.'; ui.otpType = 'signup'; ui.auth = 'sent'; });
+      ui.sentMsg = 'Te mandamos un mail a ' + m + ' para confirmar tu cuenta.'; ui.otpType = 'signup'; ui.auth = 'sent'; });
   }
   if (t.id === 'lnewgo') { const pw = $('#lnewpass').value; if (pw.length < 6) return toast('La contraseña tiene que tener al menos 6 caracteres');
     return act(async () => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; ui.newPass = false; }, 'Listo, ya tenés tu contraseña nueva'); }
