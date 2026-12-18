@@ -178,6 +178,7 @@ input.bad{border-color:#E43A22!important}
 nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbadge{position:static;margin-left:6px}
 .segrow summary{list-style:none;cursor:pointer;padding:6px 0}.segrow summary::-webkit-details-marker{display:none}.goal.sm2{padding:6px 12px;font-size:13px}
 .bk.dim{opacity:.5}
+.xlist{margin-top:4px}.xtab{display:none}body.desk .xtab{display:block}body.desk .xlist{display:none}.xtab{overflow-x:auto;margin:8px -4px 0}.xtab table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.xtab th,.xtab td{text-align:right;padding:6px 6px;border-bottom:1px solid var(--line)}.xtab th:first-child,.xtab td:first-child{text-align:left;white-space:normal;min-width:110px}.xtab th{font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.ins{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.ins:last-child{border-bottom:0}.tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:var(--soft);border-radius:8px;padding:2px 7px;margin:2px 4px 0 0}
 .tblv{margin-top:14px}.tblv table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tblv th,.tblv td{text-align:left;padding:4px;border-bottom:1px solid var(--line)}
 .blrow{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:end;margin-top:10px}.blrow .f{margin:0}.blrow .wide{grid-column:1 / 3}.blrow .x{height:44px;border:0;background:var(--soft);border-radius:50%;font-size:18px}
 .blok{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.blok.no{color:#E43A22}.st.pend{background:#1756E6;color:#fff}
@@ -249,13 +250,13 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.14';
+const BUILD = '1.15';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
 const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_terminos_at || null, promos: r.acepta_promos, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
   plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
-  guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null,
+  guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos });
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
@@ -1029,7 +1030,7 @@ function segGrupos(c, seg, desde) {
   return ['—'];
 }
 const EDAD_ORD = ['Menos de 25', '25 a 34', '35 a 44', '45 a 54', '55 o más', 'Sin dato'];
-function segHtml() {
+function segHtml(filas) {
   const seg = ui.seg || 'protocolo', scope = ui.segScope || 'todos', desde = addDays(today(), -NUM_DIAS + 1);
   const base = S.clients.filter(c => !(c.onb && S.team.some(m => m.email === c.email)));
   const pool = base.filter(c => scope === 'todos' ? !c.baja : tipoCli(c) === scope);
@@ -1041,7 +1042,114 @@ function segHtml() {
   if (!tot) return h + '<p class="mute sm" style="margin-bottom:0">No hay clientes en este grupo.</p></div>';
   h += rows.map(([g, l]) => `<details class="segrow"><summary><div class="row sp sm"><span>${esc(g)}</span><b>${l.length} <span class="mute xs">${pct(l.length / tot)}</span></b></div><div class="meter"><i style="width:${l.length * 100 / max}%;background:#000"></i></div></summary><div class="xs" style="padding:4px 0 6px">${l.map(c => `<button class="link" style="margin:2px 10px 2px 0" data-cli="${c.id}">${esc(c.full || c.name)}</button>`).join('')}</div></details>`).join('');
   const nota = seg === 'objetivo' ? 'Cada persona puede tener varios objetivos, por eso los % suman más de 100. ' : seg === 'libres' ? 'Sesiones libres usadas en las últimas 4 semanas (las incluidas en su protocolo y las que dejó sin hacer de un bloque). ' : '';
-  return h + `<p class="mute xs" style="margin-bottom:0">${nota}Tocá un grupo para ver quiénes son. ${tot} cliente${tot > 1 ? 's' : ''} en total.</p></div>`;
+  return h + `<p class="mute xs" style="margin-bottom:0">${nota}Tocá un grupo para ver quiénes son. ${tot} cliente${tot > 1 ? 's' : ''} en total.</p>${seg === 'libres' ? '' : cruceHtml(seg, filas || [])}</div>`;
+}
+// ---------- Análisis a fondo (Sergio 18/12): perfil, cruces, embudo, riesgo y proyección ----------
+const meses = (a, b) => Math.max(0, (E.parse(b) - E.parse(a)) / 864e5 / 30.44);
+const f1 = x => x.toFixed(1).replace('.', ',');
+const clientesReales = () => S.clients.filter(c => !(c.onb && S.team.some(m => m.email === c.email)));
+// Fue socio alguna vez: hoy tiene protocolo (al día o vencido) o lo tenía cuando se dio de baja.
+const fueSocio = c => !!(c.plan || (c.baja && c.rawPlan));
+const cayo = c => overdue(c) || (c.baja && !!c.rawPlan);
+function perfilHtml() {
+  const pool = clientesReales().filter(c => !c.baja), n = pool.length;
+  if (!n) return '';
+  const eds = pool.map(c => c.age).filter(a => a !== '' && a != null).sort((a, b) => a - b);
+  const prom = eds.length ? eds.reduce((a, x) => a + x, 0) / eds.length : null, med = eds.length ? (eds.length % 2 ? eds[eds.length >> 1] : (eds[eds.length / 2 - 1] + eds[eds.length / 2]) / 2) : null;
+  const muj = pool.filter(c => c.sex === 'mujer').length, hom = pool.filter(c => c.sex === 'hombre').length, conS = muj + hom;
+  const tiles = [['Edad promedio', prom == null ? '–' : Math.round(prom) + ' años'], ['Edad del medio', med == null ? '–' : Math.round(med) + ' años'], ['Mujeres', conS ? pct(muj / conS) : '–'], ['Hombres', conS ? pct(hom / conS) : '–']];
+  const rank = (lista, f) => { const m = {}; for (const c of pool) for (const g of f(c)) m[g] = (m[g] || 0) + 1; return lista.map(([k, l]) => [l, m[k] || 0]).filter(x => x[1]).sort((a, b) => b[1] - a[1]); };
+  const barras = (rows, tot) => { const mx = Math.max(1, ...rows.map(r => r[1])); return rows.map(([l, v]) => `<div style="padding:5px 0"><div class="row sp sm"><span>${esc(l)}</span><b>${v} <span class="mute xs">${pct(v / tot)}</span></b></div><div class="meter"><i style="width:${v * 100 / mx}%;background:#000"></i></div></div>`).join(''); };
+  const rangos = EDAD_ORD.filter(r => r !== 'Sin dato').map(r => [r, pool.filter(c => segGrupos(c, 'edad')[0] === r).length]);
+  const porSexo = r => { const l = pool.filter(c => segGrupos(c, 'edad')[0] === r); return `${l.filter(c => c.sex === 'mujer').length} M · ${l.filter(c => c.sex === 'hombre').length} H`; };
+  const objs = rank(OBJETIVOS, c => c.goals || []), canales = rank(CONOCIO, c => c.found ? [c.found] : []);
+  const promos = pool.filter(c => c.promos !== false && c.email).length, conMail = pool.filter(c => c.email).length;
+  let h = `<h2 class="cap">Perfil de tus clientes</h2><div class="card"><div class="mute xs">Todos los clientes que no están dados de baja (${n}).</div><div class="ntiles" style="margin-top:10px">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b style="font-size:22px">${v}</b></div>`).join('')}</div>`;
+  if (eds.length) h += `<p class="mute xs" style="margin:8px 0 0">Edades de ${eds[0]} a ${eds[eds.length - 1]} años. "Edad del medio": la mitad tiene menos y la mitad más.</p>`;
+  h += `<span class="cap mute" style="display:block;margin-top:16px">Por edad</span>` + barras(rangos, Math.max(1, eds.length));
+  h += `<details class="tblv"><summary class="link">Edad y sexo juntos</summary><table><tr><th>Edad</th><th>Mujeres · Hombres</th></tr>${rangos.map(([r]) => `<tr><td>${r}</td><td>${porSexo(r)}</td></tr>`).join('')}</table></details>`;
+  if (objs.length) h += `<span class="cap mute" style="display:block;margin-top:16px">Qué buscan</span>` + barras(objs, n) + '<p class="mute xs" style="margin:4px 0 0">Pueden marcar varios objetivos: los % suman más de 100.</p>';
+  if (canales.length) h += `<span class="cap mute" style="display:block;margin-top:16px">Cómo nos conocieron</span>` + barras(canales, n);
+  if (conMail) h += `<p class="mute xs" style="margin:12px 0 0">Aceptan recibir promociones: ${promos} de ${conMail} con mail (${pct(promos / conMail)}).</p>`;
+  return h + '</div>';
+}
+// Cruce: para cada grupo, cuántos se hacen socios, cuánto usan, cuánto duran y cuántos se van.
+function cruceHtml(seg, filas) {
+  const desde = addDays(today(), -NUM_DIAS + 1), hoy = today(), todos = clientesReales(), g = {};
+  for (const c of todos) for (const k of new Set(segGrupos(c, seg, desde))) (g[k] = g[k] || []).push(c);
+  const uso = {}; for (const f of filas) if (!f.nuevo) uso[f.c.id] = f;
+  const bk = S.bookings.filter(b => b.status !== 'cancelado' && b.date >= desde && (b.date < hoy || (b.date === hoy && b.end <= nowMin())));
+  const rows = Object.entries(g).map(([k, l]) => {
+    const fs = l.filter(fueSocio), act = l.filter(c => c.plan && !overdue(c)), us = l.map(c => uso[c.id]).filter(Boolean);
+    const u = us.reduce((a, f) => a + f.incl, 0), ant = act.filter(c => c.start), mb = l.filter(c => c.baja), tb = bk.filter(b => l.some(c => c.id === b.client));
+    return { k, n: l.length, act: act.length, conv: l.length ? fs.length / l.length : 0, uso: u ? us.reduce((a, f) => a + f.usadas, 0) / u : null,
+      ant: ant.length ? ant.reduce((a, c) => a + meses(c.start, hoy), 0) / ant.length : null, baja: fs.length ? fs.filter(cayo).length / fs.length : null,
+      aus: tb.length ? tb.filter(b => b.status === 'ausente').length / tb.length : null, nb: mb.length };
+  }).sort((a, b) => seg === 'edad' ? EDAD_ORD.indexOf(a.k) - EDAD_ORD.indexOf(b.k) : (a.k === 'Sin dato') - (b.k === 'Sin dato') || b.n - a.n);
+  const d = (x, f) => x == null ? '<span class="mute">–</span>' : f(x);
+  return `<span class="cap mute" style="display:block;margin-top:16px">Cómo le va a cada grupo</span><div class="xtab"><table><tr><th>Grupo</th><th>Clientes</th><th>Socios hoy</th><th>Se hacen socios</th><th>Uso</th><th>Antigüedad</th><th>Se van</th><th>No vino</th></tr>`
+    + rows.map(r => `<tr><td>${esc(r.k)}</td><td>${r.n}</td><td>${r.act}</td><td>${pct(r.conv)}</td><td>${d(r.uso, pct)}</td><td>${d(r.ant, x => f1(x) + ' m')}</td><td>${d(r.baja, pct)}</td><td>${d(r.aus, pct)}</td></tr>`).join('')
+    + `</table></div><div class="xlist">${rows.map(r => `<div class="ins"><div class="row sp"><b>${esc(r.k)}</b><span class="mute xs">${r.n} cliente${r.n > 1 ? 's' : ''} · ${r.act} socio${r.act === 1 ? '' : 's'} hoy</span></div><div>${[['Se hacen socios', pct(r.conv)], ['Uso', r.uso == null ? null : pct(r.uso)], ['Antigüedad', r.ant == null ? null : f1(r.ant) + ' m'], ['Se van', r.baja == null ? null : pct(r.baja)], ['No vino', r.aus == null ? null : pct(r.aus)]].filter(x => x[1] != null).map(([l, v]) => `<span class="tag">${l} <b style="color:#000">${v}</b></span>`).join('')}</div></div>`).join('')}</div><p class="mute xs" style="margin:8px 0 0">Incluye a los dados de baja. <b>Se hacen socios</b>: de todos los del grupo, cuántos tuvieron membresía. <b>Uso</b>: sesiones usadas sobre las que pagan (4 semanas). <b>Antigüedad</b>: meses promedio de los socios activos. <b>Se van</b>: de los que fueron socios, cuántos vencieron sin renovar o se dieron de baja. <b>No vino</b>: turnos a los que faltaron (4 semanas).</p>`;
+}
+function embudoHtml() {
+  const t = clientesReales(), hoy = today(), d30 = addDays(hoy, -29);
+  const et = [['Invitados', t.filter(c => c.guest && !c.baja)], ['Pendientes de alta', t.filter(c => (c.pending || c.onb) && !c.baja)], ['Sin protocolo (sueltas)', t.filter(c => tipoCli(c) === 'sueltas' && !overdue(c))], ['Socios al día', t.filter(c => c.plan && !overdue(c))], ['Socios vencidos', t.filter(overdue)], ['Dados de baja', t.filter(c => c.baja)]];
+  const nuevos = t.filter(c => c.created && c.created >= d30), nsoc = nuevos.filter(fueSocio).length, fs = t.filter(fueSocio).length;
+  let h = `<h2 class="cap">De registrado a socio</h2><div class="card">` + et.map(([l, xs]) => `<div class="hrow" style="padding:6px 0"><span>${l}</span><b>${xs.length} <span class="mute xs">${pct(xs.length / Math.max(1, t.length))}</span></b></div>`).join('');
+  h += `<p class="sm" style="margin:12px 0 0">De ${t.length} personas en la base, <b>${fs} (${pct(fs / Math.max(1, t.length))})</b> fueron o son socios.</p>`;
+  if (nuevos.length) h += `<p class="sm" style="margin:6px 0 0">Últimos 30 días: se sumaron <b>${nuevos.length}</b> y ${nsoc} ya ${nsoc === 1 ? 'es socio' : 'son socios'} (${pct(nsoc / nuevos.length)}).</p>`;
+  const inv = et[0][1].length + et[1][1].length;
+  if (inv) h += `<p class="mute xs" style="margin:8px 0 0">${inv} invitado${inv > 1 ? 's' : ''} o pendiente${inv > 1 ? 's' : ''} todavía no ${inv > 1 ? 'son' : 'es'} socio${inv > 1 ? 's' : ''}: son tu lista de gente para invitar a probar.</p>`;
+  return h + '</div>';
+}
+function riesgo(filas) {
+  const hoy = today(), uso = {}; for (const f of filas) uso[f.c.id] = f;
+  return S.clients.filter(c => c.plan && !overdue(c)).map(c => {
+    const why = [], f = uso[c.id];
+    if (f && !f.nuevo && f.r < 0.25) why.push(`usa ${pct(f.r)} de su membresía`);
+    const ult = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado' && b.status !== 'ausente' && b.date <= hoy).map(b => b.date).sort().pop();
+    const ref = ult || c.start; if (ref && ref < addDays(hoy, -14)) why.push(ult ? `no viene desde el ${nice(ult)}` : ref < addDays(hoy, -55) ? 'no viene hace más de 2 meses' : 'no vino desde que empezó');
+    const fut = S.bookings.some(b => b.client === c.id && b.status !== 'cancelado' && b.date >= hoy);
+    if (c.nextPay && c.nextPay <= addDays(hoy, 7) && (why.length || !fut)) why.push(`vence el ${nice(c.nextPay)}${fut ? '' : ' y no tiene turnos'}`);
+    const tb = S.bookings.filter(b => b.client === c.id && b.date >= addDays(hoy, -27) && b.date <= hoy && b.status !== 'cancelado'), aus = tb.filter(b => b.status === 'ausente').length;
+    if (aus >= 2 && aus / tb.length >= 0.3) why.push(`faltó ${aus} de ${tb.length} turnos`);
+    return { c, why };
+  }).filter(x => x.why.length).sort((a, b) => b.why.length - a.why.length);
+}
+function proyeccionHtml(n) {
+  const hoy = today(), d90 = addDays(hoy, -89), t = clientesReales(), act = t.filter(c => c.plan && !overdue(c)).length;
+  const fuera = t.filter(c => (c.baja && c.rawPlan && (c.bajaAt || '').slice(0, 10) >= d90) || (overdue(c) && c.nextPay >= d90)).length;
+  const altas = t.filter(c => fueSocio(c) && c.start && c.start >= d90).length;
+  const base = act + fuera, ch = base ? fuera / base / 3 : 0, al = altas / 3, ren = t.filter(c => c.plan && c.nextPay && c.nextPay >= hoy && c.nextPay <= addDays(hoy, 30)).length;
+  let s = act; const pr = []; for (let i = 1; i <= 3; i++) { s = s * (1 - ch) + al; pr.push(Math.round(s)); }
+  let h = `<h2 class="cap">Proyección</h2><div class="card"><div class="ntiles" style="margin-top:0">${[['Renuevan en 30 días', ren], ['Se van por mes', fuera ? pct(ch) : '0%'], ['Altas por mes', f1(al)], ['Socios en 3 meses', pr[2]]].map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b style="font-size:22px">${v}</b></div>`).join('')}</div>`;
+  h += `<p class="sm" style="margin:12px 0 0">Si sigue como en los últimos 3 meses: <b>${pr.join(' → ')}</b> socios en 1, 2 y 3 meses (hoy ${act}).</p>`;
+  if (ch > 0) h += `<p class="sm" style="margin:6px 0 0">Un socio dura en promedio unos <b>${f1(1 / ch)} meses</b>. Cada punto menos de bajas por mes suma tiempo de vida a cada socio.</p>`;
+  else h += `<p class="mute xs" style="margin:6px 0 0">Todavía no hubo bajas ni vencimientos sin renovar en 3 meses: no se puede estimar cuánto dura un socio.</p>`;
+  if (al < act * ch) h += `<p class="sm" style="margin:6px 0 0">Ojo: hoy entran menos socios (${f1(al)} por mes) de los que se van (${f1(act * ch)}).</p>`;
+  return h + `<p class="mute xs" style="margin:10px 0 0">Calculado con altas, bajas y vencimientos de los últimos 90 días. Con precios cargados podríamos sumar facturación proyectada.</p></div>`;
+}
+function riesgoHtml(n) {
+  const r = riesgo(n.filas);
+  let h = `<h2 class="cap">En riesgo de irse</h2><div class="card">`;
+  if (!r.length) return h + '<div class="mute sm">Ningún socio al día muestra señales de irse.</div></div>';
+  const item = x => `<button class="link ins" style="display:block;width:100%;text-align:left" data-cli="${x.c.id}"><b>${esc(x.c.full || x.c.name)}</b> <span class="mute xs">· ${PLAN_NAMES[x.c.plan] || ''}</span><div>${x.why.map(w => `<span class="tag">${w}</span>`).join('')}</div></button>`;
+  h += `<div class="mute xs" style="margin-bottom:6px">${r.length} socio${r.length > 1 ? 's' : ''} con señales de irse, primero los de más señales. Conviene escribirles antes de que venza.</div>` + r.slice(0, 6).map(item).join('') + (r.length > 6 ? `<details><summary class="link sm" style="padding:8px 0">Ver los otros ${r.length - 6}</summary>${r.slice(6).map(item).join('')}</details>` : '');
+  return h + '</div>';
+}
+function clavesHtml(n) {
+  const t = clientesReales(), out = [], hoy = today();
+  const grupoTop = seg => { const m = {}; for (const c of t.filter(c => c.plan && !overdue(c))) for (const g of new Set(segGrupos(c, seg))) if (g !== 'Sin dato') m[g] = (m[g] || 0) + 1; const e = Object.entries(m).sort((a, b) => b[1] - a[1])[0]; return e; };
+  const can = grupoTop('conocio'); if (can) out.push(`La mayoría de tus socios llegó por <b>${esc(can[0])}</b> (${can[1]}).`);
+  const ob = grupoTop('objetivo'); if (ob) out.push(`El objetivo más común entre socios es <b>${esc(ob[0].toLowerCase())}</b>.`);
+  const ed = grupoTop('edad'); if (ed) out.push(`El grupo de edad con más socios es <b>${esc(ed[0].toLowerCase())}</b> años.`);
+  // Canal con socios que más duran (mínimo 2 socios para que no engañe).
+  const m = {}; for (const c of t.filter(c => c.plan && !overdue(c) && c.start && c.found)) (m[c.found] = m[c.found] || []).push(meses(c.start, hoy));
+  const dur = Object.entries(m).filter(([, l]) => l.length >= 2).map(([k, l]) => [k, l.reduce((a, x) => a + x, 0) / l.length]).sort((a, b) => b[1] - a[1])[0];
+  if (dur) out.push(`Los socios que vinieron por <b>${esc((CONOCIO.find(o => o[0] === dur[0]) || [, dur[0]])[1])}</b> son los que más duran (${f1(dur[1])} meses en promedio).`);
+  const r = riesgo(n.filas).length; if (r) out.push(`<b>${r}</b> socio${r > 1 ? 's' : ''} con señales de irse (abajo están los nombres).`);
+  if (n.total >= 20 && n.incl) out.push(`Los socios usan <b>${pct(n.usadas / n.incl)}</b> de lo que pagan.`);
+  return out.length ? `<h2 class="cap">Lo más importante</h2><div class="card">${out.map(x => `<div class="ins">${x}</div>`).join('')}</div>` : '';
 }
 function vNumeros() {
   const n = numeros(), cl = S.clients;
@@ -1055,7 +1163,10 @@ function vNumeros() {
   const ant = n.socios.filter(c => c.start).map(c => ({ c, m: Math.max(0, (E.parse(today()) - E.parse(c.start)) / 864e5 / 30.44) })).sort((a, b) => b.m - a.m);
   if (ant.length) { const prom = ant.reduce((a, x) => a + x.m, 0) / ant.length, f1 = x => x.toFixed(1).replace('.', ',');
     h += `<div class="card"><span class="cap mute">Fidelización promedio</span><div style="font-size:28px;font-weight:600">${f1(prom)} meses</div><div class="mute sm">Hace cuánto ${ant.length === 1 ? 'es socio el único activo' : `son socios, en promedio, los ${ant.length} activos`}. El más antiguo: ${esc(ant[0].c.full || ant[0].c.name)}, ${f1(ant[0].m)} meses.</div><p class="mute xs" style="margin-bottom:0">Se cuenta desde el inicio de la membresía de cada uno. Para los socios de antes de la app, cargá en su ficha la fecha en que empezaron.</p></div>`; }
-  if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con los turnos de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay turnos pasados, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>' + segHtml();
+  h = h.replace('<h2 class="cap">Este mes', clavesHtml(n) + '<h2 class="cap">Este mes');
+  h += proyeccionHtml(n) + riesgoHtml(n);
+  const fin = () => perfilHtml() + segHtml(n.filas) + embudoHtml();
+  if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con los turnos de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay turnos pasados, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>' + fin();
   h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
   const G = [['siempre', 'Vienen siempre', '75 % o más de sus sesiones', '#000'], ['aveces', 'A veces', 'entre 25 y 75 %', '#8a8a90'], ['nunca', 'Casi nunca', 'menos del 25 %', '#d4d4d8']], tot = n.medibles.length;
   h += `<h2 class="cap">¿Cuántos vienen?</h2><div class="card">`;
@@ -1079,7 +1190,7 @@ function vNumeros() {
   h += `<h2 class="cap">Horarios pico</h2><div class="card"><div class="bars" role="img" aria-label="Ocupación promedio por hora">${n.horas.map(x => `<div class="bw" title="${x.hr}:00 · ${pct(x.pct)}"><i style="height:${x.pct ? Math.max(4, x.pct * 100 / mx) : 0}%;background:${top.some(t => t.hr === x.hr) ? '#000' : '#c4c4c8'}"></i></div>`).join('')}</div><div class="row sp xs mute"><span>${n.horas[0] ? n.horas[0].hr + ' h' : ''}</span><span>${n.horas.length ? n.horas[n.horas.length - 1].hr + ' h' : ''}</span></div>`
     + (top.length ? `<p class="sm" style="margin-bottom:0">Más llenos: ${top.map(t => `<b>${t.hr} a ${t.hr + 1} h</b> (${pct(t.pct)})`).join(', ')}.</p>` : '')
     + `<details class="tblv"><summary class="link">Ver como tabla</summary><table><tr><th>Hora</th><th>Ocupación</th></tr>${n.horas.map(x => `<tr><td>${x.hr}:00</td><td>${pct(x.pct)}</td></tr>`).join('')}</table></details></div>`;
-  return h + segHtml();
+  return h + fin();
 }
 /* ---------- render ---------- */
 const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Turnos'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
