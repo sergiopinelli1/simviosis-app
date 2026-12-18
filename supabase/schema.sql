@@ -61,7 +61,7 @@ create table public.clientes (
   proximo_pago date,
   inicio_membresia date, -- inicio de la membresía (editable por el host)
   fecha_nacimiento date,
-  objetivos text[] check (objetivos <@ array['bienestar', 'longevidad', 'estetica', 'deporte', 'dolores']::text[]),
+  objetivos text[] check (objetivos <@ array['bienestar', 'longevidad', 'estetica', 'deporte', 'dolores', 'cirugia', 'competicion']::text[]),
   como_nos_conocio text check (como_nos_conocio in ('recomendacion', 'publicacion_instagram', 'instagram', 'ia', 'google', 'local', 'profesional', 'anuncio_instagram', 'anuncio_facebook', 'anuncio_google', 'otro')),
   como_nos_conocio_otro text,
   sexo text check (sexo in ('hombre', 'mujer')),
