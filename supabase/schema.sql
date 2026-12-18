@@ -55,7 +55,8 @@ create table public.clientes (
   nombre text,
   edad int check (edad between 1 and 120),
   celular text,
-  estado text not null default 'nuevo' check (estado in ('nuevo', 'invitado', 'pendiente', 'activo')),
+  estado text not null default 'nuevo' check (estado in ('nuevo', 'invitado', 'pendiente', 'activo', 'baja')),
+  baja_at timestamptz, -- cuándo el host lo dio de baja (la ficha queda)
   protocolo text references public.protocolos(id),
   pedido text, -- lo que pidió al registrarse: id de protocolo o 'sueltas'
   proximo_pago date,
