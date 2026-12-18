@@ -430,7 +430,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.12.2';
+const BUILD = '1.12.3';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1299,7 +1299,8 @@ document.addEventListener('click', e => {
     if (t.id === 'lforgot') return act(async () => { const { error } = await sb.auth.resetPasswordForEmail(m, { redirectTo: back }); if (error) throw error; ui.sentMsg = 'Te mandamos un mail a ' + m + ' para elegir una contraseña nueva.'; ui.otpType = 'recovery'; ui.auth = 'sent'; });
     if (pw.length < 6) return toast('La contraseña tiene que tener al menos 6 caracteres');
     if (t.id === 'lgo') return act(async () => { const { error } = await sb.auth.signInWithPassword({ email: m, password: pw });
-      if (error) throw new Error(/confirm/i.test(error.message) ? 'Tu cuenta todavía no está confirmada' : /invalid/i.test(error.message) ? 'Mail o contraseña incorrectos' : errMsg(error)); ui.auth = 'start'; ui.view = null; });
+      if (error && /confirm/i.test(error.message)) { await sb.auth.resend({ type: 'signup', email: m }); ui.mail = m; ui.otpType = 'signup'; ui.sentMsg = 'Tu cuenta todavía no está confirmada. Te mandamos un mail a ' + m + ' para confirmarla.'; ui.auth = 'sent'; return; }
+      if (error) throw new Error(/invalid/i.test(error.message) ? 'Mail o contraseña incorrectos' : errMsg(error)); ui.auth = 'start'; ui.view = null; });
     return act(async () => { const { data, error } = await sb.auth.signUp({ email: m, password: pw, options: { emailRedirectTo: back } });
       if (error) throw new Error(/already|registered/i.test(error.message) ? 'Ese mail ya tiene cuenta: tocá "Ya tengo cuenta"' : /weak|password/i.test(error.message) ? 'Elegí una contraseña más difícil' : errMsg(error));
       if (data.session) { ui.auth = 'start'; ui.view = null; return; }
