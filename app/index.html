@@ -434,7 +434,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.17.1';
+const BUILD = '1.17.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -562,7 +562,7 @@ function doseData() {
 const REGLAS_BTN = `<button class="opt" id="reglasGo" style="margin-top:14px"><div class="row sp"><b>Antes de venir</b><span class="cap">Leer</span></div><div class="mute xs">Reglas e higiene, qué traer y servicio de toallón.</div></button>`;
 function vReglas() {
   const td = precio('toallon-dia') ?? 3500, tm = precio('toallon-mes') ?? 40000, li = l => `<ul class="rul">${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
-  return `<button class="link" id="reglasBack">← Inicio</button><h1>antes de venir</h1><p class="mute sm" style="margin-top:0">Guatemala 5779, Palermo. Se ingresa únicamente con reserva y turno.</p>
+  return `<button class="link" id="reglasBack">← ${S.role === 'host' ? 'Equipo' : 'Inicio'}</button><h1>antes de venir</h1><p class="mute sm" style="margin-top:0">Guatemala 5779, Palermo. Se ingresa únicamente con reserva y turno.</p>
     <h2 class="cap">Higiene</h2><div class="card">${li(['Las terapias se hacen <b>sin maquillaje ni cremas corporales</b>: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.', 'Podés ducharte en el lugar (la ducha está incluida en todos los servicios) o traer productos desmaquillantes.'])}</div>
     <h2 class="cap">Qué traer</h2><div class="card">${li(['Traje de baño, bikini o conjunto deportivo.', 'Un par de ojotas.'])}</div>
     <h2 class="cap">Servicio de toallón</h2><div class="card">${li(['Las sesiones sueltas y el pass day incluyen toalla o bata.', 'Las membresías y protocolos no la incluyen: podés traer la tuya o sumar el toallón.'])}<div class="ntiles" style="margin-top:6px"><div class="ntile"><span class="cap mute">Por día</span><b style="font-size:22px">${plata(td)}</b></div><div class="ntile"><span class="cap mute">Por mes</span><b style="font-size:22px">${plata(tm)}</b><span class="mute xs">se abona por mes e incluye todas tus sesiones</span></div></div></div>
@@ -654,14 +654,14 @@ function vInicio() {
   const mine = S.bookings.filter(b => b.client === c.id && b.status === 'reservado' && (b.date > d || (b.date === d && b.end > nowMin()))).sort((a, b) => (a.date + E.hhmm(a.start)).localeCompare(b.date + E.hhmm(b.start)));
   const nx = mine[0];
   const pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
-  let h = `<div class="row sp"><h1>hola, <span class="acc">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos">${esc(c.name[0])}</button></div><p class="mute sm" style="margin:0">${nice(d)}</p>`;
+  let h = `<div class="row sp"><h1>hola, <span class="acc">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos">${esc(c.name[0])}</button></div><p class="mute sm" style="margin:0">${nice(d)}</p>` + REGLAS_BTN;
   if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>`;
   if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder sacar turnos.</div>`;
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
   else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés.</div><button class="btn" style="background:#fff;color:#000" data-go="registro">Ir al registro</button></div>
     <h2 class="cap">Hacete socio</h2>${planCards(ui.pick, false)}<button class="btn" id="pickGo" ${ui.pick && ui.pick !== 'sueltas' ? '' : 'disabled'}>Pedir el alta</button>`;
   if (!S.hasHosts) h += `<div class="card"><span class="cap mute">Primera vez</span><div style="font-weight:600">¿Sos el dueño de Simviosis?</div><div class="mute xs">Activá el panel de host con esta cuenta. Solo funciona una vez: después los hosts se suman desde Equipo.</div><button class="btn" id="ownerGo">Activar panel de host</button></div>`;
-  if (c.pending || c.guest) return h + REGLAS_BTN;
+  if (c.pending || c.guest) return h;
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles esta semana</div></div></div>
@@ -674,7 +674,7 @@ function vInicio() {
       <button class="opt" data-go="registro" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
   }
   if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + bl.map(b => `<div class="row sp" style="padding:6px 0"><div><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(st => st.label + ' ' + st.min + '′').join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', 'class="steps" style="margin:0;width:64px"')}</div>`).join('') + '</div>'; }
-  h += `<button class="opt" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>` + REGLAS_BTN;
+  h += `<button class="opt" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
   const cr = myCredits(c.id);
   if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Vienen con tu protocolo o las guardaste de un bloque. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
   const ws = S.wait.filter(w => w.client === c.id);
@@ -1056,7 +1056,8 @@ function sheetEar(cr) {
     + cr.map(c => `<div class="bk row sp"><div class="row"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${c.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[c.step.res[0]].color}"></span><div><b>${c.step.label}</b><div class="mute xs">${c.step.min} min · ${c.extra != null ? 'incluida en tu protocolo' : 'de tu bloque'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${c.id}">Reservar</button></div>`).join('');
 }
 function vEquipo() {
-  let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar turnos y bloquear horarios.</p>';
+  if (ui.reglas) return vReglas();
+  let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar turnos y bloquear horarios.</p>' + REGLAS_BTN.replace('Reglas e higiene, qué traer y servicio de toallón.', 'Reglas e higiene que ven los clientes en su Inicio.');
   const ph = localStorage.getItem('simviosis-push-host') === '1';
   h += `<div class="card"><div class="row sp"><div><span class="cap mute">Avisos en este dispositivo</span><div style="font-weight:600">Aviso de cada reserva</div><div class="mute xs">${ph ? 'Activado: te llega una notificación cuando un cliente reserva.' : 'Desactivado.'}</div></div><button class="btn ${ph ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ph ? 'pushHostOff' : 'pushHostGo'}">${ph ? 'Desactivar' : 'Activar'}</button></div></div>`;
   h += S.team.map((m, i) => `<div class="bk row sp"><div><b>${esc(m.name || m.email)}</b><div class="mute sm">${esc(m.email)}</div></div>${m.owner ? '<span class="st">Dueño</span>' : `<button class="link" data-rmhost="${esc(m.email)}">Quitar</button>`}</div>`).join('');
