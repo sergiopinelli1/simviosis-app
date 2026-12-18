@@ -193,4 +193,16 @@ select como('ana@test.com'); set role authenticated;
 select falla($$ select guardar_protocolo('longevidad', '[{"name":"x","steps":[{"k":"luz","min":5}]}]'::jsonb, 3) $$, 'Solo para hosts');
 reset role;
 select igual((select (pasos->0->>'min')::int from ofertas where id = 't-hiperlarga'), 90, 'cámara 90 suelta');
+-- precios y pagos: solo el host
+select como('sergio@test.com'); set role authenticated;
+select igual((select monto from precios where id = 'longevidad'), 540000, 'host ve precios');
+update precios set monto = 41000 where id = 't-luz';
+insert into pagos (cliente_id, protocolo, monto) select id, 'longevidad', 500000 from clientes where email = 'ana@test.com';
+select igual((select count(*)::int from pagos), 1, 'host registra pago');
+reset role; select como('ana@test.com'); set role authenticated;
+select igual((select count(*)::int from precios), 0, 'cliente no ve precios');
+select igual((select count(*)::int from pagos), 0, 'cliente no ve pagos');
+select falla($$ insert into pagos (monto) values (1) $$, 'row-level security');
+reset role;
+select igual((select monto from precios where id = 't-luz'), 41000, 'precio editado');
 \echo TODAS LAS PRUEBAS PASARON

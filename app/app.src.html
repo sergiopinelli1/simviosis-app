@@ -178,7 +178,7 @@ input.bad{border-color:#E43A22!important}
 nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbadge{position:static;margin-left:6px}
 .segrow summary{list-style:none;cursor:pointer;padding:6px 0}.segrow summary::-webkit-details-marker{display:none}.goal.sm2{padding:6px 12px;font-size:13px}
 .bk.dim{opacity:.5}
-.xlist{margin-top:4px}.xtab{display:none}body.desk .xtab{display:block}body.desk .xlist{display:none}.xtab{overflow-x:auto;margin:8px -4px 0}.xtab table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.xtab th,.xtab td{text-align:right;padding:6px 6px;border-bottom:1px solid var(--line)}.xtab th:first-child,.xtab td:first-child{text-align:left;white-space:normal;min-width:110px}.xtab th{font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.ins{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.ins:last-child{border-bottom:0}.tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:var(--soft);border-radius:8px;padding:2px 7px;margin:2px 4px 0 0}
+.pin{width:104px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;text-align:right;background:#fff}.pin.cap{font-size:10px;text-align:right;padding:0 10px}.xlist{margin-top:4px}.xtab{display:none}body.desk .xtab{display:block}body.desk .xlist{display:none}.xtab{overflow-x:auto;margin:8px -4px 0}.xtab table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.xtab th,.xtab td{text-align:right;padding:6px 6px;border-bottom:1px solid var(--line)}.xtab th:first-child,.xtab td:first-child{text-align:left;white-space:normal;min-width:110px}.xtab th{font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.ins{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.ins:last-child{border-bottom:0}.tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:var(--soft);border-radius:8px;padding:2px 7px;margin:2px 4px 0 0}
 .tblv{margin-top:14px}.tblv table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tblv th,.tblv td{text-align:left;padding:4px;border-bottom:1px solid var(--line)}
 .blrow{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:end;margin-top:10px}.blrow .f{margin:0}.blrow .wide{grid-column:1 / 3}.blrow .x{height:44px;border:0;background:var(--soft);border-radius:50%;font-size:18px}
 .blok{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.blok.no{color:#E43A22}.st.pend{background:#1756E6;color:#fff}
@@ -250,7 +250,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.15';
+const BUILD = '1.16';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -288,11 +288,13 @@ async function load() {
     isHost ? q(sb.from('hosts').select('*').order('created_at')) : Promise.resolve([]),
     q(sb.from('espera').select('*').gte('fecha', t).order('fecha')).catch(() => []) ]);
   const mine = cl.find(c => c.user_id === user.id);
+  const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [[], []];
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
   const firstHost = isHost && !S.isHost;
   Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, hasHosts, loaded: true,
     me: mine ? mine.id : null, clients: cl.map(mapCli), bookings: bk.map(mapBk),
+    prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
     log: lg.map(x => ({ id: x.id, client: x.cliente_id, k: x.terapia, date: x.fecha, at: x.hora, secs: x.segundos, temp: x.temperatura })),
@@ -738,9 +740,12 @@ function vCliente(id) {
         : '';
       h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. Si es socio de hace más tiempo, poné la fecha en que empezó: cuenta para la fidelización y no toca el vencimiento.</p>`;
       h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
+        <label class="f" style="margin-top:0">Monto cobrado<input id="cmonto" type="number" inputmode="numeric" min="0" step="1000" value="${ui.monto ?? precio(c.plan) ?? ''}" placeholder="Sin precio cargado"></label>
         <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su fecha</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">30 días más desde su vencimiento (${nice(c.nextPay)}).</div></button>
         ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">Los 30 días corren desde hoy.</div></button>` : ''}
-        <p class="note">Tocalo solo cuando paga: suma 30 días más a la fecha de arriba.</p>`;
+        <p class="note">Primero revisá el monto y después tocá una opción, solo cuando paga: suma 30 días más y guarda el cobro para tus números.</p>`;
+      const pg = (S.pagos || []).filter(x => x.client === c.id).slice().reverse();
+      if (pg.length) h += `<h2 class="cap">Pagos registrados</h2><div class="card">${pg.slice(0, 12).map(x => `<div class="hrow" style="padding:6px 0"><span class="sm">${nice(x.date)} <span class="mute xs">· ${PLAN_NAMES[x.plan] || x.plan || ''}</span></span><span class="row"><b>${plata(x.monto)}</b><button class="link" style="margin-left:12px" data-delpago="${x.id}" aria-label="Borrar pago">✕</button></span></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Si cargaste uno por error, tocá ✕ dos veces.</p></div>`;
     }
   } else {
     h += '<p class="mute sm" style="margin:0">No hace falta que use la app: queda en la base y le das los turnos vos. Si ponés su mail y algún día entra a la app con ese mail, ya ve su protocolo y sus turnos.</p>';
@@ -976,6 +981,18 @@ function vElegir() {
     <button class="btn" id="pickGo" ${sel ? '' : 'disabled'}>Pedir el alta</button>
     <button class="btn line" id="asGuest">Entrar como invitado</button><p class="note" style="text-align:center">Como invitado registrás tus terapias donde estés. Podés hacerte socio cuando quieras.</p></div>`;
 }
+// ---------- Precios y cobros (solo host, Sergio 18/12) ----------
+const precio = id => (S.prices || {})[id] && S.prices[id].monto != null ? S.prices[id].monto : null;
+const precioAlta = id => (S.prices || {})[id] ? (S.prices[id].promo ?? S.prices[id].monto) : null;
+const plata = x => x == null ? '–' : '$' + Math.round(x).toLocaleString('es-AR');
+const plataK = x => x == null ? '–' : x >= 1e6 ? '$' + (x / 1e6).toFixed(1).replace('.', ',') + ' M' : '$' + Math.round(x / 1000).toLocaleString('es-AR') + ' mil';
+// Precio de un turno suelto: terapia sola, pass day o combinadas (suma de cada terapia).
+function precioTurno(b) {
+  const o = String(b.offerId || '');
+  if (o.startsWith('combo:')) { const l = o.slice(6).split(',').map(k => precio('t-' + k)); return l.some(x => x == null) ? null : l.reduce((a, x) => a + x, 0); }
+  return o.startsWith('t-') || o.startsWith('pd') ? precio(o) : null;
+}
+const tipoSuelta = b => String(b.offerId || '').startsWith('pd') ? 'passday' : 'suelta';
 // ---------- Números del host: cómo se usan las membresías y el lugar (lógica de gimnasio) ----------
 const NUM_DIAS = 28, NUM_META = 0.8;
 function numeros() {
@@ -1116,12 +1133,16 @@ function riesgo(filas) {
     return { c, why };
   }).filter(x => x.why.length).sort((a, b) => b.why.length - a.why.length);
 }
-function proyeccionHtml(n) {
+function proyeccion() {
   const hoy = today(), d90 = addDays(hoy, -89), t = clientesReales(), act = t.filter(c => c.plan && !overdue(c)).length;
   const fuera = t.filter(c => (c.baja && c.rawPlan && (c.bajaAt || '').slice(0, 10) >= d90) || (overdue(c) && c.nextPay >= d90)).length;
   const altas = t.filter(c => fueSocio(c) && c.start && c.start >= d90).length;
   const base = act + fuera, ch = base ? fuera / base / 3 : 0, al = altas / 3, ren = t.filter(c => c.plan && c.nextPay && c.nextPay >= hoy && c.nextPay <= addDays(hoy, 30)).length;
   let s = act; const pr = []; for (let i = 1; i <= 3; i++) { s = s * (1 - ch) + al; pr.push(Math.round(s)); }
+  return { act, fuera, ch, al, ren, pr };
+}
+function proyeccionHtml(n) {
+  const { act, fuera, ch, al, ren, pr } = proyeccion();
   let h = `<h2 class="cap">Proyección</h2><div class="card"><div class="ntiles" style="margin-top:0">${[['Renuevan en 30 días', ren], ['Se van por mes', fuera ? pct(ch) : '0%'], ['Altas por mes', f1(al)], ['Socios en 3 meses', pr[2]]].map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b style="font-size:22px">${v}</b></div>`).join('')}</div>`;
   h += `<p class="sm" style="margin:12px 0 0">Si sigue como en los últimos 3 meses: <b>${pr.join(' → ')}</b> socios en 1, 2 y 3 meses (hoy ${act}).</p>`;
   if (ch > 0) h += `<p class="sm" style="margin:6px 0 0">Un socio dura en promedio unos <b>${f1(1 / ch)} meses</b>. Cada punto menos de bajas por mes suma tiempo de vida a cada socio.</p>`;
@@ -1151,7 +1172,56 @@ function clavesHtml(n) {
   if (n.total >= 20 && n.incl) out.push(`Los socios usan <b>${pct(n.usadas / n.incl)}</b> de lo que pagan.`);
   return out.length ? `<h2 class="cap">Lo más importante</h2><div class="card">${out.map(x => `<div class="ins">${x}</div>`).join('')}</div>` : '';
 }
+// ---------- Precios (solo host) ----------
+function vPrecios() {
+  const fila = (id, nombre, promo) => { const p = (S.prices || {})[id] || {}; return `<div class="hrow" style="padding:8px 0;gap:8px"><span class="sm" style="flex:1">${esc(nombre)}</span><input class="pin" data-pid="${id}" data-pf2="monto" type="number" inputmode="numeric" min="0" step="1000" value="${p.monto ?? ''}" placeholder="$" aria-label="Precio ${esc(nombre)}">${promo ? `<input class="pin" data-pid="${id}" data-pf2="promo" type="number" inputmode="numeric" min="0" step="1000" value="${p.promo ?? ''}" placeholder="–" aria-label="Promo primer mes ${esc(nombre)}">` : ''}</div>`; };
+  const cab = promo => `<div class="hrow xs mute" style="padding:0 0 4px;gap:8px"><span style="flex:1"></span><span class="pin cap" style="border:0;background:none">Precio</span>${promo ? '<span class="pin cap" style="border:0;background:none">1er mes</span>' : ''}</div>`;
+  let h = `<button class="link" id="precBack">← Números</button><h1>precios</h1><p class="mute sm" style="margin-top:0">Solo los ves vos (los clientes no ven precios). Se usan para la facturación y el ticket promedio. Se guarda solo al salir de cada casilla.</p>`;
+  h += `<h2 class="cap">Protocolos</h2><div class="card">${cab(1)}${CIRC().map(([k]) => fila(k, PLAN_NAMES[k], 1)).join('')}</div>`;
+  h += `<h2 class="cap">Membresía por terapia</h2><div class="card">${cab(1)}${MEMBS().map(([n, l]) => l.map(([k, c]) => fila(k, n + ' · ' + c.weekly + 'x semana', 1)).join('')).join('')}</div>`;
+  h += `<h2 class="cap">Terapias sueltas</h2><div class="card">${cab(0)}${E.SUELTAS.map(t => fila(t.id, t.name + ' · ' + t.steps.reduce((a, x) => a + x.min, 0) + ' min', 0)).join('')}<p class="mute xs" style="margin-bottom:0">Varias terapias juntas se cobran como la suma de cada una.</p></div>`;
+  h += `<h2 class="cap">Pass day</h2><div class="card">${cab(0)}${E.PASES.map(t => fila(t.id, t.name, 0)).join('')}</div>`;
+  return h + '<p class="mute xs">"1er mes": precio de promoción del primer mes. Se usa al dar de alta; las renovaciones usan el precio normal.</p>';
+}
+// ---------- Facturación (con los precios cargados) ----------
+function facturacionHtml(n) {
+  const hoy = today(), d30 = addDays(hoy, -29), d60 = addDays(hoy, -59), act = S.clients.filter(c => c.plan && !overdue(c));
+  if (!S.prices || !Object.keys(S.prices).length) return `<h2 class="cap">Facturación</h2><div class="card"><div class="mute sm">Cargá los precios para ver facturación y ticket promedio.</div><button class="btn line" data-precio="1">Cargar precios</button></div>`;
+  // Membresías: lo que facturan por mes los socios al día (precio normal de su protocolo).
+  const sinP = act.filter(c => precio(c.plan) == null), mrr = act.reduce((a, c) => a + (precio(c.plan) || 0), 0), conP = act.length - sinP.length;
+  // Cobrado: pagos registrados (membresías) + turnos sueltos y pass day pasados a los que vinieron (estimado con el precio).
+  const pagos = (S.pagos || []), cob = (a, b) => pagos.filter(x => x.date >= a && x.date <= b).reduce((t, x) => t + x.monto, 0);
+  const sueltos = (a, b) => S.bookings.filter(x => !x.plan && x.status !== 'cancelado' && x.status !== 'ausente' && x.date >= a && x.date <= b && (x.date < hoy || x.end <= nowMin()) && !String(x.offerId || '').startsWith('extra-') && !String(x.offerId || '').startsWith('mio-'));
+  const suma = l => { let t = 0, sin = 0; for (const x of l) { const p = precioTurno(x); if (p == null) sin++; else t += p; } return { t, sin, n: l.length }; };
+  const s30 = sueltos(d30, hoy), sv = suma(s30.filter(x => tipoSuelta(x) === 'suelta')), pd = suma(s30.filter(x => tipoSuelta(x) === 'passday'));
+  const m30 = cob(d30, hoy), m60 = cob(d60, addDays(d30, -1)), s60 = suma(sueltos(d60, addDays(d30, -1)));
+  const tot30 = m30 + sv.t + pd.t, tot60 = m60 + s60.t;
+  const pagaron = new Set([...pagos.filter(x => x.date >= d30).map(x => x.client), ...s30.map(x => x.client)].filter(Boolean)).size;
+  const tile = (l, v, sub) => `<div class="ntile"><span class="cap mute">${l}</span><b style="font-size:20px">${v}</b>${sub ? `<span class="mute xs">${sub}</span>` : ''}</div>`;
+  let h = `<h2 class="cap">Facturación</h2><div class="plan"><div class="k cap">Facturan tus membresías por mes</div><div class="big" style="font-size:40px">${plata(mrr)}</div><div class="k" style="margin-top:8px">${conP} socio${conP === 1 ? '' : 's'} al día × el precio de su membresía${sinP.length ? ` (${sinP.length} sin precio cargado)` : ''}.</div></div>`;
+  h += `<div class="ntiles">${tile('Ticket membresía', act.length ? plataK(mrr / Math.max(1, conP)) : '–', 'promedio por socio al mes')}${tile('Ticket suelta', sv.n - sv.sin ? plataK(sv.t / (sv.n - sv.sin)) : '–', sv.n + ' en 30 días')}${tile('Ticket pass day', pd.n - pd.sin ? plataK(pd.t / (pd.n - pd.sin)) : '–', pd.n + ' en 30 días')}${tile('Ticket por cliente', pagaron ? plataK(tot30 / pagaron) : '–', pagaron + ' pagaron en 30 días')}</div>`;
+  // Últimos 30 días, separado.
+  const filas = [['Membresías (pagos registrados)', m30], ['Terapias sueltas', sv.t], ['Pass day', pd.t]], mx = Math.max(1, ...filas.map(f => f[1]));
+  h += `<div class="card"><span class="cap mute">Ingresos últimos 30 días</span><div style="font-size:28px;font-weight:600">${plata(tot30)}</div>${tot60 ? `<div class="mute xs">${tot30 >= tot60 ? '▲' : '▼'} ${pct(Math.abs(tot30 / tot60 - 1))} contra los 30 días anteriores (${plata(tot60)})</div>` : ''}`
+    + filas.map(([l, v]) => `<div style="padding:6px 0"><div class="row sp sm"><span>${l}</span><b>${plata(v)} <span class="mute xs">${tot30 ? pct(v / tot30) : ''}</span></b></div><div class="meter"><i style="width:${v * 100 / mx}%;background:#000"></i></div></div>`).join('')
+    + `<p class="mute xs" style="margin-bottom:0">Membresías: lo que registraste al cobrar (alta o "Registrar pago"). Sueltas y pass day: turnos a los que vinieron, con el precio de cada uno${sv.sin + pd.sin ? `; ${sv.sin + pd.sin} sin precio cargado no se suman` : ''}.</p></div>`;
+  // Por protocolo.
+  const pp = {}; for (const c of act) { const k = c.plan; pp[k] = pp[k] || { n: 0, t: 0 }; pp[k].n++; pp[k].t += precio(k) || 0; }
+  const rows = Object.entries(pp).sort((a, b) => b[1].t - a[1].t);
+  if (rows.length) h += `<div class="card"><span class="cap mute">Por membresía (por mes)</span>${rows.map(([k, v]) => `<div class="hrow" style="padding:6px 0"><span class="sm">${PLAN_NAMES[k] || k} <span class="mute xs">· ${v.n} socio${v.n > 1 ? 's' : ''}</span></span><b>${precio(k) == null ? '<span class="mute xs">sin precio</span>' : plata(v.t) + ` <span class="mute xs">${mrr ? pct(v.t / mrr) : ''}</span>`}</b></div>`).join('')}</div>`;
+  // Valor de un socio y proyección en plata.
+  const pj = proyeccion(), tk = conP ? mrr / conP : 0;
+  let extra = '';
+  if (tk && pj.ch > 0) extra += `<div class="ins">Un socio deja en promedio <b>${plata(tk / pj.ch)}</b> en toda su vida (${plataK(tk)} por mes × ${f1(1 / pj.ch)} meses).</div>`;
+  if (tk) extra += `<div class="ins">Si se cumple la proyección, en 3 meses las membresías facturarían <b>${plata(pj.pr[2] * tk)}</b> por mes (${pj.pr[2]} socios).</div>`;
+  if (tk && n.extra) extra += `<div class="ins">Sobreventa: los ${n.extra} socios que todavía entran son unos <b>${plata(n.extra * tk)}</b> más por mes.</div>`;
+  const venc = S.clients.filter(overdue), deuda = venc.reduce((a, c) => a + (precio(c.plan) || 0), 0);
+  if (venc.length && deuda) extra += `<div class="ins">${venc.length} socio${venc.length > 1 ? 's' : ''} con la membresía vencida: <b>${plata(deuda)}</b> por mes si renuevan.</div>`;
+  if (extra) h += `<div class="card">${extra}</div>`;
+  return h + `<button class="link sm" data-precio="1" style="margin-top:6px">Ver o cambiar precios →</button>`;
+}
 function vNumeros() {
+  if (ui.precios) return vPrecios();
   const n = numeros(), cl = S.clients;
   let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada turno.</p>`;
   const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl.filter(c => c.pending || c.onb).length], ['Turnos próx. 7 días', n.prox]];
@@ -1164,7 +1234,7 @@ function vNumeros() {
   if (ant.length) { const prom = ant.reduce((a, x) => a + x.m, 0) / ant.length, f1 = x => x.toFixed(1).replace('.', ',');
     h += `<div class="card"><span class="cap mute">Fidelización promedio</span><div style="font-size:28px;font-weight:600">${f1(prom)} meses</div><div class="mute sm">Hace cuánto ${ant.length === 1 ? 'es socio el único activo' : `son socios, en promedio, los ${ant.length} activos`}. El más antiguo: ${esc(ant[0].c.full || ant[0].c.name)}, ${f1(ant[0].m)} meses.</div><p class="mute xs" style="margin-bottom:0">Se cuenta desde el inicio de la membresía de cada uno. Para los socios de antes de la app, cargá en su ficha la fecha en que empezaron.</p></div>`; }
   h = h.replace('<h2 class="cap">Este mes', clavesHtml(n) + '<h2 class="cap">Este mes');
-  h += proyeccionHtml(n) + riesgoHtml(n);
+  h += facturacionHtml(n) + proyeccionHtml(n) + riesgoHtml(n);
   const fin = () => perfilHtml() + segHtml(n.filas) + embudoHtml();
   if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con los turnos de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay turnos pasados, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>' + fin();
   h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
@@ -1217,7 +1287,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.view = v; ui.cli = null; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -1237,7 +1307,7 @@ document.addEventListener('click', e => {
   if (ds.baja) { if (ui.confirmBaja !== ds.baja) { ui.confirmBaja = ds.baja; return render(true); } ui.confirmBaja = null; const id = ds.baja, c = S.clients.find(x => x.id === id), fut = S.bookings.filter(b => b.client === id && b.status === 'reservado' && b.date >= today());
     return act(async () => { await q(sb.from('clientes').update({ estado: 'baja', baja_at: new Date().toISOString() }).eq('id', id)); for (const b of fut) await q(sb.rpc('cancelar_turno', { p_id: b.id })); }, (c.full || c.name) + ' quedó dado de baja' + (fut.length ? ' y se cancelaron ' + fut.length + ' turno' + (fut.length > 1 ? 's' : '') : '')); }
   if (ds.reactivar) { const c = S.clients.find(x => x.id === ds.reactivar); return act(() => q(sb.from('clientes').update({ estado: 'activo', baja_at: null }).eq('id', c.id)), (c.full || c.name) + ' reactivado'); }
-  if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve), np = addMonth(today()); return act(() => q(sb.from('clientes').update(c.pending === 'sueltas' ? { estado: 'activo', protocolo: null } : { estado: 'activo', protocolo: c.pending, proximo_pago: np, inicio_membresia: today() }).eq('id', c.id)), c.name + ' habilitado' + (c.pending !== 'sueltas' ? ' hasta el ' + nice(np) : '')); }
+  if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve), np = addMonth(today()), m1 = c.pending !== 'sueltas' ? precioAlta(c.pending) : null; return act(async () => { await q(sb.from('clientes').update(c.pending === 'sueltas' ? { estado: 'activo', protocolo: null } : { estado: 'activo', protocolo: c.pending, proximo_pago: np, inicio_membresia: today() }).eq('id', c.id)); if (m1 != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.pending, monto: m1 })); }, c.name + ' habilitado' + (c.pending !== 'sueltas' ? ' hasta el ' + nice(np) : '')); }
   if (ds.tadj) { const k = ui.lk || 'sauna', [id, d] = ds.tadj.split(':'), def = TEMPS[k].find(x => x[0] === id); S.temps = S.temps || {}; const tv = S.temps[k] = { ...tempOf(k) }; tv[id] = Math.min(def[4], Math.max(def[3], tv[id] + +d)); return render(true); }
   if (ds.lk) { ui.lk = ds.lk; return render(true); }
   if (t.id === 'tmGo') { ui.tm = { acc: 0, t0: Date.now(), run: true }; return render(true); }
@@ -1327,6 +1397,7 @@ document.addEventListener('click', e => {
   if (t.id === 'editProt') { const c = S.clients.find(x => x.id === ui.cli); ui.edit = { cli: c.id, perWeek: wkOf(c), blocks: planBlocks(c).map(b => ({ name: b.block || b.name, steps: b.steps.map(st => mkStep(st.k, st.min)) })), extras: extrasOf(c).map(st => mkStep(st.k, st.min)) }; render(); scrollTo(0, 0); return; }
   if (t.id === 'edBack') { ui.edit = null; return render(); }
   if (t.id === 'protList') { ui.protList = true; ui.cli = null; render(); scrollTo(0, 0); return; }
+  if (t.id === 'precBack') { ui.precios = false; return render(); }
   if (t.id === 'protBack') { ui.protList = false; return render(); }
   if (ds.editstd) { const k = ds.editstd, cc = E.CIRCUITOS[k]; ui.edit = { prot: k, perWeek: cc.weekly, blocks: cc.blocks.map(b => ({ name: b.name, steps: b.steps.map(st => mkStep(st.k, st.min)) })), extras: (cc.extras || []).map(st => mkStep(st.k, st.min)) }; render(); scrollTo(0, 0); return; }
   if (ds.edwk) { const e = ui.edit; e.perWeek = Math.max(1, Math.min(7, e.perWeek + +ds.edwk)); return render(true); }
@@ -1350,10 +1421,15 @@ document.addEventListener('click', e => {
       () => 'Listo: ' + (list.length - fails.length) + ' turnos agendados'); }
   if (t.id === 'newCli') { ui.cli = 'new'; ui.draft = null; render(); scrollTo(0, 0); return; }
   if (t.id === 'backCli') { ui.cli = null; ui.draft = null; return render(); }
-  if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); const em = dr.email.trim().toLowerCase(); if (em && !/^\S+@\S+\.\S+$/.test(em)) return toast('Escribí un mail válido'); if (em && S.clients.some(x => (x.email || '').toLowerCase() === em)) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; return act(() => q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: em || null, celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null })), 'Alta lista: ' + dr.full); }
-  if (ds.renew) { const c = S.clients.find(x => x.id === ui.cli), d = ds.renew; return act(() => q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })), 'Pago registrado: habilitado hasta el ' + nice(d)); }
+  if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); const em = dr.email.trim().toLowerCase(); if (em && !/^\S+@\S+\.\S+$/.test(em)) return toast('Escribí un mail válido'); if (em && S.clients.some(x => (x.email || '').toLowerCase() === em)) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; const m1 = dr.plan && !dr.guest ? precioAlta(dr.plan) : null; return act(async () => { const [nc] = await q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: em || null, celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null }).select('id')); if (m1 != null && nc) await q(sb.from('pagos').insert({ cliente_id: nc.id, protocolo: dr.plan, monto: m1 })); }, 'Alta lista: ' + dr.full); }
+  if (ds.renew) { const c = S.clients.find(x => x.id === ui.cli), d = ds.renew, mv = $('#cmonto') ? $('#cmonto').value : '', m = mv === '' ? null : Math.max(0, Math.round(+mv)); ui.monto = null;
+    return act(async () => { await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m })); }, 'Pago registrado' + (m != null ? ' (' + plata(m) + ')' : '') + ': habilitado hasta el ' + nice(d)); }
+  if (ds.delpago) { if (ui.confirmPago !== ds.delpago) { ui.confirmPago = ds.delpago; return toast('Tocá ✕ otra vez para borrar el pago'); } ui.confirmPago = null; return act(() => q(sb.from('pagos').delete().eq('id', ds.delpago)), 'Pago borrado'); }
+  if (ds.precio) { ui.precios = true; render(); return scrollTo(0, 0); }
 });
 document.addEventListener('change', e => {
+  if (e.target.dataset.pid) { const id = e.target.dataset.pid, f = e.target.dataset.pf2, v = e.target.value === '' ? null : Math.max(0, Math.round(+e.target.value)); S.prices = S.prices || {}; const cur = S.prices[id] || { monto: null, promo: null }; cur[f] = v; S.prices[id] = cur;
+    return act(() => q(sb.from('precios').upsert({ id, monto: cur.monto, promo: cur.promo, actualizado_at: new Date().toISOString() })), 'Precio guardado'); }
   const id = e.target.id; let v = e.target.value;
   if ((id === 'cplan' || id === 'cpay' || id === 'cstart') && ui.cli !== 'new') {
     const c = S.clients.find(x => x.id === ui.cli);
@@ -1377,7 +1453,7 @@ document.addEventListener('change', e => {
   if (id === 'bstart') { ui.blk.start = +v; if (ui.blk.end <= ui.blk.start) ui.blk.end = Math.min(1320, ui.blk.start + 60); return render(true); }
   if (id === 'bend') { ui.blk.end = +v; return render(true); }
 });
-document.addEventListener('input', e => { if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
+document.addEventListener('input', e => { if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 if (sb) {
   const authErr = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get('error_description');
