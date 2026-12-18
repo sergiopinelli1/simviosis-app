@@ -172,4 +172,7 @@ select borrar_mi_cuenta();
 reset role;
 select igual((select count(*)::int from clientes where email = 'bob@test.com'), 0, 'bob borrado');
 select igual((select count(*)::int from auth.users where email = 'bob@test.com'), 0, 'usuario borrado');
+-- cliente sin mail (cargado por el host, sin app)
+insert into clientes (nombre, estado) values ('Sin Mail Uno', 'activo'), ('Sin Mail Dos', 'activo');
+select igual((select count(*)::int from clientes where email is null), 2, 'clientes sin mail');
 \echo TODAS LAS PRUEBAS PASARON

@@ -424,7 +424,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.9';
+const BUILD = '1.9.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -865,8 +865,8 @@ function vCliente(id) {
         <p class="note">Tocalo solo cuando paga: suma 30 días más a la fecha de arriba.</p>`;
     }
   } else {
-    h += '<p class="mute sm" style="margin:0">Cuando el cliente entre a la app con este mail, ya va a ver su protocolo.</p>';
-    h += `<label class="f">Nombre completo *<input data-cd="full" value="${esc(c.full)}"></label><label class="f">Mail *<input data-cd="email" type="email" value="${esc(c.email)}"></label><label class="f">Celular<input data-cd="phone" type="tel" value="${esc(c.phone)}"></label>`;
+    h += '<p class="mute sm" style="margin:0">No hace falta que use la app: queda en la base y le das los turnos vos. Si ponés su mail y algún día entra a la app con ese mail, ya ve su protocolo y sus turnos.</p>';
+    h += `<label class="f">Nombre completo *<input data-cd="full" value="${esc(c.full)}"></label><label class="f">Mail (opcional)<input data-cd="email" type="email" value="${esc(c.email)}"></label><label class="f">Celular<input data-cd="phone" type="tel" value="${esc(c.phone)}"></label>`;
   }
   h += `<label class="f">Protocolo<select id="cplan">${opts}</select></label>`;
   if (!isNew && c.plan) {
@@ -1232,7 +1232,7 @@ document.addEventListener('click', e => {
       () => 'Listo: ' + (list.length - fails.length) + ' turnos agendados'); }
   if (t.id === 'newCli') { ui.cli = 'new'; ui.draft = null; render(); scrollTo(0, 0); return; }
   if (t.id === 'backCli') { ui.cli = null; ui.draft = null; return render(); }
-  if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); if (!/^\S+@\S+\.\S+$/.test(dr.email)) return toast('Escribí un mail válido'); if (S.clients.some(x => (x.email || '').toLowerCase() === dr.email.trim().toLowerCase())) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; return act(() => q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: dr.email.trim().toLowerCase(), celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null })), 'Alta lista: ' + dr.full); }
+  if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); const em = dr.email.trim().toLowerCase(); if (em && !/^\S+@\S+\.\S+$/.test(em)) return toast('Escribí un mail válido'); if (em && S.clients.some(x => (x.email || '').toLowerCase() === em)) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; return act(() => q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: em || null, celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null })), 'Alta lista: ' + dr.full); }
   if (ds.renew) { const c = S.clients.find(x => x.id === ui.cli), d = ds.renew; return act(() => q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })), 'Pago registrado: habilitado hasta el ' + nice(d)); }
 });
 document.addEventListener('change', e => {

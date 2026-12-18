@@ -51,7 +51,7 @@ create table public.hosts (
 create table public.clientes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid unique references auth.users(id) on delete set null,
-  email text not null unique check (email = lower(email)),
+  email text unique check (email = lower(email)),
   nombre text,
   edad int check (edad between 1 and 120),
   celular text,
