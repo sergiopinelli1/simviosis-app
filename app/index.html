@@ -429,7 +429,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.10';
+const BUILD = '1.10.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -571,6 +571,7 @@ async function pushState() {
   if (Notification.permission === 'denied') { ui.push = 'denied'; return render(); }
   const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
   ui.push = sub && Notification.permission === 'granted' ? 'on' : 'off';
+  if (ui.push === 'on' && localStorage.getItem('simviosis-push-no')) ui.push = 'off';
   if (ui.push === 'on' && me()?.id) { const j = sub.toJSON(); sb.rpc('guardar_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }).then(() => {}, () => {}); }
   render();
 }
@@ -591,13 +592,23 @@ async function pushHostOn() {
     localStorage.setItem('simviosis-push-host', '1'); render(); toast('Te vamos a avisar cada reserva');
   } catch (e) { toast('No se pudieron activar los avisos'); }
 }
+async function pushEndpoint() { try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); return sub && sub.endpoint; } catch (e) { return null; } }
+// Desactivar: se borra la suscripción del servidor y no llega nada más a este dispositivo.
+async function pushHostOff() {
+  const ep = await pushEndpoint(); if (ep) await sb.rpc('borrar_push_host', { p_endpoint: ep });
+  localStorage.setItem('simviosis-push-host', 'off'); render(); toast('Listo, no te avisamos más las reservas en este dispositivo');
+}
+async function pushOff() {
+  const ep = await pushEndpoint(); if (ep) await sb.rpc('borrar_push', { p_endpoint: ep });
+  ui.push = 'off'; localStorage.setItem('simviosis-push-no', '1'); render(true); toast('Listo, no te mandamos más recordatorios');
+}
 async function pushOn() {
   try {
     const sub = await pushSub();
     if (!sub) { ui.push = Notification.permission === 'denied' ? 'denied' : 'off'; render(); return toast('No se activaron los avisos'); }
     const j = sub.toJSON(), r = await sb.rpc('guardar_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
     if (r.error) throw r.error;
-    ui.push = 'on'; render(); toast('Avisos activados');
+    ui.push = 'on'; localStorage.removeItem('simviosis-push-no'); render(true); toast('Avisos activados');
   } catch (e) { toast('No se pudieron activar los avisos'); }
 }
 function pushCard() {
@@ -766,7 +777,7 @@ function lanes(date) {
 function vAgenda() {
   const d = ui.hostDay, h0 = E.span(d), hr = E.hours(d);
   let h = `<div class="row sp"><h1>agenda</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newBk">+ Turno</button></div>`;
-  if (!localStorage.getItem('simviosis-push-host') && 'serviceWorker' in navigator) h += `<div class="card"><div class="row sp"><div><b>Avisarme cada reserva</b><div class="mute xs">Te llega una notificación con el detalle cuando un cliente reserva.</div></div><button class="btn" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="pushHostGo">Activar</button></div></div>`;
+  if (!localStorage.getItem('simviosis-push-host') && 'serviceWorker' in navigator && 'PushManager' in window) h += `<div class="card"><div class="row sp"><div><b>Avisarme cada reserva</b><div class="mute xs">Te llega una notificación con el detalle cuando un cliente reserva.</div></div><button class="btn" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="pushHostGo">Activar</button></div></div>`;
   h += dayStrip(d, 'hday');
   if (!h0) return h + '<p class="mute">Domingo cerrado.</p>';
   const cl = S.blocks.find(k => k.date === d && k.allDay);
@@ -989,6 +1000,8 @@ function sheetEar(cr) {
 }
 function vEquipo() {
   let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar turnos y bloquear horarios.</p>';
+  const ph = localStorage.getItem('simviosis-push-host') === '1';
+  h += `<div class="card"><div class="row sp"><div><span class="cap mute">Avisos en este dispositivo</span><div style="font-weight:600">Aviso de cada reserva</div><div class="mute xs">${ph ? 'Activado: te llega una notificación cuando un cliente reserva.' : 'Desactivado.'}</div></div><button class="btn ${ph ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ph ? 'pushHostOff' : 'pushHostGo'}">${ph ? 'Desactivar' : 'Activar'}</button></div></div>`;
   h += S.team.map((m, i) => `<div class="bk row sp"><div><b>${esc(m.name || m.email)}</b><div class="mute sm">${esc(m.email)}</div></div>${m.owner ? '<span class="st">Dueño</span>' : `<button class="link" data-rmhost="${esc(m.email)}">Quitar</button>`}</div>`).join('');
   h += `<h2 class="cap">Invitar host</h2><label class="f">Nombre<input id="tname" placeholder="Ej. Recepción tarde"></label><label class="f">Mail<input id="tmail" type="email" placeholder="nombre@mail.com"></label><button class="btn" id="addHost">Dar acceso de host</button>
   <p class="note">Avisale que entre a la app con ese mail (Google o código por mail). Apenas entra, ve el panel de host.</p>`;
@@ -996,7 +1009,7 @@ function vEquipo() {
 }
 function sheetProfile() {
   const c = me();
-  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${pfFields(c, true)}<button class="btn" id="closeSheet">Guardar</button><button class="btn ghost" id="logout">Cerrar sesión</button>
+  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${pfFields(c, true)}<button class="btn" id="closeSheet">Guardar</button>${ui.push === 'on' || ui.push === 'off' ? `<div class="row sp" style="margin-top:18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div><b class="sm">Recordatorio de turnos</b><div class="mute xs">${ui.push === 'on' ? 'Activado: te avisamos el día anterior a las 18 hs.' : 'Desactivado.'}</div></div><button class="btn ${ui.push === 'on' ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ui.push === 'on' ? 'pushOff' : 'pushGo'}">${ui.push === 'on' ? 'Desactivar' : 'Activar'}</button></div>` : ''}<button class="btn ghost" id="logout">Cerrar sesión</button>
   <p class="legal"><a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></p>
   <button class="link" style="display:block;margin:14px auto 0;color:#E43A22" id="delAcc">${ui.confirmAcc ? 'Tocá de nuevo para borrar tu cuenta y tus datos' : 'Borrar mi cuenta'}</button>`;
 }
@@ -1297,6 +1310,8 @@ document.addEventListener('click', e => {
   if (ds.goal) { const c = me(), g = new Set(c.goals || []); g.has(ds.goal) ? g.delete(ds.goal) : g.add(ds.goal); c.goals = [...g]; return render(true); }
   if (t.id === 'pushGo') return pushOn();
   if (t.id === 'pushHostGo') return pushHostOn();
+  if (t.id === 'pushHostOff') return pushHostOff();
+  if (t.id === 'pushOff') return pushOff();
   if (t.id === 'pushNo') { localStorage.setItem('simviosis-push-no', '1'); return render(); }
   if (t.id === 'evoGo') { ui.evo = true; if (!ui.allMine) loadMine(); render(); scrollTo(0, 0); return; }
   if (t.id === 'evoBack') { ui.evo = false; render(); scrollTo(0, 0); return; }
