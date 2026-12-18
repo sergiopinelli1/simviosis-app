@@ -1,6 +1,6 @@
 -- "¿Cómo nos conociste?" (Sergio 18/12), una opción obligatoria al completar los datos.
 alter table public.clientes add column if not exists como_nos_conocio text
-  check (como_nos_conocio in ('instagram', 'recomendacion', 'google', 'local', 'profesional', 'otro'));
+  check (como_nos_conocio in ('recomendacion', 'google', 'local', 'profesional', 'anuncio_instagram', 'anuncio_facebook', 'anuncio_google', 'instagram', 'otro'));
 
 drop function if exists public.guardar_mis_datos(text, date, text, text[], boolean);
 create or replace function public.guardar_mis_datos(p_nombre text, p_nacimiento date, p_celular text,
