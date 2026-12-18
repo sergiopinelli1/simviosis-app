@@ -177,4 +177,7 @@ select igual((select count(*)::int from auth.users where email = 'bob@test.com')
 -- cliente sin mail (cargado por el host, sin app)
 insert into clientes (nombre, estado) values ('Sin Mail Uno', 'activo'), ('Sin Mail Dos', 'activo');
 select igual((select count(*)::int from clientes where email is null), 2, 'clientes sin mail');
+-- cliente dado de baja: la ficha queda y no puede reservar
+update clientes set estado = 'baja', baja_at = now() where email = 'c1@test.com';
+select igual((select count(*)::int from clientes where estado = 'baja'), 1, 'baja guardada');
 \echo TODAS LAS PRUEBAS PASARON

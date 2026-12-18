@@ -429,11 +429,11 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.10.1';
+const BUILD = '1.11';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
-const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', terms: r.acepto_terminos_at || null, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
+const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_terminos_at || null, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
   plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
@@ -626,6 +626,7 @@ function vInicio() {
   const nx = mine[0];
   const pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
   let h = `<div class="row sp"><h1>hola, <span class="acc">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos">${esc(c.name[0])}</button></div><p class="mute sm" style="margin:0">${nice(d)}</p>`;
+  if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>`;
   if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder sacar turnos.</div>`;
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
   else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés.</div><button class="btn" style="background:#fff;color:#000" data-go="registro">Ir al registro</button></div>
@@ -659,6 +660,7 @@ function vInicio() {
 }
 function vReservar() {
   const c = ui.flow?.hostFor ? S.clients.find(x => x.id === ui.flow.hostFor) : me();
+  if (c && c.baja && !ui.flow?.hostFor) return '<h1>reservá tu turno</h1><div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Para volver a reservar, hablá con recepción.</div>';
   if (overdue(c) && !ui.flow?.moveId) {
     const lock = `<div class="warn" style="margin-top:16px"><b>${ui.flow?.hostFor ? esc(c.name) + ' tiene la membresía vencida' : 'Tu membresía está vencida'} desde el ${nice(c.nextPay)}.</b> ${ui.flow?.hostFor ? 'Habilitalo desde Clientes para poder darle turnos.' : 'No podés reservar hasta que renueves el pago en recepción.'}</div>`;
     if (!ui.flow?.hostFor) return '<h1>reservá tu turno</h1>' + lock;
@@ -840,21 +842,23 @@ function vClientes() {
   if (ui.cli) return vCliente(ui.cli);
   const q = (ui.q || '').toLowerCase();
   const team = new Set(S.team.map(m => m.email));
-  const list = S.clients.filter(c => !(c.onb && team.has(c.email))).filter(c => !q || (c.full || c.name).toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
+  const bajas = S.clients.filter(c => c.baja);
+  const list = S.clients.filter(c => !(c.onb && team.has(c.email))).filter(c => q ? true : !c.baja).filter(c => !q || (c.full || c.name).toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
   const venc = S.clients.filter(overdue).length;
   let h = `<div class="row sp"><h1>clientes</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newCli">+ Alta</button></div>`;
   const pend = S.clients.filter(c => c.pending);
   if (pend.length) h += `<div class="card"><span class="cap mute">Altas pendientes</span>` + pend.map(c => `<div class="hrow" style="padding:8px 0"><div><b>${esc(c.full || c.name)}</b><div class="mute xs">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div></div><button class="btn" style="width:auto;margin:0;padding:0 16px;min-height:40px" data-approve="${c.id}">Aprobar</button></div>`).join('') + '</div>';
   const soon = S.clients.filter(c => c.plan && c.nextPay && c.nextPay >= d && c.nextPay <= addDays(d, 5)).sort((a, b) => a.nextPay.localeCompare(b.nextPay));
   if (soon.length) h += '<div class="card"><span class="cap mute">Vencen en los próximos 5 días</span>' + soon.map(c => `<button class="hrow bk" data-cli="${c.id}" style="padding:8px 0;border:0;background:none;width:100%"><b>${esc(c.full || c.name)}</b><span class="sm">${c.nextPay === d ? 'hoy' : nice(c.nextPay)}</span></button>`).join('') + '</div>';
-  const wl = S.wait.filter(w => S.clients.some(c => c.id === w.client));
+  const wl = S.wait.filter(w => S.clients.some(c => c.id === w.client && !c.baja));
   if (wl.length) h += '<div class="card"><span class="cap mute">Lista de espera</span>' + wl.map(w => { const ok = waitFree(w); return `<button class="hrow bk" data-cli="${w.client}" style="padding:8px 0;border:0;background:none;width:100%"><span><b>${esc(cname(w.client))}</b> <span class="mute sm">${esc(w.name)} · ${nice(w.date)}</span></span><span class="st ${ok ? 'asistio' : ''}">${ok ? 'Hay lugar' : 'Lleno'}</span></button>`; }).join('') + '</div>';
   if (venc) h += `<div class="warn"><b>${venc} membresía${venc > 1 ? 's' : ''} vencida${venc > 1 ? 's' : ''}.</b> Esos clientes no pueden reservar hasta que los habilites.</div>`;
   h += `<label class="f">Buscar<input id="cq" value="${esc(ui.q || '')}" placeholder="Nombre o mail"></label>`;
   h += list.map(c => {
     const used = E.weekUsed(S, c.id, d), ov = overdue(c);
-    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/${wkOf(c)} esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
+    return `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${c.baja ? '<span class="st">Baja</span>' : ov ? '<span class="st ausente">Bloqueado</span>' : c.plan ? `<span class="sm">${used}/${wkOf(c)} esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' : 'vence el ') + nice(c.nextPay) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
   }).join('');
+  if (bajas.length && !q) h += `<details class="tblv"><summary class="link">Dados de baja (${bajas.length})</summary>${bajas.map(c => `<button class="bk" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b><span class="st">Baja</span></div><div class="mute sm">${c.bajaAt ? 'Desde el ' + nice(c.bajaAt.slice(0, 10)) : ''}</div></button>`).join('')}</details>`;
   return h;
 }
 function vCliente(id) {
@@ -868,7 +872,8 @@ function vCliente(id) {
   if (!isNew) {
     const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
     if (c.pending) h += `<div class="card"><span class="cap mute">Pidió el alta</span><div style="font-weight:600">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><button class="btn" data-approve="${c.id}">Aprobar y habilitar</button><p class="note">O elegí otro protocolo abajo.</p></div>`;
-    if (off && !c.pending) h += `<div class="warn"><b>Todavía no está habilitado.</b> Se registró desde la app pero nadie le dio el alta, por eso no se le pueden dar turnos.<button class="btn" data-enable="${c.id}">Habilitar para terapias sueltas</button></div><p class="note">O elegí un protocolo o membresía abajo.</p>`;
+    if (c.baja) h += `<div class="warn"><b>Dado de baja${c.bajaAt ? ' el ' + c.bajaAt.slice(0, 10).split('-').reverse().join('/') : ''}.</b> No puede sacar turnos ni usar la app como socio. Su ficha, sus datos y su historial quedan guardados.<button class="btn" data-reactivar="${c.id}">Reactivar</button></div><p class="note">Al reactivarlo vuelve con su protocolo anterior; registrale el pago si está vencido. O elegí otro abajo.</p>`;
+    if (off && !c.pending && !c.baja) h += `<div class="warn"><b>Todavía no está habilitado.</b> Se registró desde la app pero nadie le dio el alta, por eso no se le pueden dar turnos.<button class="btn" data-enable="${c.id}">Habilitar para terapias sueltas</button></div><p class="note">O elegí un protocolo o membresía abajo.</p>`;
     const dmy = x => x.split('-').reverse().join('/');
     const dRow = (l, v) => `<div class="hrow" style="padding:7px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span class="cap mute" style="flex:none">${l}</span><span class="sm" style="text-align:right">${v ? esc(v) : '<span class="mute">—</span>'}</span></div>`;
     const conocio = c.found ? (c.found === 'otro' ? 'Otro' + (c.foundOther ? ': ' + c.foundOther : '') : (CONOCIO.find(o => o[0] === c.found) || [c.found, c.found])[1]) : '';
@@ -908,6 +913,7 @@ function vCliente(id) {
   }
   h += isNew ? '<button class="btn" id="saveCli">Dar de alta</button>' : '';
   h += '<button class="btn ghost" id="backCli">Volver</button>';
+  if (!isNew && !c.baja) h += `<button class="link" style="display:block;margin:18px auto 0;color:#E43A22" data-baja="${c.id}">${ui.confirmBaja === c.id ? 'Tocá de nuevo para darlo de baja (se cancelan sus turnos futuros)' : 'Dar de baja'}</button>`;
   return h;
 }
 /* ---------- Agendar varias semanas (host) ---------- */
@@ -1160,8 +1166,8 @@ function vNumeros() {
   const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl.filter(c => c.pending || c.onb).length], ['Turnos próx. 7 días', n.prox]];
   h += `<div class="ntiles">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div>`;
   // Crecimiento del mes: altas = membresías que empezaron este mes; bajas = vencieron este mes y no renovaron.
-  const mes = today().slice(0, 7), altas = cl.filter(c => c.plan && (c.start || '').slice(0, 7) === mes).length, bajas = cl.filter(c => overdue(c) && c.nextPay.slice(0, 7) === mes).length, neto = altas - bajas;
-  h += `<h2 class="cap">Este mes (${MESES[+mes.slice(5) - 1]})</h2><div class="ntiles" style="grid-template-columns:1fr 1fr 1fr;margin-top:0">${[['Altas', altas], ['Bajas', bajas], ['Crecimiento', (neto > 0 ? '+' : '') + neto]].map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div><p class="mute xs" style="margin:6px 0 0">Altas: membresías que empezaron este mes. Bajas: vencieron este mes y todavía no renovaron.</p>`;
+  const mes = today().slice(0, 7), altas = cl.filter(c => c.plan && (c.start || '').slice(0, 7) === mes).length, bajas = cl.filter(c => (overdue(c) && c.nextPay.slice(0, 7) === mes) || (c.baja && (c.bajaAt || '').slice(0, 7) === mes)).length, neto = altas - bajas;
+  h += `<h2 class="cap">Este mes (${MESES[+mes.slice(5) - 1]})</h2><div class="ntiles" style="grid-template-columns:1fr 1fr 1fr;margin-top:0">${[['Altas', altas], ['Bajas', bajas], ['Crecimiento', (neto > 0 ? '+' : '') + neto]].map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div><p class="mute xs" style="margin:6px 0 0">Altas: membresías que empezaron este mes. Bajas: los que diste de baja y los que vencieron este mes sin renovar.</p>`;
   // Fidelización: hace cuánto es socio cada uno de los activos (desde el inicio de su membresía), en promedio.
   const ant = n.socios.filter(c => c.start).map(c => ({ c, m: Math.max(0, (E.parse(today()) - E.parse(c.start)) / 864e5 / 30.44) })).sort((a, b) => b.m - a.m);
   if (ant.length) { const prom = ant.reduce((a, x) => a + x.m, 0) / ant.length, f1 = x => x.toFixed(1).replace('.', ',');
@@ -1231,6 +1237,9 @@ document.addEventListener('click', e => {
   if (t.id === 'asGuest') { ui.view = 'registro'; scrollTo(0, 0); return act(() => q(sb.rpc('elegir_alta', { p_pedido: 'invitado' })), 'Entraste como invitado'); }
   if (t.id === 'ownerGo') return act(async () => { const ok = await q(sb.rpc('soy_el_dueno')); if (!ok) throw new Error('Ya hay un dueño configurado'); S.isHost = false; }, 'Listo: ya tenés el panel de host');
   if (ds.enable) { const c = S.clients.find(x => x.id === ds.enable); return act(() => q(sb.from('clientes').update({ estado: 'activo', protocolo: null }).eq('id', c.id)), c.name + ' habilitado para terapias sueltas'); }
+  if (ds.baja) { if (ui.confirmBaja !== ds.baja) { ui.confirmBaja = ds.baja; return render(true); } ui.confirmBaja = null; const id = ds.baja, c = S.clients.find(x => x.id === id), fut = S.bookings.filter(b => b.client === id && b.status === 'reservado' && b.date >= today());
+    return act(async () => { await q(sb.from('clientes').update({ estado: 'baja', baja_at: new Date().toISOString() }).eq('id', id)); for (const b of fut) await q(sb.rpc('cancelar_turno', { p_id: b.id })); }, (c.full || c.name) + ' quedó dado de baja' + (fut.length ? ' y se cancelaron ' + fut.length + ' turno' + (fut.length > 1 ? 's' : '') : '')); }
+  if (ds.reactivar) { const c = S.clients.find(x => x.id === ds.reactivar); return act(() => q(sb.from('clientes').update({ estado: 'activo', baja_at: null }).eq('id', c.id)), (c.full || c.name) + ' reactivado'); }
   if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve), np = addMonth(today()); return act(() => q(sb.from('clientes').update(c.pending === 'sueltas' ? { estado: 'activo', protocolo: null } : { estado: 'activo', protocolo: c.pending, proximo_pago: np, inicio_membresia: today() }).eq('id', c.id)), c.name + ' habilitado' + (c.pending !== 'sueltas' ? ' hasta el ' + nice(np) : '')); }
   if (ds.tadj) { const k = ui.lk || 'sauna', [id, d] = ds.tadj.split(':'), def = TEMPS[k].find(x => x[0] === id); S.temps = S.temps || {}; const tv = S.temps[k] = { ...tempOf(k) }; tv[id] = Math.min(def[4], Math.max(def[3], tv[id] + +d)); return render(true); }
   if (ds.lk) { ui.lk = ds.lk; return render(true); }
