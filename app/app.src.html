@@ -811,7 +811,7 @@ function vLogin() {
 let PROV = null;
 const proveedores = async () => { if (PROV) return PROV; try { const r = await fetch(CFG.supabaseUrl + '/auth/v1/settings', { headers: { apikey: CFG.supabaseKey } }); PROV = (await r.json()).external || null; } catch { PROV = null; } return PROV; };
 const OBJETIVOS = [['bienestar', 'Bienestar'], ['longevidad', 'Longevidad'], ['estetica', 'Estética'], ['deporte', 'Rendimiento deportivo'], ['dolores', 'Dolores / lesiones']];
-const CONOCIO = [['recomendacion', 'Me lo recomendaron'], ['google', 'Búsqueda en Google'], ['local', 'Pasé por el local'], ['profesional', 'Médico / profesional'], ['anuncio_instagram', 'Anuncio de Instagram'], ['anuncio_facebook', 'Anuncio de Facebook'], ['anuncio_google', 'Anuncio de Google'], ['instagram', 'Seguido en Instagram'], ['otro', 'Otro']];
+const CONOCIO = [['recomendacion', 'Me lo recomendaron'], ['instagram', 'Seguido en Instagram'], ['google', 'Búsqueda en Google'], ['local', 'Pasé por el local'], ['profesional', 'Médico / profesional'], ['anuncio_instagram', 'Anuncio de Instagram'], ['anuncio_facebook', 'Anuncio de Facebook'], ['anuncio_google', 'Anuncio de Google'], ['otro', 'Otro']];
 const edadDe = f => { if (!f) return ''; const h = E.parse(today()), n = E.parse(f); let a = h.getFullYear() - n.getFullYear(); if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) a--; return a; };
 const PF = [['full', 'Nombre completo', 'text', 'name'], ['birth', 'Fecha de nacimiento', 'date', 'bday'], ['email', 'Mail', 'email', 'email'], ['phone', 'Celular', 'tel', 'tel']];
 function pfErrors(c) {
