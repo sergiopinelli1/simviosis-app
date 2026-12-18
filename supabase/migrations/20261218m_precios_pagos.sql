@@ -32,6 +32,6 @@ insert into public.precios (id, monto, promo) values
   ('m-luz-3', 110000, 90000), ('m-luz-5', 140000, 120000), ('m-crio-3', 110000, 90000), ('m-crio-5', 140000, 120000),
   ('m-botas-3', 110000, 90000), ('m-botas-5', 140000, 120000), ('m-sauna-3', 110000, 90000), ('m-sauna-5', 140000, null),
   ('m-contraste-3', 140000, 110000), ('m-contraste-5', null, null),
-  ('t-hiper', 85000, null), ('t-hiperlarga', 110500, null), ('t-luz', 40000, null), ('t-sauna', 40000, null), ('t-botas', 40000, null),
+  ('t-hiper', 85000, null), ('t-hiperlarga', 100000, null), ('t-luz', 40000, null), ('t-sauna', 40000, null), ('t-botas', 40000, null),
   ('t-crio', 40000, null), ('t-contraste', 40000, null), ('pd-cam', null, null), ('pd-cam-c', null, null), ('pd', null, null), ('pd-c', null, null)
 on conflict (id) do nothing;

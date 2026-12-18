@@ -766,6 +766,11 @@ insert into public.precios (id, monto, promo) values
   ('m-luz-3', 110000, 90000), ('m-luz-5', 140000, 120000), ('m-crio-3', 110000, 90000), ('m-crio-5', 140000, 120000),
   ('m-botas-3', 110000, 90000), ('m-botas-5', 140000, 120000), ('m-sauna-3', 110000, 90000), ('m-sauna-5', 140000, null),
   ('m-contraste-3', 140000, 110000), ('m-contraste-5', null, null),
-  ('t-hiper', 85000, null), ('t-hiperlarga', 110500, null), ('t-luz', 40000, null), ('t-sauna', 40000, null), ('t-botas', 40000, null),
+  ('t-hiper', 85000, null), ('t-hiperlarga', 100000, null), ('t-luz', 40000, null), ('t-sauna', 40000, null), ('t-botas', 40000, null),
   ('t-crio', 40000, null), ('t-contraste', 40000, null), ('pd-cam', null, null), ('pd-cam-c', null, null), ('pd', null, null), ('pd-c', null, null)
 on conflict (id) do nothing;
+-- Precios de Sergio 18/12: pass day $80.000 / con cámara $160.000; toallón $3.500 por día y $40.000 por mes.
+insert into public.precios (id, monto) values ('pd', 80000), ('pd-c', 80000), ('pd-cam', 160000), ('pd-cam-c', 160000), ('toallon-dia', 3500), ('toallon-mes', 40000)
+on conflict (id) do update set monto = excluded.monto, actualizado_at = now();
+-- El toallón sí lo ven los clientes ("Antes de venir", Sergio 18/12); los precios de terapias siguen siendo solo del host.
+create policy "clientes ven el toallon" on public.precios for select using (auth.uid() is not null and id like 'toallon-%');

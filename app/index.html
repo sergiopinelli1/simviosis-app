@@ -178,7 +178,7 @@ input.bad{border-color:#E43A22!important}
 nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbadge{position:static;margin-left:6px}
 .segrow summary{list-style:none;cursor:pointer;padding:6px 0}.segrow summary::-webkit-details-marker{display:none}.goal.sm2{padding:6px 12px;font-size:13px}
 .bk.dim{opacity:.5}
-.pin{width:104px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;text-align:right;background:#fff}.pin.cap{font-size:10px;text-align:right;padding:0 10px}.xlist{margin-top:4px}.xtab{display:none}body.desk .xtab{display:block}body.desk .xlist{display:none}.xtab{overflow-x:auto;margin:8px -4px 0}.xtab table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.xtab th,.xtab td{text-align:right;padding:6px 6px;border-bottom:1px solid var(--line)}.xtab th:first-child,.xtab td:first-child{text-align:left;white-space:normal;min-width:110px}.xtab th{font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.ins{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.ins:last-child{border-bottom:0}.tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:var(--soft);border-radius:8px;padding:2px 7px;margin:2px 4px 0 0}
+.pin{width:104px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;text-align:right;background:#fff}.pin.cap{font-size:10px;text-align:right;padding:0 10px}.rul{margin:0;padding-left:18px}.rul li{padding:4px 0;font-size:14px;line-height:1.45}.xlist{margin-top:4px}.xtab{display:none}body.desk .xtab{display:block}body.desk .xlist{display:none}.xtab{overflow-x:auto;margin:8px -4px 0}.xtab table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.xtab th,.xtab td{text-align:right;padding:6px 6px;border-bottom:1px solid var(--line)}.xtab th:first-child,.xtab td:first-child{text-align:left;white-space:normal;min-width:110px}.xtab th{font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.ins{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.ins:last-child{border-bottom:0}.tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:var(--soft);border-radius:8px;padding:2px 7px;margin:2px 4px 0 0}
 .tblv{margin-top:14px}.tblv table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tblv th,.tblv td{text-align:left;padding:4px;border-bottom:1px solid var(--line)}
 .blrow{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:end;margin-top:10px}.blrow .f{margin:0}.blrow .wide{grid-column:1 / 3}.blrow .x{height:44px;border:0;background:var(--soft);border-radius:50%;font-size:18px}
 .blok{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.blok.no{color:#E43A22}.st.pend{background:#1756E6;color:#fff}
@@ -434,7 +434,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.16';
+const BUILD = '1.17';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -472,7 +472,7 @@ async function load() {
     isHost ? q(sb.from('hosts').select('*').order('created_at')) : Promise.resolve([]),
     q(sb.from('espera').select('*').gte('fecha', t).order('fecha')).catch(() => []) ]);
   const mine = cl.find(c => c.user_id === user.id);
-  const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [[], []];
+  const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*').like('id', 'toallon-%')).catch(() => []), []];
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
   const firstHost = isHost && !S.isHost;
@@ -558,6 +558,17 @@ function doseData() {
   for (const x of S.log.filter(x => x.client === c.id)) ev.push({ k: x.k, date: x.date, min: Math.round(x.secs / 60) });
   return ev;
 }
+// Reglas e higiene del lugar (Sergio 18/12). El único precio que ve el cliente es el del toallón.
+const REGLAS_BTN = `<button class="opt" id="reglasGo" style="margin-top:14px"><div class="row sp"><b>Antes de venir</b><span class="cap">Leer</span></div><div class="mute xs">Reglas e higiene, qué traer y servicio de toallón.</div></button>`;
+function vReglas() {
+  const td = precio('toallon-dia') ?? 3500, tm = precio('toallon-mes') ?? 40000, li = l => `<ul class="rul">${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  return `<button class="link" id="reglasBack">← Inicio</button><h1>antes de venir</h1><p class="mute sm" style="margin-top:0">Guatemala 5779, Palermo. Se ingresa únicamente con reserva y turno.</p>
+    <h2 class="cap">Higiene</h2><div class="card">${li(['Las terapias se hacen <b>sin maquillaje ni cremas corporales</b>: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.', 'Podés ducharte en el lugar (la ducha está incluida en todos los servicios) o traer productos desmaquillantes.'])}</div>
+    <h2 class="cap">Qué traer</h2><div class="card">${li(['Traje de baño, bikini o conjunto deportivo.', 'Un par de ojotas.'])}</div>
+    <h2 class="cap">Servicio de toallón</h2><div class="card">${li(['Las sesiones sueltas y el pass day incluyen toalla o bata.', 'Las membresías y protocolos no la incluyen: podés traer la tuya o sumar el toallón.'])}<div class="ntiles" style="margin-top:6px"><div class="ntile"><span class="cap mute">Por día</span><b style="font-size:22px">${plata(td)}</b></div><div class="ntile"><span class="cap mute">Por mes</span><b style="font-size:22px">${plata(tm)}</b><span class="mute xs">se abona por mes e incluye todas tus sesiones</span></div></div></div>
+    <h2 class="cap">Cámara hiperbárica</h2><div class="card">${li(['Podés entrar vestido, <b>sin calzado</b> y sin objetos punzantes: collares, anillos, relojes, hebillas.', 'Podés entrar con el celular, otros dispositivos o un libro.'])}</div>
+    <h2 class="cap">Importante</h2><div class="card">${li(['La primera vez firmás un consentimiento con declaración jurada de que tenés apto médico o electrocardiograma con indicación médica cardiovascular.', 'Cada terapia tiene un tiempo definido para que haga efecto. En los protocolos no se hacen todas las terapias el mismo día: el estímulo se distribuye en la semana.', 'Nuestro equipo configura y maneja los equipos. Cuando te familiarices con las terapias, decidís si lo configurás vos o si te seguimos asistiendo.'])}</div>`;
+}
 function vEvolucion() {
   const ev = doseData(), wk0 = E.weekKey(today()), N = 8, weeks = [];
   for (let i = N - 1; i >= 0; i--) weeks.push(addDays(wk0, -7 * i));
@@ -637,6 +648,7 @@ function pushCard() {
 }
 function vInicio() {
   if (ui.evo) return vEvolucion();
+  if (ui.reglas) return vReglas();
   const c = me(), d = today();
   const used = E.weekUsed(S, c.id, d), wk = c.plan ? wkOf(c) : 3, left = overdue(c) ? 0 : Math.max(0, wk - used);
   const mine = S.bookings.filter(b => b.client === c.id && b.status === 'reservado' && (b.date > d || (b.date === d && b.end > nowMin()))).sort((a, b) => (a.date + E.hhmm(a.start)).localeCompare(b.date + E.hhmm(b.start)));
@@ -649,7 +661,7 @@ function vInicio() {
   else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés.</div><button class="btn" style="background:#fff;color:#000" data-go="registro">Ir al registro</button></div>
     <h2 class="cap">Hacete socio</h2>${planCards(ui.pick, false)}<button class="btn" id="pickGo" ${ui.pick && ui.pick !== 'sueltas' ? '' : 'disabled'}>Pedir el alta</button>`;
   if (!S.hasHosts) h += `<div class="card"><span class="cap mute">Primera vez</span><div style="font-weight:600">¿Sos el dueño de Simviosis?</div><div class="mute xs">Activá el panel de host con esta cuenta. Solo funciona una vez: después los hosts se suman desde Equipo.</div><button class="btn" id="ownerGo">Activar panel de host</button></div>`;
-  if (c.pending || c.guest) return h + '';
+  if (c.pending || c.guest) return h + REGLAS_BTN;
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles esta semana</div></div></div>
@@ -662,7 +674,7 @@ function vInicio() {
       <button class="opt" data-go="registro" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
   }
   if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + bl.map(b => `<div class="row sp" style="padding:6px 0"><div><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(st => st.label + ' ' + st.min + '′').join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', 'class="steps" style="margin:0;width:64px"')}</div>`).join('') + '</div>'; }
-  h += `<button class="opt" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
+  h += `<button class="opt" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>` + REGLAS_BTN;
   const cr = myCredits(c.id);
   if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Vienen con tu protocolo o las guardaste de un bloque. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
   const ws = S.wait.filter(w => w.client === c.id);
@@ -924,7 +936,7 @@ function vCliente(id) {
         : '';
       h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. Si es socio de hace más tiempo, poné la fecha en que empezó: cuenta para la fidelización y no toca el vencimiento.</p>`;
       h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
-        <label class="f" style="margin-top:0">Monto cobrado<input id="cmonto" type="number" inputmode="numeric" min="0" step="1000" value="${ui.monto ?? precio(c.plan) ?? ''}" placeholder="Sin precio cargado"></label>
+        <label class="f" style="margin-top:0">Monto cobrado<input id="cmonto" type="number" inputmode="numeric" min="0" step="1000" value="${ui.monto ?? precio(c.plan) ?? ''}" placeholder="Sin precio cargado"></label>${precio('toallon-mes') ? `<button class="link sm" data-toallon="1" style="margin:-4px 0 10px">+ Toallón del mes (${plata(precio('toallon-mes'))})</button>` : ''}
         <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su fecha</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">30 días más desde su vencimiento (${nice(c.nextPay)}).</div></button>
         ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">Los 30 días corren desde hoy.</div></button>` : ''}
         <p class="note">Primero revisá el monto y después tocá una opción, solo cuando paga: suma 30 días más y guarda el cobro para tus números.</p>`;
@@ -1365,6 +1377,7 @@ function vPrecios() {
   h += `<h2 class="cap">Membresía por terapia</h2><div class="card">${cab(1)}${MEMBS().map(([n, l]) => l.map(([k, c]) => fila(k, n + ' · ' + c.weekly + 'x semana', 1)).join('')).join('')}</div>`;
   h += `<h2 class="cap">Terapias sueltas</h2><div class="card">${cab(0)}${E.SUELTAS.map(t => fila(t.id, t.name + ' · ' + t.steps.reduce((a, x) => a + x.min, 0) + ' min', 0)).join('')}<p class="mute xs" style="margin-bottom:0">Varias terapias juntas se cobran como la suma de cada una.</p></div>`;
   h += `<h2 class="cap">Pass day</h2><div class="card">${cab(0)}${E.PASES.map(t => fila(t.id, t.name, 0)).join('')}</div>`;
+  h += `<h2 class="cap">Toallón</h2><div class="card">${cab(0)}${fila('toallon-dia', 'Toallón por día', 0)}${fila('toallon-mes', 'Toallón por mes', 0)}<p class="mute xs" style="margin-bottom:0">Estos dos los ven los clientes en "Antes de venir" (los de terapias no). Usá "+ Toallón del mes" al registrar el pago para sumarlo al cobro.</p></div>`;
   return h + '<p class="mute xs">"1er mes": precio de promoción del primer mes. Se usa al dar de alta; las renovaciones usan el precio normal.</p>';
 }
 // ---------- Facturación (con los precios cargados) ----------
@@ -1471,7 +1484,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -1574,6 +1587,8 @@ document.addEventListener('click', e => {
   if (t.id === 'pushHostOff') return pushHostOff();
   if (t.id === 'pushOff') return pushOff();
   if (t.id === 'pushNo') { localStorage.setItem('simviosis-push-no', '1'); return render(); }
+  if (t.id === 'reglasGo') { ui.reglas = true; render(); scrollTo(0, 0); return; }
+  if (t.id === 'reglasBack') { ui.reglas = false; render(); scrollTo(0, 0); return; }
   if (t.id === 'evoGo') { ui.evo = true; if (!ui.allMine) loadMine(); render(); scrollTo(0, 0); return; }
   if (t.id === 'evoBack') { ui.evo = false; render(); scrollTo(0, 0); return; }
   if (t.id === 'histGo') { ui.histOn = true; ui.allMine = null; render(); scrollTo(0, 0); loadMine(); return; }
@@ -1609,6 +1624,7 @@ document.addEventListener('click', e => {
   if (ds.renew) { const c = S.clients.find(x => x.id === ui.cli), d = ds.renew, mv = $('#cmonto') ? $('#cmonto').value : '', m = mv === '' ? null : Math.max(0, Math.round(+mv)); ui.monto = null;
     return act(async () => { await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m })); }, 'Pago registrado' + (m != null ? ' (' + plata(m) + ')' : '') + ': habilitado hasta el ' + nice(d)); }
   if (ds.delpago) { if (ui.confirmPago !== ds.delpago) { ui.confirmPago = ds.delpago; return toast('Tocá ✕ otra vez para borrar el pago'); } ui.confirmPago = null; return act(() => q(sb.from('pagos').delete().eq('id', ds.delpago)), 'Pago borrado'); }
+  if (ds.toallon) { const el = $('#cmonto'); ui.monto = String((+el.value || 0) + precio('toallon-mes')); return render(true); }
   if (ds.precio) { ui.precios = true; render(); return scrollTo(0, 0); }
 });
 document.addEventListener('change', e => {
