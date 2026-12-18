@@ -472,7 +472,7 @@ async function load() {
     isHost ? q(sb.from('hosts').select('*').order('created_at')) : Promise.resolve([]),
     q(sb.from('espera').select('*').gte('fecha', t).order('fecha')).catch(() => []) ]);
   const mine = cl.find(c => c.user_id === user.id);
-  const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [[], []];
+  const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*').like('id', 'toallon-%')).catch(() => []), []];
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
   const firstHost = isHost && !S.isHost;
@@ -558,14 +558,14 @@ function doseData() {
   for (const x of S.log.filter(x => x.client === c.id)) ev.push({ k: x.k, date: x.date, min: Math.round(x.secs / 60) });
   return ev;
 }
-// Reglas e higiene del lugar (Sergio 18/12). Sin precios: el cliente no ve ningún cargo.
+// Reglas e higiene del lugar (Sergio 18/12). El único precio que ve el cliente es el del toallón.
 const REGLAS_BTN = `<button class="opt" id="reglasGo" style="margin-top:14px"><div class="row sp"><b>Antes de venir</b><span class="cap">Leer</span></div><div class="mute xs">Reglas e higiene, qué traer y servicio de toallón.</div></button>`;
 function vReglas() {
-  const li = l => `<ul class="rul">${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const td = precio('toallon-dia') ?? 3500, tm = precio('toallon-mes') ?? 40000, li = l => `<ul class="rul">${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
   return `<button class="link" id="reglasBack">← Inicio</button><h1>antes de venir</h1><p class="mute sm" style="margin-top:0">Guatemala 5779, Palermo. Se ingresa únicamente con reserva y turno.</p>
     <h2 class="cap">Higiene</h2><div class="card">${li(['Las terapias se hacen <b>sin maquillaje ni cremas corporales</b>: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.', 'Podés ducharte en el lugar (la ducha está incluida en todos los servicios) o traer productos desmaquillantes.'])}</div>
     <h2 class="cap">Qué traer</h2><div class="card">${li(['Traje de baño, bikini o conjunto deportivo.', 'Un par de ojotas.'])}</div>
-    <h2 class="cap">Toalla o bata</h2><div class="card">${li(['Las sesiones sueltas y el pass day incluyen toalla o bata.', 'Las membresías y protocolos no la incluyen: podés traer la tuya o sumar el servicio de toallón por día o por mes. Consultá en recepción.'])}</div>
+    <h2 class="cap">Servicio de toallón</h2><div class="card">${li(['Las sesiones sueltas y el pass day incluyen toalla o bata.', 'Las membresías y protocolos no la incluyen: podés traer la tuya o sumar el toallón.'])}<div class="ntiles" style="margin-top:6px"><div class="ntile"><span class="cap mute">Por día</span><b style="font-size:22px">${plata(td)}</b></div><div class="ntile"><span class="cap mute">Por mes</span><b style="font-size:22px">${plata(tm)}</b><span class="mute xs">se abona por mes e incluye todas tus sesiones</span></div></div></div>
     <h2 class="cap">Cámara hiperbárica</h2><div class="card">${li(['Podés entrar vestido, <b>sin calzado</b> y sin objetos punzantes: collares, anillos, relojes, hebillas.', 'Podés entrar con el celular, otros dispositivos o un libro.'])}</div>
     <h2 class="cap">Importante</h2><div class="card">${li(['La primera vez firmás un consentimiento con declaración jurada de que tenés apto médico o electrocardiograma con indicación médica cardiovascular.', 'Cada terapia tiene un tiempo definido para que haga efecto. En los protocolos no se hacen todas las terapias el mismo día: el estímulo se distribuye en la semana.', 'Nuestro equipo configura y maneja los equipos. Cuando te familiarices con las terapias, decidís si lo configurás vos o si te seguimos asistiendo.'])}</div>`;
 }
@@ -1377,7 +1377,7 @@ function vPrecios() {
   h += `<h2 class="cap">Membresía por terapia</h2><div class="card">${cab(1)}${MEMBS().map(([n, l]) => l.map(([k, c]) => fila(k, n + ' · ' + c.weekly + 'x semana', 1)).join('')).join('')}</div>`;
   h += `<h2 class="cap">Terapias sueltas</h2><div class="card">${cab(0)}${E.SUELTAS.map(t => fila(t.id, t.name + ' · ' + t.steps.reduce((a, x) => a + x.min, 0) + ' min', 0)).join('')}<p class="mute xs" style="margin-bottom:0">Varias terapias juntas se cobran como la suma de cada una.</p></div>`;
   h += `<h2 class="cap">Pass day</h2><div class="card">${cab(0)}${E.PASES.map(t => fila(t.id, t.name, 0)).join('')}</div>`;
-  h += `<h2 class="cap">Toallón</h2><div class="card">${cab(0)}${fila('toallon-dia', 'Toallón por día', 0)}${fila('toallon-mes', 'Toallón por mes', 0)}<p class="mute xs" style="margin-bottom:0">Usá "+ Toallón del mes" al registrar el pago para sumarlo al cobro.</p></div>`;
+  h += `<h2 class="cap">Toallón</h2><div class="card">${cab(0)}${fila('toallon-dia', 'Toallón por día', 0)}${fila('toallon-mes', 'Toallón por mes', 0)}<p class="mute xs" style="margin-bottom:0">Estos dos los ven los clientes en "Antes de venir" (los de terapias no). Usá "+ Toallón del mes" al registrar el pago para sumarlo al cobro.</p></div>`;
   return h + '<p class="mute xs">"1er mes": precio de promoción del primer mes. Se usa al dar de alta; las renovaciones usan el precio normal.</p>';
 }
 // ---------- Facturación (con los precios cargados) ----------
