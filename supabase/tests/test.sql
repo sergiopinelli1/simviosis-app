@@ -206,4 +206,14 @@ select igual((select count(*)::int from pagos), 0, 'cliente no ve pagos');
 select falla($$ insert into pagos (monto) values (1) $$, 'row-level security');
 reset role;
 select igual((select monto from precios where id = 't-luz'), 41000, 'precio editado');
+-- textos editables: todos leen, solo el host edita
+select como('ana@test.com'); set role authenticated;
+select igual((select count(*)::int from textos where id = 'antes_de_venir'), 1, 'cliente lee antes de venir');
+update textos set contenido = 'x' where id = 'antes_de_venir';
+reset role;
+select igual((select left(contenido, 9) from textos where id = 'antes_de_venir'), 'Guatemala'::text, 'cliente no edita textos');
+select como('sergio@test.com'); set role authenticated;
+update textos set contenido = '# Nuevo' where id = 'antes_de_venir';
+reset role;
+select igual((select contenido from textos where id = 'antes_de_venir'), '# Nuevo'::text, 'host edita textos');
 \echo TODAS LAS PRUEBAS PASARON
