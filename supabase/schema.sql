@@ -64,6 +64,7 @@ create table public.clientes (
   objetivos text[] check (objetivos <@ array['bienestar', 'longevidad', 'estetica', 'deporte', 'dolores']::text[]),
   como_nos_conocio text check (como_nos_conocio in ('recomendacion', 'publicacion_instagram', 'instagram', 'ia', 'google', 'local', 'profesional', 'anuncio_instagram', 'anuncio_facebook', 'anuncio_google', 'otro')),
   como_nos_conocio_otro text,
+  sexo text check (sexo in ('hombre', 'mujer')),
   acepto_terminos_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -254,7 +255,8 @@ language sql stable security definer set search_path = public as $$ select exist
 
 -- ---------- Cliente: sus propios datos ----------
 create or replace function public.guardar_mis_datos(p_nombre text, p_nacimiento date, p_celular text,
-  p_objetivos text[] default null, p_acepta boolean default null, p_conocio text default null, p_conocio_otro text default null)
+  p_objetivos text[] default null, p_acepta boolean default null, p_conocio text default null, p_conocio_otro text default null,
+  p_sexo text default null)
 returns public.clientes
 language plpgsql security definer set search_path = public as $$
 declare c clientes;
@@ -267,9 +269,11 @@ begin
   if p_nacimiento > current_date or p_nacimiento < current_date - interval '110 years' then
     raise exception 'Revisá la fecha de nacimiento';
   end if;
+  if p_sexo is not null and p_sexo not in ('hombre', 'mujer') then raise exception 'Sexo inválido'; end if;
   update clientes set nombre = trim(p_nombre), fecha_nacimiento = p_nacimiento,
     edad = extract(year from age(current_date, p_nacimiento))::int,
     celular = trim(p_celular), objetivos = p_objetivos, como_nos_conocio = p_conocio,
+    sexo = coalesce(p_sexo, sexo),
     como_nos_conocio_otro = case when p_conocio = 'otro' then left(trim(p_conocio_otro), 120) end,
     acepto_terminos_at = case when p_acepta then coalesce(acepto_terminos_at, now()) else acepto_terminos_at end
   where user_id = auth.uid() returning * into c;
