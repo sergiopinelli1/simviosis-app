@@ -42,7 +42,9 @@ select falla($$ select guardar_mis_datos('', '1995-01-01', '11', array['bienesta
 select falla($$ select guardar_mis_datos('Bob Pérez', '1995-01-01', '11 5555', array[]::text[]) $$, 'Completá');
 select falla($$ select guardar_mis_datos('Bob Pérez', '1995-01-01', '11 5555', array['bienestar'], true) $$, 'Completá');
 select falla($$ select guardar_mis_datos('Bob Pérez', '1995-01-01', '11 5555', array['bienestar'], true, 'otro') $$, 'Completá');
-select guardar_mis_datos('Bob Pérez', '1995-01-01', '11 5555', array['bienestar', 'dolores'], true, 'otro', 'Un amigo del club');
+select falla($$ select guardar_mis_datos('Bob Pérez', '1995-01-01', '11 5555', array['bienestar'], true, 'google', null, 'x') $$, 'Sexo inválido');
+select guardar_mis_datos('Bob Pérez', '1995-01-01', '11 5555', array['bienestar', 'dolores'], true, 'otro', 'Un amigo del club', 'hombre');
+select igual((select sexo from clientes where email = 'bob@test.com'), 'hombre'::text, 'sexo guardado');
 select elegir_alta('sueltas');
 select igual((select estado from clientes), 'pendiente', 'bob pendiente');
 update clientes set estado = 'activo';

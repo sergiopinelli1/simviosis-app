@@ -424,14 +424,14 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.9.2';
+const BUILD = '1.9.3';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
-const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], found: r.como_nos_conocio || '', foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
+const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
   plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null,
-  complete: !!(full && r.fecha_nacimiento && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
+  complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos });
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
 const errMsg = e => { const m = (e && (e.message || e.error_description || e.msg)) || '';
@@ -853,7 +853,7 @@ function vCliente(id) {
     const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
     if (c.pending) h += `<div class="card"><span class="cap mute">Pidió el alta</span><div style="font-weight:600">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><button class="btn" data-approve="${c.id}">Aprobar y habilitar</button><p class="note">O elegí otro protocolo abajo.</p></div>`;
     if (off && !c.pending) h += `<div class="warn"><b>Todavía no está habilitado.</b> Se registró desde la app pero nadie le dio el alta, por eso no se le pueden dar turnos.<button class="btn" data-enable="${c.id}">Habilitar para terapias sueltas</button></div><p class="note">O elegí un protocolo o membresía abajo.</p>`;
-    h += `<p class="mute sm" style="margin:0">${esc(c.email || '')}${c.phoneFull ? ' · ' + esc(c.phoneFull) : ''}${c.age !== '' ? ' · ' + esc(c.age) + ' años' : ''}${(c.goals || []).length ? ' · Objetivo: ' + c.goals.map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', ') : ''}${c.found ? ' · Nos conoció: ' + (c.found === 'otro' && c.foundOther ? c.foundOther : (CONOCIO.find(o => o[0] === c.found) || [c.found, c.found])[1]) : ''}${abs ? ' · ' + abs + ' ausente' + (abs > 1 ? 's' : '') : ''}</p>`;
+    h += `<p class="mute sm" style="margin:0">${esc(c.email || '')}${c.phoneFull ? ' · ' + esc(c.phoneFull) : ''}${c.sex ? ' · ' + (c.sex === 'mujer' ? 'Mujer' : 'Hombre') : ''}${c.age !== '' ? ' · ' + esc(c.age) + ' años' : ''}${(c.goals || []).length ? ' · Objetivo: ' + c.goals.map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', ') : ''}${c.found ? ' · Nos conoció: ' + (c.found === 'otro' && c.foundOther ? c.foundOther : (CONOCIO.find(o => o[0] === c.found) || [c.found, c.found])[1]) : ''}${abs ? ' · ' + abs + ' ausente' + (abs > 1 ? 's' : '') : ''}</p>`;
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
       h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
@@ -1020,6 +1020,7 @@ function vLogin() {
 // Qué accesos (Google / Apple) están activados en Supabase.
 let PROV = null;
 const proveedores = async () => { if (PROV) return PROV; try { const r = await fetch(CFG.supabaseUrl + '/auth/v1/settings', { headers: { apikey: CFG.supabaseKey } }); PROV = (await r.json()).external || null; } catch { PROV = null; } return PROV; };
+const SEXOS = [['hombre', 'Hombre'], ['mujer', 'Mujer']];
 const OBJETIVOS = [['bienestar', 'Bienestar'], ['longevidad', 'Longevidad'], ['estetica', 'Estética'], ['deporte', 'Rendimiento deportivo'], ['dolores', 'Dolores / lesiones']];
 const CONOCIO = [['recomendacion', 'Me lo recomendaron'], ['publicacion_instagram', 'Publicación en Instagram'], ['instagram', 'Vi a una persona que sigo en Instagram'], ['ia', 'Le pregunté a la IA'], ['google', 'Búsqueda en Google'], ['local', 'Pasé por el local'], ['profesional', 'Médico / profesional'], ['anuncio_instagram', 'Anuncio de Instagram'], ['anuncio_facebook', 'Anuncio de Facebook'], ['anuncio_google', 'Anuncio de Google'], ['otro', 'Otro']];
 const PAISES = [['+54', 'AR'], ['+598', 'UY'], ['+55', 'BR'], ['+56', 'CL'], ['+595', 'PY'], ['+591', 'BO'], ['+51', 'PE'], ['+57', 'CO'], ['+58', 'VE'], ['+593', 'EC'], ['+52', 'MX'], ['+1', 'US'], ['+34', 'ES'], ['+39', 'IT'], ['+33', 'FR'], ['+49', 'DE'], ['+44', 'UK'], ['+972', 'IL']];
@@ -1032,6 +1033,7 @@ function pfErrors(c) {
   const e = {};
   if (!String(c.full || '').trim().includes(' ')) e.full = 'Escribí nombre y apellido';
   const a = edadDe(c.birth); if (!c.birth || !(a >= 12 && a <= 100)) e.birth = 'Elegí tu fecha de nacimiento';
+  if (!c.sex) e.sex = 'Elegí una opción';
   if (!(c.goals || []).length) e.goals = 'Elegí al menos uno';
   if (!c.found) e.found = 'Elegí una opción';
   else if (c.found === 'otro' && !String(c.foundOther || '').trim()) e.found = 'Contanos cómo nos conociste';
@@ -1042,6 +1044,7 @@ function pfErrors(c) {
 function pfFields(c, show) {
   const er = show ? pfErrors(c) : {};
   return PF.map(([k, l, t, ac]) => k === 'phone' ? `<label class="f">${l} *<span class="tel"><select data-cc aria-label="Código de país">${PAISES.map(([cc, n]) => `<option value="${cc}" ${(c.cc || '+54') === cc ? 'selected' : ''}>${n} ${cc}</option>`).join('')}</select><input data-pf="phone" type="tel" autocomplete="tel-national" value="${esc(c.phone ?? '')}" class="${er.phone ? 'bad' : ''}" placeholder="11 5555 5555" required></span>${er.phone ? `<span class="err">${er.phone}</span>` : ''}</label>` : `<label class="f">${l} *<input data-pf="${k}" type="${t}" autocomplete="${ac}" value="${esc(c[k] ?? '')}" class="${er[k] ? 'bad' : ''}" ${k === 'email' ? 'disabled' : 'required'} ${k === 'birth' ? `max="${today()}"` : ''}>${er[k] ? `<span class="err">${er[k]}</span>` : ''}</label>`).join('')
+    + `<div class="f"><span>Sexo *</span><div class="goals">${SEXOS.map(([v, l]) => `<button type="button" class="goal ${c.sex === v ? 'on' : ''}" data-sex="${v}">${l}</button>`).join('')}</div>${er.sex ? `<span class="err">${er.sex}</span>` : ''}</div>`
     + `<div class="f"><span>¿Cuál es tu objetivo? *</span><div class="goals">${OBJETIVOS.map(([v, l]) => `<button type="button" class="goal ${(c.goals || []).includes(v) ? 'on' : ''}" data-goal="${v}">${l}</button>`).join('')}</div>${er.goals ? `<span class="err">${er.goals}</span>` : ''}</div>`
     + `<div class="f"><span>¿Cómo nos conociste? *</span><div class="goals">${CONOCIO.map(([v, l]) => `<button type="button" class="goal ${c.found === v ? 'on' : ''}" data-found="${v}">${l}</button>`).join('')}</div>${c.found === 'otro' ? `<input data-pf="foundOther" class="otro" value="${esc(c.foundOther || '')}" placeholder="Contanos cómo" maxlength="120">` : ''}${er.found ? `<span class="err">${er.found}</span>` : ''}</div>`;
 }
@@ -1136,7 +1139,7 @@ document.addEventListener('click', e => {
   if (t.id === 'tmSave') { const secs = Math.round(tmSecs()), k = ui.lk || 'sauna'; if (secs < 5) { ui.tm = null; toast('Muy corto, no se guardó'); return render(true); } const n = new Date(); ui.tm = null; return act(() => q(sb.from('registros').insert({ cliente_id: S.me, terapia: k, fecha: today(), hora: n.getHours() * 60 + n.getMinutes(), segundos: secs, temperatura: TEMPS[k] ? { ...tempOf(k) } : null })), logName(k) + ' guardada: ' + mmss(secs)); }
   if (ds.dellog) return act(() => q(sb.from('registros').delete().eq('id', ds.dellog)), 'Registro borrado');
   if (t.id === 'profile') { ui.prof = true; return render(true); }
-  if (t.id === 'closeSheet') { const c = me(); if (Object.keys(pfErrors(c)).length) return toast('Completá todos los datos'); ui.prof = false; ui.confirmAcc = false; return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c) })), 'Datos guardados'); }
+  if (t.id === 'closeSheet') { const c = me(); if (Object.keys(pfErrors(c)).length) return toast('Completá todos los datos'); ui.prof = false; ui.confirmAcc = false; return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c) })), 'Datos guardados'); }
   if (t.id === 'delAcc') { if (!ui.confirmAcc) { ui.confirmAcc = true; return render(true); } ui.prof = false; ui.confirmAcc = false; return act(async () => { await q(sb.rpc('borrar_mi_cuenta')); await sb.auth.signOut(); }, 'Tu cuenta y tus datos se borraron'); }
   if (ds.auth) { ui.auth = ds.auth; return render(); }
   if (ds.login) return act(async () => { const on = await proveedores(); if (on && !on[ds.login]) { toast('Todavía no está activo. Por ahora entrá con tu mail.'); return; } const { error } = await sb.auth.signInWithOAuth({ provider: ds.login, options: { redirectTo: location.origin + location.pathname } }); if (error) throw error; });
@@ -1159,7 +1162,7 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'lnewgo') { const pw = $('#lnewpass').value; if (pw.length < 6) return toast('La contraseña tiene que tener al menos 6 caracteres');
     return act(async () => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; ui.newPass = false; }, 'Listo, ya tenés tu contraseña nueva'); }
-  if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c), p_acepta: true })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
+  if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c), p_acepta: true })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
   if (t.id === 'logout') { ui.prof = false; ui.auth = 'start'; ui.flow = null; ui.view = null; scrollTo(0, 0); return act(() => sb.auth.signOut()); }
   if (ds.bmode) { ui.blk.mode = ds.bmode; return render(true); }
   if (t.id === 'addDay') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: 'all', dia_entero: true, inicio: 0, fin: 1440, motivo: why || null })), 'Centro cerrado el ' + nice(k.date)); }
@@ -1202,6 +1205,7 @@ document.addEventListener('click', e => {
   if (ds.wdel) return act(() => q(sb.from('espera').delete().eq('id', ds.wdel)), 'Saliste de la lista de espera');
   if (ds.wfree) { const w = S.wait.find(x => x.id === ds.wfree), c = me(); ui.flow = { tab: planBlocks(c).some(o => o.id === w.offer) ? 'plan' : 'sueltas', offer: w.offer, skip: w.skip, date: w.date, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.found) { me().found = ds.found; return render(true); }
+  if (ds.sex) { me().sex = ds.sex; return render(true); }
   if (ds.goal) { const c = me(), g = new Set(c.goals || []); g.has(ds.goal) ? g.delete(ds.goal) : g.add(ds.goal); c.goals = [...g]; return render(true); }
   if (t.id === 'pushGo') return pushOn();
   if (t.id === 'pushHostGo') return pushHostOn();
