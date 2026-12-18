@@ -1,5 +1,6 @@
 // Recordatorio del turno de mañana como notificación de la app (Web Push).
 // - GET  → devuelve la clave pública VAPID (la genera la primera vez).
+// - POST {tipo:'reserva', turno} → avisa a los hosts que un cliente reservó.
 // - POST → lo llama pg_cron todos los días a las 18:00 (Argentina) con la
 //          clave de Vault en x-cron-key; avisa a cada cliente con turno mañana.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -40,6 +41,30 @@ Deno.serve(async (req) => {
   const { data: clave } = await db.rpc("recordatorios_clave");
   if (!clave || req.headers.get("x-cron-key") !== clave) return json({ error: "no autorizado" }, 401);
   webpush.setVapidDetails("mailto:contacto@simviosis.com", k.public_key, k.private_key);
+
+  // Aviso al host: un cliente reservó (lo llama el trigger avisar_reserva).
+  const body = await req.json().catch(() => ({}));
+  if (body?.tipo === "reserva" && body.turno) {
+    const { data: t } = await db.from("turnos").select("id, fecha, inicio, nombre, clientes(nombre, email)").eq("id", body.turno).maybeSingle();
+    if (!t) return json({ ok: false, motivo: "turno inexistente" });
+    // deno-lint-ignore no-explicit-any
+    const c: any = Array.isArray(t.clientes) ? t.clientes[0] : t.clientes;
+    const quien = (c?.nombre || "").trim() || (c?.email || "").split("@")[0] || "Un cliente";
+    const [yy, mm, d0] = t.fecha.split("-").map(Number);
+    const cuando = `${DIAS[new Date(Date.UTC(yy, mm - 1, d0)).getUTCDay()]} ${d0}/${mm} a las ${hora(t.inicio)} hs`;
+    const payload = JSON.stringify({ title: `Nueva reserva: ${quien}`, body: `${t.nombre} · ${cuando}`, tag: `reserva-${t.id}`, url: "./#host" });
+    const { data: hs } = await db.from("push_hosts").select("endpoint, p256dh, auth");
+    let enviados = 0;
+    for (const s of hs || []) {
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600 }); enviados++; }
+      catch (e) {
+        // deno-lint-ignore no-explicit-any
+        const code = (e as any)?.statusCode;
+        if (code === 404 || code === 410) await db.from("push_hosts").delete().eq("endpoint", s.endpoint);
+      }
+    }
+    return json({ ok: true, enviados });
+  }
 
   const fecha = manana();
   const { data: turnos, error } = await db.from("turnos")
