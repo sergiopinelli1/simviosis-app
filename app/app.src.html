@@ -243,7 +243,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.9.4';
+const BUILD = '1.9.5';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -952,6 +952,9 @@ function vNumeros() {
   let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada turno.</p>`;
   const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl.filter(c => c.pending || c.onb).length], ['Turnos próx. 7 días', n.prox]];
   h += `<div class="ntiles">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div>`;
+  // Crecimiento del mes: altas = membresías que empezaron este mes; bajas = vencieron este mes y no renovaron.
+  const mes = today().slice(0, 7), altas = cl.filter(c => c.plan && (c.start || '').slice(0, 7) === mes).length, bajas = cl.filter(c => overdue(c) && c.nextPay.slice(0, 7) === mes).length, neto = altas - bajas;
+  h += `<h2 class="cap">Este mes (${MESES[+mes.slice(5) - 1]})</h2><div class="ntiles" style="grid-template-columns:1fr 1fr 1fr;margin-top:0">${[['Altas', altas], ['Bajas', bajas], ['Crecimiento', (neto > 0 ? '+' : '') + neto]].map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div><p class="mute xs" style="margin:6px 0 0">Altas: membresías que empezaron este mes. Bajas: vencieron este mes y todavía no renovaron.</p>`;
   if (!n.total) return h + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>';
   h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
   const G = [['siempre', 'Vienen siempre', '75 % o más de sus sesiones', '#000'], ['aveces', 'A veces', 'entre 25 y 75 %', '#8a8a90'], ['nunca', 'Casi nunca', 'menos del 25 %', '#d4d4d8']], tot = n.medibles.length;
