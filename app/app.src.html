@@ -66,7 +66,9 @@ h2{font-size:20px;font-weight:600;margin:28px 0 10px}
 .tabs{display:flex;gap:8px;margin-top:14px;overflow-x:auto;padding-bottom:4px}
 .tabs button{flex:none;border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:8px 14px;font-weight:600;font-size:14px;min-height:40px}
 .tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.days{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scroll-snap-type:x mandatory;margin-top:8px}
+.days{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scroll-snap-type:x proximity;scroll-padding-left:2px;margin-top:8px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}.days::-webkit-scrollbar{display:none}
+.days button:last-child{margin-right:28px}
+.dnav{display:flex;justify-content:flex-end;gap:8px;margin-top:-2px}.dnav button{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);font-size:20px;line-height:1;color:var(--ink)}
 .days button{flex:none;scroll-snap-align:start;width:58px;border:1.5px solid var(--line);background:var(--bg);border-radius:18px;padding:8px 0;text-align:center;line-height:1.2}
 .days button b{display:block;font-size:20px;font-weight:600}
 .days button small{font-size:12px;color:var(--mute)}
@@ -193,7 +195,7 @@ input.bad{border-color:#E43A22!important}
 .desk .gridwrap{margin:10px 0 0;padding:0}
 .desk .ag-row{height:42px}.desk .ag-bar{height:33px;line-height:33px;font-size:12px}
 .desk .sheet{align-items:center}.desk .sheet>div{border-radius:28px;max-width:520px}
-.desk main>.bk,.desk main>.card,.desk main>.warn,.desk main>label.f,.desk main>.btn,.desk main>.opt,.desk main>.grid2,.desk main>.days,.desk main>.tabs,.desk main>p{max-width:760px}
+.desk main>.bk,.desk main>.card,.desk main>.warn,.desk main>label.f,.desk main>.btn,.desk main>.opt,.desk main>.grid2,.desk main>.days.short,.desk main>.tabs,.desk main>p{max-width:760px}
 .desk .toast{bottom:28px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -243,7 +245,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.9.6';
+const BUILD = '1.9.7';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -326,7 +328,7 @@ function flowOffer(f) {
   return { ...o, steps: o.steps.filter((_, i) => !skip.includes(i)), skipped: o.steps.filter((_, i) => skip.includes(i)) };
 }
 function dayStrip(sel, attr, ok) {
-  return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}" ${E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d)) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${MON[x.getMonth()]}</small></button>`; }).join('') + '</div>';
+  return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}" ${E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d)) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${MON[x.getMonth()]}</small></button>`; }).join('') + '</div>' + (desk() ? '<div class="dnav"><button data-dscroll="-1" aria-label="Días anteriores">‹</button><button data-dscroll="1" aria-label="Días siguientes">›</button></div>' : '');
 }
 function slotPicker(date, steps, sel, ignoreId) {
   if (!E.hours(date)) return '<p class="mute">Domingo cerrado.</p>';
@@ -959,7 +961,7 @@ function vNumeros() {
   const ant = n.socios.filter(c => c.start).map(c => ({ c, m: Math.max(0, (E.parse(today()) - E.parse(c.start)) / 864e5 / 30.44) })).sort((a, b) => b.m - a.m);
   if (ant.length) { const prom = ant.reduce((a, x) => a + x.m, 0) / ant.length, f1 = x => x.toFixed(1).replace('.', ',');
     h += `<div class="card"><span class="cap mute">Fidelización promedio</span><div style="font-size:28px;font-weight:600">${f1(prom)} meses</div><div class="mute sm">Hace cuánto ${ant.length === 1 ? 'es socio el único activo' : `son socios, en promedio, los ${ant.length} activos`}. El más antiguo: ${esc(ant[0].c.full || ant[0].c.name)}, ${f1(ant[0].m)} meses.</div><p class="mute xs" style="margin-bottom:0">Se cuenta desde el inicio de la membresía de cada uno. Para los socios de antes de la app, cargá en su ficha la fecha en que empezaron.</p></div>`; }
-  if (!n.total) return h + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>';
+  if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con los turnos de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay turnos pasados, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>';
   h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
   const G = [['siempre', 'Vienen siempre', '75 % o más de sus sesiones', '#000'], ['aveces', 'A veces', 'entre 25 y 75 %', '#8a8a90'], ['nunca', 'Casi nunca', 'menos del 25 %', '#d4d4d8']], tot = n.medibles.length;
   h += `<h2 class="cap">¿Cuántos vienen?</h2><div class="card">`;
@@ -974,8 +976,8 @@ function vNumeros() {
     + `<p class="mute xs" style="margin-bottom:0">Minutos usados sobre los minutos abiertos de cada equipo, sin contar días cerrados.</p></div>`;
   const fac = n.usadas ? n.incl / n.usadas : 0;
   h += `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card">`
-    + (fac > 1 ? `<div style="font-size:28px;font-weight:600">${fac.toFixed(1).replace('.', ',')}x</div><div class="mute sm">Como en un gimnasio: los socios usan ${pct(n.usadas / n.incl)} de lo que pagan, así que cada lugar de la agenda alcanza para vender ${fac.toFixed(1).replace('.', ',')} membresías sin que se llene.</div>` : `<div class="mute sm">Hoy los socios usan todas las sesiones que pagan: no hay margen para sobrevender.</div>`)
-    + (n.extra == null ? `<p class="mute sm" style="margin-top:14px">Para estimar cuántos socios más entran hacen falta más turnos (unos 20 en las últimas 4 semanas). Con pocos datos el número engaña.</p>` : '')
+    + (n.total < 20 ? `<div class="mute sm">Hoy los socios usan ${pct(n.usadas / Math.max(1, n.incl))} de lo que pagan, pero con ${n.total} turno${n.total > 1 ? 's' : ''} todavía es poco para sacar conclusiones.</div>` : fac > 1 ? `<div style="font-size:28px;font-weight:600">${fac.toFixed(1).replace('.', ',')}x</div><div class="mute sm">Como en un gimnasio: los socios usan ${pct(n.usadas / n.incl)} de lo que pagan, así que cada lugar de la agenda alcanza para vender ${fac.toFixed(1).replace('.', ',')} membresías sin que se llene.</div>` : `<div class="mute sm">Hoy los socios usan todas las sesiones que pagan: no hay margen para sobrevender.</div>`)
+    + (n.extra == null ? `<p class="mute sm" style="margin-top:14px">Para estimar cuántos socios más entran hacen falta unos 20 turnos en las últimas 4 semanas (hoy hay ${n.total}). Con pocos datos el número engaña.</p>` : '')
     + (n.extra === 0 ? `<div style="font-size:22px;font-weight:600;margin-top:14px">${n.cuello.k === 'hiper' ? 'La cámara' : n.cuello.r.short} ya está al ${pct(n.cuello.pct)}</div><div class="mute sm">Es el límite hoy: para sumar socios hace falta abrir más horarios de ${n.cuello.k === 'hiper' ? 'cámara' : n.cuello.r.short.toLowerCase()} o vender membresías que no la usen.</div>` : '')
     + (n.extra ? `<div style="font-size:28px;font-weight:600;margin-top:14px">+${n.extra} socios</div><div class="mute sm">Con el uso de hoy, entran unos ${n.extra} socios más antes de que ${n.cuello.k === 'hiper' ? 'la cámara' : n.cuello.r.short.toLowerCase()} (el equipo más cargado, hoy al ${pct(n.cuello.pct)}) llegue al ${pct(NUM_META)}.</div>` : '')
     + `<p class="mute xs" style="margin-bottom:0">Es una estimación: supone que los socios nuevos usan su membresía igual que los actuales. Dejamos 20 % libre para picos y sueltas.</p></div>`;
@@ -1012,11 +1014,13 @@ function render(keepScroll) {
 }
 const go = v => { ui.view = v; ui.cli = null; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
+document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) { if (e.target.id === 'sheet') { ui.sheet = null; ui.ear = false; ui.prof = false; ui.confirmDel = false; render(true); } return; }
   const ds = t.dataset, f = ui.flow;
   if (t.id === 'r-cliente' || t.id === 'r-host') { if (!S.isHost) return; S.role = t.id.slice(2); try { localStorage.setItem('simviosis-rol', S.role); } catch (e) {} ui.view = null; ui.flow = null; ui.sheet = null; render(); return; }
   if (ds.go) return go(ds.go);
+  if (ds.dscroll) { const el = t.parentElement.previousElementSibling; if (el) el.scrollBy({ left: +ds.dscroll * el.clientWidth * 0.8, behavior: 'smooth' }); return; }
   if (ds.pick) { ui.pick = ds.pick; return render(true); }
   if (t.id === 'pickGo') { if (!ui.pick) return; const p = ui.pick; ui.pick = null; ui.view = 'inicio'; scrollTo(0, 0); return act(() => q(sb.rpc('elegir_alta', { p_pedido: p })), 'Listo, pediste el alta. Te avisamos cuando te habiliten'); }
   if (t.id === 'asGuest') { ui.view = 'registro'; scrollTo(0, 0); return act(() => q(sb.rpc('elegir_alta', { p_pedido: 'invitado' })), 'Entraste como invitado'); }
