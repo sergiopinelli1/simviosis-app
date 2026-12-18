@@ -45,6 +45,7 @@ h2{font-size:20px;font-weight:600;margin:28px 0 10px}
 .dots span.on{opacity:1;background:var(--grad)}
 .row{display:flex;align-items:center;gap:12px}
 .sp{justify-content:space-between}
+.goals{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.goal{border:1.5px solid var(--line);background:var(--bg);border-radius:99px;padding:9px 14px;font:inherit;font-size:14px;color:var(--ink)}.goal.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:16px}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:99px;border:0;background:var(--ink);color:var(--bg);font-weight:600;font-size:16px;margin-top:18px}
 .btn.ghost{background:var(--soft);color:var(--ink)}
@@ -102,13 +103,13 @@ nav.bot button.on{background:var(--soft);color:var(--ink)}
 .sheet.open{display:flex}
 .sheet>div{background:var(--bg);width:min(480px,100%);border-radius:28px 28px 0 0;padding:20px 18px 28px;max-height:88vh;overflow:auto}
 .grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 10px}
-label.f{display:block;font-size:13px;color:var(--mute);margin-top:12px}
+label.f,div.f{display:block;font-size:13px;color:var(--mute);margin-top:12px}
 label.f select,label.f input{display:block;width:100%;margin-top:4px;min-height:46px;border:1.5px solid var(--line);border-radius:14px;padding:0 12px;background:var(--bg);font-size:16px}
 .toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:99px;font-size:14px;font-weight:600;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%}
 .toast.show{opacity:1}
 .tiny{font-size:12px;color:var(--mute);text-align:center;margin-top:28px}
 .link{background:none;border:0;padding:0;text-decoration:underline;color:var(--mute);font-size:13px}
-nav.bot button,.role button,.tabs button,.days small,.st,.plan .k.cap,.cap,label.f,.figs span,h2.cap{text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:600}
+nav.bot button,.role button,.tabs button,.days small,.st,.plan .k.cap,.cap,label.f,div.f>span,.figs span,h2.cap{text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:600}
 h2.cap{font-size:12px;color:var(--mute);margin:30px 0 10px}
 .togs{display:grid;gap:8px;margin-top:10px}
 .tog{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1.5px solid var(--line);background:var(--bg);border-radius:16px;padding:10px 14px;min-height:52px}
@@ -239,14 +240,14 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.7.4';
+const BUILD = '1.8';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
-const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.edad ?? '', email: r.email, phone: r.celular || '',
+const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], email: r.email, phone: r.celular || '',
   plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null,
-  complete: !!(full && r.edad && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
+  complete: !!(full && r.fecha_nacimiento && (r.objetivos || []).length && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos });
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
 const errMsg = e => { const m = (e && (e.message || e.error_description || e.msg)) || '';
@@ -644,7 +645,7 @@ function vCliente(id) {
     const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
     if (c.pending) h += `<div class="card"><span class="cap mute">Pidió el alta</span><div style="font-weight:600">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><button class="btn" data-approve="${c.id}">Aprobar y habilitar</button><p class="note">O elegí otro protocolo abajo.</p></div>`;
     if (off && !c.pending) h += `<div class="warn"><b>Todavía no está habilitado.</b> Se registró desde la app pero nadie le dio el alta, por eso no se le pueden dar turnos.<button class="btn" data-enable="${c.id}">Habilitar para terapias sueltas</button></div><p class="note">O elegí un protocolo o membresía abajo.</p>`;
-    h += `<p class="mute sm" style="margin:0">${esc(c.email || '')}${c.phone ? ' · ' + esc(c.phone) : ''}${c.age ? ' · ' + esc(c.age) + ' años' : ''}${abs ? ' · ' + abs + ' ausente' + (abs > 1 ? 's' : '') : ''}</p>`;
+    h += `<p class="mute sm" style="margin:0">${esc(c.email || '')}${c.phone ? ' · ' + esc(c.phone) : ''}${c.age !== '' ? ' · ' + esc(c.age) + ' años' : ''}${(c.goals || []).length ? ' · Busca: ' + c.goals.map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', ') : ''}${abs ? ' · ' + abs + ' ausente' + (abs > 1 ? 's' : '') : ''}</p>`;
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
       h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
@@ -801,23 +802,30 @@ function vLogin() {
     <button class="link" style="display:block;margin:10px auto 0" data-auth="start">Volver</button></div>`; }
   return `<div class="auth">${LOGO}${ISO}<h1 class="ah">Construido para quienes buscan rendir y <span class="acc">vivir</span> mejor</h1>
     <p class="mute">Reservá tus circuitos y terapias, mirá tus sesiones de la semana y tu membresía.</p>
-    ${CFG.google !== false ? `<button class="btn line" data-login="google">${G} Continuar con Google</button>` : ''}
-    ${CFG.apple ? `<button class="btn line" data-login="apple">${AP} Continuar con Apple</button>` : ''}
+    <button class="btn line" data-login="google">${G} Continuar con Google</button>
+    <button class="btn line" data-login="apple">${AP} Continuar con Apple</button>
     <button class="btn" data-auth="email">✉︎ Continuar con mail</button>
     <p class="legal">Al continuar aceptás los <a href="legal/terminos.html" target="_blank">Términos</a> y la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a> de Simviosis.</p><span class="demo mute" style="text-align:center">versión ${BUILD}</span></div>`;
 }
-const PF = [['full', 'Nombre completo', 'text', 'name'], ['age', 'Edad', 'number', 'off'], ['email', 'Mail', 'email', 'email'], ['phone', 'Celular', 'tel', 'tel']];
+// Qué accesos (Google / Apple) están activados en Supabase.
+let PROV = null;
+const proveedores = async () => { if (PROV) return PROV; try { const r = await fetch(CFG.supabaseUrl + '/auth/v1/settings', { headers: { apikey: CFG.supabaseKey } }); PROV = (await r.json()).external || null; } catch { PROV = null; } return PROV; };
+const OBJETIVOS = [['bienestar', 'Bienestar'], ['longevidad', 'Longevidad'], ['estetica', 'Estética'], ['deporte', 'Rendimiento deportivo'], ['dolores', 'Dolores / lesiones']];
+const edadDe = f => { if (!f) return ''; const h = E.parse(today()), n = E.parse(f); let a = h.getFullYear() - n.getFullYear(); if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) a--; return a; };
+const PF = [['full', 'Nombre completo', 'text', 'name'], ['birth', 'Fecha de nacimiento', 'date', 'bday'], ['email', 'Mail', 'email', 'email'], ['phone', 'Celular', 'tel', 'tel']];
 function pfErrors(c) {
   const e = {};
   if (!String(c.full || '').trim().includes(' ')) e.full = 'Escribí nombre y apellido';
-  const a = +c.age; if (!a || a < 16 || a > 100) e.age = 'Ingresá tu edad';
+  const a = edadDe(c.birth); if (!c.birth || !(a >= 12 && a <= 100)) e.birth = 'Elegí tu fecha de nacimiento';
+  if (!(c.goals || []).length) e.goals = 'Elegí al menos uno';
   if (!/^\S+@\S+\.\S+$/.test(c.email || '')) e.email = 'Ingresá un mail válido';
   if (String(c.phone || '').replace(/\D/g, '').length < 8) e.phone = 'Ingresá tu celular con código de área';
   return e;
 }
 function pfFields(c, show) {
   const er = show ? pfErrors(c) : {};
-  return PF.map(([k, l, t, ac]) => `<label class="f">${l} *<input data-pf="${k}" type="${t}" autocomplete="${ac}" value="${esc(c[k] ?? '')}" class="${er[k] ? 'bad' : ''}" ${k === 'email' ? 'disabled' : 'required'}>${er[k] ? `<span class="err">${er[k]}</span>` : ''}</label>`).join('');
+  return PF.map(([k, l, t, ac]) => `<label class="f">${l} *<input data-pf="${k}" type="${t}" autocomplete="${ac}" value="${esc(c[k] ?? '')}" class="${er[k] ? 'bad' : ''}" ${k === 'email' ? 'disabled' : 'required'} ${k === 'birth' ? `max="${today()}"` : ''}>${er[k] ? `<span class="err">${er[k]}</span>` : ''}</label>`).join('')
+    + `<div class="f"><span>¿Qué buscás en Simviosis? *</span><div class="goals">${OBJETIVOS.map(([v, l]) => `<button type="button" class="goal ${(c.goals || []).includes(v) ? 'on' : ''}" data-goal="${v}">${l}</button>`).join('')}</div>${er.goals ? `<span class="err">${er.goals}</span>` : ''}</div>`;
 }
 function vDatos() {
   const c = me();
@@ -910,10 +918,10 @@ document.addEventListener('click', e => {
   if (t.id === 'tmSave') { const secs = Math.round(tmSecs()), k = ui.lk || 'sauna'; if (secs < 5) { ui.tm = null; toast('Muy corto, no se guardó'); return render(true); } const n = new Date(); ui.tm = null; return act(() => q(sb.from('registros').insert({ cliente_id: S.me, terapia: k, fecha: today(), hora: n.getHours() * 60 + n.getMinutes(), segundos: secs, temperatura: TEMPS[k] ? { ...tempOf(k) } : null })), logName(k) + ' guardada: ' + mmss(secs)); }
   if (ds.dellog) return act(() => q(sb.from('registros').delete().eq('id', ds.dellog)), 'Registro borrado');
   if (t.id === 'profile') { ui.prof = true; return render(true); }
-  if (t.id === 'closeSheet') { const c = me(); if (Object.keys(pfErrors(c)).length) return toast('Completá todos los datos'); ui.prof = false; ui.confirmAcc = false; return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_edad: +c.age, p_celular: String(c.phone).trim() })), 'Datos guardados'); }
+  if (t.id === 'closeSheet') { const c = me(); if (Object.keys(pfErrors(c)).length) return toast('Completá todos los datos'); ui.prof = false; ui.confirmAcc = false; return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_objetivos: c.goals, p_celular: String(c.phone).trim() })), 'Datos guardados'); }
   if (t.id === 'delAcc') { if (!ui.confirmAcc) { ui.confirmAcc = true; return render(true); } ui.prof = false; ui.confirmAcc = false; return act(async () => { await q(sb.rpc('borrar_mi_cuenta')); await sb.auth.signOut(); }, 'Tu cuenta y tus datos se borraron'); }
   if (ds.auth) { ui.auth = ds.auth; return render(); }
-  if (ds.login) return act(async () => { const { error } = await sb.auth.signInWithOAuth({ provider: ds.login, options: { redirectTo: location.origin + location.pathname } }); if (error) throw error; });
+  if (ds.login) return act(async () => { const on = await proveedores(); if (on && !on[ds.login]) { toast('Todavía no está activo. Por ahora entrá con tu mail.'); return; } const { error } = await sb.auth.signInWithOAuth({ provider: ds.login, options: { redirectTo: location.origin + location.pathname } }); if (error) throw error; });
   if (t.id === 'lmode') { ui.mail = $('#lmail').value.trim().toLowerCase(); ui.authMode = ui.authMode === 'signup' ? 'login' : 'signup'; return render(); }
   if (t.id === 'lgo' || t.id === 'lsignup' || t.id === 'lforgot') {
     const m = $('#lmail').value.trim().toLowerCase(), pw = $('#lpass').value; ui.mail = m;
@@ -931,7 +939,7 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'lnewgo') { const pw = $('#lnewpass').value; if (pw.length < 6) return toast('La contraseña tiene que tener al menos 6 caracteres');
     return act(async () => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; ui.newPass = false; }, 'Listo, ya tenés tu contraseña nueva'); }
-  if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_edad: +c.age, p_celular: String(c.phone).trim(), p_acepta: true })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
+  if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_objetivos: c.goals, p_celular: String(c.phone).trim(), p_acepta: true })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
   if (t.id === 'logout') { ui.prof = false; ui.auth = 'start'; ui.flow = null; ui.view = null; scrollTo(0, 0); return act(() => sb.auth.signOut()); }
   if (ds.bmode) { ui.blk.mode = ds.bmode; return render(true); }
   if (t.id === 'addDay') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: 'all', dia_entero: true, inicio: 0, fin: 1440, motivo: why || null })), 'Centro cerrado el ' + nice(k.date)); }
@@ -972,6 +980,7 @@ document.addEventListener('click', e => {
   if (t.id === 'waitGo') { const off = flowOffer(f); return act(() => q(sb.from('espera').insert({ cliente_id: S.me, fecha: f.date, oferta_id: f.offer, nombre: off.name, pasos: off.steps, omitir: f.skip || [] })), 'Listo, estás en lista de espera'); }
   if (ds.wdel) return act(() => q(sb.from('espera').delete().eq('id', ds.wdel)), 'Saliste de la lista de espera');
   if (ds.wfree) { const w = S.wait.find(x => x.id === ds.wfree), c = me(); ui.flow = { tab: planBlocks(c).some(o => o.id === w.offer) ? 'plan' : 'sueltas', offer: w.offer, skip: w.skip, date: w.date, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
+  if (ds.goal) { const c = me(), g = new Set(c.goals || []); g.has(ds.goal) ? g.delete(ds.goal) : g.add(ds.goal); c.goals = [...g]; return render(true); }
   if (t.id === 'pushGo') return pushOn();
   if (t.id === 'pushNo') { localStorage.setItem('simviosis-push-no', '1'); return render(); }
   if (t.id === 'evoGo') { ui.evo = true; if (!ui.allMine) loadMine(); render(); scrollTo(0, 0); return; }
