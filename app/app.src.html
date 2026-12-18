@@ -242,7 +242,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.9.1';
+const BUILD = '1.9.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -904,7 +904,7 @@ function vElegir() {
   const sel = ui.pick;
   return `<div class="auth" style="min-height:0">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 2 de 2</span><h1 class="ah" style="margin-top:6px">¿cómo vas a usar simviosis?</h1><p class="mute sm">Si sos socio, elegí tu membresía o protocolo. Recepción la confirma y te habilita.</p>
     ${!S.hasHosts ? `<div class="card"><span class="cap mute">Primera vez</span><div style="font-weight:600">¿Sos el dueño de Simviosis?</div><div class="mute xs">Activá el panel de host con esta cuenta. Solo funciona una vez.</div><button class="btn" id="ownerGo">Activar panel de host</button></div>` : ''}
-    ${planCards(sel)}<button class="opt ${sel === 'sueltas' ? 'on' : ''}" data-pick="sueltas"><b>Terapias sueltas</b><div class="mute xs">Sin membresía, reservo cada sesión.</div></button>
+    ${planCards(sel)}<button class="opt ${sel === 'sueltas' ? 'on' : ''}" data-pick="sueltas"><b>Terapias sueltas o pass day</b><div class="mute xs">Sin membresía: reservo cada visita, una o varias terapias, o el pass day con o sin cámara.</div></button>
     <button class="btn" id="pickGo" ${sel ? '' : 'disabled'}>Pedir el alta</button>
     <button class="btn line" id="asGuest">Entrar como invitado</button><p class="note" style="text-align:center">Como invitado registrás tus terapias donde estés. Podés hacerte socio cuando quieras.</p></div>`;
 }
