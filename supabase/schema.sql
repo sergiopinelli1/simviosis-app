@@ -539,6 +539,16 @@ drop trigger if exists al_guardar_cliente on public.clientes;
 create trigger al_guardar_cliente before insert or update of bloques, extras on public.clientes
   for each row execute function public.al_guardar_cliente();
 
+-- Cuántos días (bloques) tiene el protocolo al que pertenece una oferta del plan.
+create or replace function public.bloques_protocolo(p_cliente uuid, p_oferta text) returns int
+language sql stable security definer set search_path = public as $$
+  select case when p_oferta ~ '^mio-[0-9]+$'
+    then (select coalesce(jsonb_array_length(bloques), 0) from clientes where id = p_cliente)
+    else (select count(*)::int from ofertas where protocolo_id is not null
+          and protocolo_id = (select protocolo_id from ofertas where id = p_oferta)) end
+$$;
+revoke execute on function public.bloques_protocolo(uuid, text) from public, anon;
+
 create or replace function public.reservar(
   p_oferta text, p_fecha date, p_inicio int,
   p_cliente uuid default null, p_omitir int[] default '{}', p_libre uuid default null
@@ -617,6 +627,16 @@ begin
                and semana(fecha) = semana(p_fecha)) >= v_max then
     raise exception 'Ya usaste las % sesiones de esa semana', v_max;
   end if;
+  -- Sergio 19/12: cada día del protocolo una vez por semana y como máximo una sesión del protocolo por día.
+  if v_plan and exists (select 1 from turnos where cliente_id = cid and del_plan and estado <> 'cancelado' and fecha = p_fecha) then
+    raise exception 'Ya tenés una sesión de tu protocolo ese día';
+  end if;
+  -- La regla del día repetido aplica si el protocolo tiene al menos tantos días como sesiones por semana
+  -- (las membresías de una sola terapia tienen un único bloque que se repite).
+  if v_plan and bloques_protocolo(cid, p_oferta) >= v_max and exists (select 1 from turnos where cliente_id = cid and del_plan and estado <> 'cancelado'
+                        and oferta_id = p_oferta and semana(fecha) = semana(p_fecha)) then
+    raise exception '% ya está reservado esa semana', v_bloque;
+  end if;
   v_tramos := armar_tramos(v_pasos, p_inicio);
   v_motivo := chequear(p_fecha, v_tramos);
   if v_motivo is not null then raise exception 'Ese horario ya no está disponible (%)', v_motivo; end if;
@@ -636,8 +656,8 @@ language plpgsql security definer set search_path = public as $$
 declare v_host boolean := es_host(); t turnos; v_tramos jsonb; v_motivo text; v_max int;
 begin
   select * into t from turnos where id = p_id;
-  if t.id is null or (not v_host and t.cliente_id is distinct from mi_cliente_id()) then raise exception 'Turno inexistente'; end if;
-  if t.estado <> 'reservado' and not v_host then raise exception 'Ese turno ya no se puede cambiar'; end if;
+  if t.id is null or (not v_host and t.cliente_id is distinct from mi_cliente_id()) then raise exception 'Sesión inexistente'; end if;
+  if t.estado <> 'reservado' and not v_host then raise exception 'Esa sesión ya no se puede cambiar'; end if;
   if not v_host and minutos_hasta(t.fecha, t.inicio) < 120 then
     raise exception 'Faltan menos de 2 horas: ya no se puede cambiar';
   end if;
@@ -646,6 +666,14 @@ begin
   if t.del_plan and semana(p_fecha) <> semana(t.fecha) and (select count(*) from turnos where cliente_id = t.cliente_id
       and del_plan and estado <> 'cancelado' and semana(fecha) = semana(p_fecha)) >= v_max then
     raise exception 'Ya hay % sesiones en esa semana', v_max;
+  end if;
+  if t.del_plan and exists (select 1 from turnos where cliente_id = t.cliente_id and id <> t.id and del_plan
+      and estado <> 'cancelado' and fecha = p_fecha) then
+    raise exception 'Ya hay una sesión del protocolo ese día';
+  end if;
+  if t.del_plan and bloques_protocolo(t.cliente_id, t.oferta_id) >= v_max and exists (select 1 from turnos where cliente_id = t.cliente_id and id <> t.id and del_plan
+      and estado <> 'cancelado' and oferta_id = t.oferta_id and semana(fecha) = semana(p_fecha)) then
+    raise exception 'Ese día del protocolo ya está reservado esa semana';
   end if;
   perform trabar_dia(least(p_fecha, t.fecha));
   perform trabar_dia(greatest(p_fecha, t.fecha));

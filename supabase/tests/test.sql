@@ -77,6 +77,9 @@ select falla($$ select reservar('t-luz', current_date - 1, 600) $$, 'pasó');
 
 -- 5) Límite semanal de 3 y terapias destildadas
 select reservar('lon-2', (select lun from dia) + 1, 600);
+select falla($$ select reservar('lon-3', (select lun from dia) + 1, 900) $$, 'ese día'); -- una sesión del protocolo por día
+select falla($$ select reservar('lon-1', (select lun from dia) + 3, 900) $$, 'ya está reservado'); -- cada día del protocolo una vez por semana
+select falla($$ select mover_turno((select id from turnos where oferta_id = 'lon-2'), (select lun from dia), 900) $$, 'ese día');
 select reservar('lon-3', (select lun from dia) + 2, 900, null, '{2}'); -- sin la crio
 select igual((select count(*)::int from libres where usado_en is null), 1, 'queda 1 libre');
 select falla($$ select reservar('lon-2', (select lun from dia) + 3, 600) $$, '3 sesiones');
