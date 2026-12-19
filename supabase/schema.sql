@@ -150,7 +150,7 @@ language sql immutable as $$ select d - (extract(isodow from d)::int - 1) $$;
 
 -- Horario: L-V 8-13 y 15-22, sáb 10-20, dom cerrado.
 create or replace function public.franjas(d date) returns int4range[]
-language sql immutable as $$
+language sql stable as $$
   select case extract(isodow from d)::int
     when 7 then array[]::int4range[]
     when 6 then array[int4range(600, 1200)]
@@ -549,6 +549,15 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.bloques_protocolo(uuid, text) from public, anon;
 
+-- Sergio 19/12: por cliente, el host puede permitir acumular: un total de sesiones del plan por
+-- período de 30 días (alineado con su vencimiento) en vez del máximo semanal. Sigue 1 por día.
+alter table public.clientes add column if not exists acumula int check (acumula between 1 and 62);
+create or replace function public.periodo_inicio(p_vence date, p_fecha date) returns date
+language sql stable as $$
+  select case when p_vence is null then date_trunc('month', p_fecha)::date
+              else p_vence + 30 * floor((p_fecha - p_vence)::numeric / 30)::int end
+$$;
+
 create or replace function public.reservar(
   p_oferta text, p_fecha date, p_inicio int,
   p_cliente uuid default null, p_omitir int[] default '{}', p_libre uuid default null
@@ -559,7 +568,7 @@ declare
   cid uuid := coalesce(case when v_host then p_cliente end, mi_cliente_id());
   c clientes; o ofertas; l libres; v_ks text[];
   v_src jsonb; v_bloque text;
-  v_pasos jsonb; v_omitidos jsonb := '[]'::jsonb; v_tramos jsonb; v_plan boolean; v_motivo text; t turnos; v_nombre text; v_max int;
+  v_pasos jsonb; v_omitidos jsonb := '[]'::jsonb; v_tramos jsonb; v_plan boolean; v_motivo text; t turnos; v_nombre text; v_max int; v_pi date;
 begin
   select * into c from clientes where id = cid;
   if c.id is null then raise exception 'No encontramos la ficha del cliente'; end if;
@@ -623,7 +632,14 @@ begin
 
   perform trabar_dia(p_fecha);
   v_max := coalesce(c.por_semana, (select por_semana from protocolos where id = c.protocolo), 3);
-  if v_plan and (select count(*) from turnos where cliente_id = cid and del_plan and estado <> 'cancelado'
+  if v_plan and c.acumula is not null then
+    -- Sergio 19/12: cliente que puede acumular: tope por período de 30 días en vez de por semana.
+    v_pi := periodo_inicio(c.proximo_pago, p_fecha);
+    if (select count(*) from turnos where cliente_id = cid and del_plan and estado <> 'cancelado'
+        and fecha >= v_pi and fecha < v_pi + 30) >= c.acumula then
+      raise exception 'Ya usaste las % sesiones de ese mes', c.acumula;
+    end if;
+  elsif v_plan and (select count(*) from turnos where cliente_id = cid and del_plan and estado <> 'cancelado'
                and semana(fecha) = semana(p_fecha)) >= v_max then
     raise exception 'Ya usaste las % sesiones de esa semana', v_max;
   end if;
@@ -633,7 +649,7 @@ begin
   end if;
   -- La regla del día repetido aplica si el protocolo tiene al menos tantos días como sesiones por semana
   -- (las membresías de una sola terapia tienen un único bloque que se repite).
-  if v_plan and bloques_protocolo(cid, p_oferta) >= v_max and exists (select 1 from turnos where cliente_id = cid and del_plan and estado <> 'cancelado'
+  if v_plan and c.acumula is null and bloques_protocolo(cid, p_oferta) >= v_max and exists (select 1 from turnos where cliente_id = cid and del_plan and estado <> 'cancelado'
                         and oferta_id = p_oferta and semana(fecha) = semana(p_fecha)) then
     raise exception '% ya está reservado esa semana', v_bloque;
   end if;
@@ -658,7 +674,7 @@ end $$;
 
 create or replace function public.mover_turno(p_id uuid, p_fecha date, p_inicio int) returns public.turnos
 language plpgsql security definer set search_path = public as $$
-declare v_host boolean := es_host(); t turnos; v_tramos jsonb; v_motivo text; v_max int;
+declare v_host boolean := es_host(); t turnos; v_tramos jsonb; v_motivo text; v_max int; c clientes; v_pi date;
 begin
   select * into t from turnos where id = p_id;
   if t.id is null or (not v_host and t.cliente_id is distinct from mi_cliente_id()) then raise exception 'Sesión inexistente'; end if;
@@ -667,8 +683,15 @@ begin
     raise exception 'Faltan menos de 2 horas: ya no se puede cambiar';
   end if;
   if not v_host and minutos_hasta(p_fecha, p_inicio) < 0 then raise exception 'Ese horario ya pasó'; end if;
-  v_max := coalesce((select coalesce(c.por_semana, p.por_semana) from clientes c left join protocolos p on p.id = c.protocolo where c.id = t.cliente_id), 3);
-  if t.del_plan and semana(p_fecha) <> semana(t.fecha) and (select count(*) from turnos where cliente_id = t.cliente_id
+  select * into c from clientes where id = t.cliente_id;
+  v_max := coalesce(c.por_semana, (select por_semana from protocolos where id = c.protocolo), 3);
+  if t.del_plan and c.acumula is not null then
+    v_pi := periodo_inicio(c.proximo_pago, p_fecha);
+    if (select count(*) from turnos where cliente_id = t.cliente_id and id <> t.id and del_plan and estado <> 'cancelado'
+        and fecha >= v_pi and fecha < v_pi + 30) >= c.acumula then
+      raise exception 'Ya hay % sesiones en ese mes', c.acumula;
+    end if;
+  elsif t.del_plan and semana(p_fecha) <> semana(t.fecha) and (select count(*) from turnos where cliente_id = t.cliente_id
       and del_plan and estado <> 'cancelado' and semana(fecha) = semana(p_fecha)) >= v_max then
     raise exception 'Ya hay % sesiones en esa semana', v_max;
   end if;
@@ -676,7 +699,7 @@ begin
       and estado <> 'cancelado' and fecha = p_fecha) then
     raise exception 'Ya hay una sesión del protocolo ese día';
   end if;
-  if t.del_plan and bloques_protocolo(t.cliente_id, t.oferta_id) >= v_max and exists (select 1 from turnos where cliente_id = t.cliente_id and id <> t.id and del_plan
+  if t.del_plan and c.acumula is null and bloques_protocolo(t.cliente_id, t.oferta_id) >= v_max and exists (select 1 from turnos where cliente_id = t.cliente_id and id <> t.id and del_plan
       and estado <> 'cancelado' and oferta_id = t.oferta_id and semana(fecha) = semana(p_fecha)) then
     raise exception 'Ese día del protocolo ya está reservado esa semana';
   end if;

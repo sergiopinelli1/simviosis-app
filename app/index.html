@@ -443,6 +443,10 @@ const total = steps => steps.reduce((a, s) => a + s.min, 0);
 const PLAN_NAMES = Object.fromEntries(Object.entries(E.CIRCUITOS).map(([k, c]) => [k, c.long]));
 const WK = p => E.weekly(p);
 const wkOf = c => (c && c.perWeek) || E.weekly(c && c.plan);
+/* Sergio 19/12: si el host le permite acumular, el tope es por período de 30 días (alineado con su vencimiento) y no por semana */
+const periodoIni = (c, d) => { if (!c.nextPay) return d.slice(0, 8) + '01'; const n = Math.floor((E.parse(d) - E.parse(c.nextPay)) / 864e5 / 30); return addDays(c.nextPay, 30 * n); };
+const cupo = (c, d) => { if (c && c.acum) { const ini = periodoIni(c, d), fin = addDays(ini, 30); return { mes: true, max: c.acum, used: S.bookings.filter(b => b.client === c.id && b.plan && b.status !== 'cancelado' && b.date >= ini && b.date < fin).length, ini, fin }; }
+  return { mes: false, max: c && c.plan ? wkOf(c) : 3, used: E.weekUsed(S, c.id, d) }; };
 // Días del protocolo: el personal que armó el host o el estándar.
 const planBlocks = c => !c || !c.plan ? [] : c.custom ? c.custom.map((b, i) => ({ id: 'mio-' + i, name: E.CIRCUITOS[c.plan].name + ' · ' + b.name, block: b.name, steps: b.steps, mine: true }))
   : E.CIRCUITOS[c.plan].blocks.map(b => ({ ...E.findOffer(b.id), block: b.name }));
@@ -456,14 +460,14 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.36.1';
+const BUILD = '1.37';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
 const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_terminos_at || null, promos: r.acepta_promos, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
   plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
-  complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
+  complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '' });
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
 const errMsg = e => { const m = (e && (e.message || e.error_description || e.msg)) || '';
@@ -553,7 +557,7 @@ function planChoque(c, offerId, date, ignoreId) {
   const mias = S.bookings.filter(b => b.client === c.id && b.plan && b.status !== 'cancelado' && b.id !== ignoreId);
   if (mias.some(b => b.date === date)) return 'Ya tenés una sesión de tu protocolo ese día. Elegí otro día.';
   const bl = planBlocks(c), o = bl.find(x => x.id === offerId);
-  if (bl.length >= wkOf(c) && mias.some(b => b.offerId === offerId && E.weekKey(b.date) === E.weekKey(date))) return `${esc(o ? o.block || o.name : 'Ese día del protocolo')} ya está reservado la semana del ${nice(E.weekKey(date))}. Elegí otro día de tu protocolo u otra semana.`;
+  if (!c.acum && bl.length >= wkOf(c) && mias.some(b => b.offerId === offerId && E.weekKey(b.date) === E.weekKey(date))) return `${esc(o ? o.block || o.name : 'Ese día del protocolo')} ya está reservado la semana del ${nice(E.weekKey(date))}. Elegí otro día de tu protocolo u otra semana.`;
   return null;
 }
 /* Sergio 19/12: "Repetir mi último turno": mismo bloque o terapia, mismo día de la semana y hora, la próxima vez que toque */
@@ -746,7 +750,7 @@ function vInicio() {
   if (ui.evo) return vEvolucion();
   if (ui.reglas) return vReglas();
   const c = me(), d = today();
-  const used = E.weekUsed(S, c.id, d), wk = c.plan ? wkOf(c) : 3, left = overdue(c) ? 0 : Math.max(0, wk - used);
+  const cp = cupo(c, d), used = cp.used, wk = cp.max, left = overdue(c) ? 0 : Math.max(0, wk - used), per = cp.mes ? 'este mes' : 'esta semana';
   const mine = S.bookings.filter(b => b.client === c.id && b.status === 'reservado' && (b.date > d || (b.date === d && b.end > nowMin()))).sort((a, b) => (a.date + E.hhmm(a.start)).localeCompare(b.date + E.hhmm(b.start)));
   const nx = mine[0];
   const pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
@@ -760,8 +764,8 @@ function vInicio() {
   if (c.pending || c.guest) return h + REGLAS_BTN;
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
-      <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles esta semana</div></div></div>
-      <div class="row sp k xs" style="margin-top:16px"><span>Sesiones realizadas esta semana</span><span>${wk - left} de ${wk}</span></div><div class="dots" style="margin-top:8px">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < wk - left ? 'on' : ''}"></span>`).join('')}</div>
+      <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles ${per}</div></div></div>
+      <div class="row sp k xs" style="margin-top:16px"><span>Sesiones realizadas ${per}</span><span>${wk - left} de ${wk}</span></div><div class="dots" style="margin-top:8px">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < wk - left ? 'on' : ''}"></span>`).join('')}</div>
       </div>
       <div class="card" style="margin-top:10px"><div class="mute cap">Próximo pago</div><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><div class="xs" style="color:${pay < 0 ? '#E43A22' : pay <= 5 ? '#1756E6' : 'var(--mute)'}">${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div></div>`;
   } else {
@@ -815,8 +819,8 @@ function vReservar() {
     h += '<div class="tabs">' + (c.plan ? `<button data-tab="plan" class="${f.tab === 'plan' ? 'on' : ''}">${E.CIRCUITOS[c.plan].single ? 'Mi membresía' : 'Mi circuito'}</button>` : '') + `<button data-tab="sueltas" class="${f.tab === 'sueltas' ? 'on' : ''}">Terapia suelta</button></div>`;
     const offers = f.tab === 'plan' && c.plan ? planBlocks(c) : [];
     if (f.tab === 'plan' && c.plan) {
-      const used = E.weekUsed(S, c.id, f.date);
-      h += `<p class="note">${PLAN_NAMES[c.plan]} · semana del ${nice(E.weekKey(f.date))}: ${used} de ${wkOf(c)} sesiones usadas.</p>`;
+      const cp = cupo(c, f.date);
+      h += `<p class="note">${PLAN_NAMES[c.plan]} · ${cp.mes ? 'mes del ' + nice(cp.ini) + ' al ' + nice(addDays(cp.fin, -1)) : 'semana del ' + nice(E.weekKey(f.date))}: ${cp.used} de ${cp.max} sesiones usadas.</p>`;
     }
     const card = o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + verMin(s) + '′').join(' → ')}</div></button>`;
     if (f.tab !== 'plan' || !c.plan) {
@@ -843,14 +847,14 @@ function vReservar() {
   if (pideMotivo) h += `<h2>¿Cuál es el motivo?</h2><div class="goals">${MOTIVOS.map(m => `<button type="button" class="goal ${f.motivo === m ? 'on' : ''}" data-motivo="${m}">${m}</button>`).join('')}</div>`
     + (f.motivo === 'Otro' ? `<label class="f" style="margin-top:8px">Contanos cuál<input id="motivoOtro" maxlength="50" value="${esc(f.motivoOtro || '')}" placeholder="Ej.: preparación de una carrera"></label>` : '');
   if (off) {
-    const planOver = f.tab === 'plan' && !editing && !f.credit && E.weekUsed(S, c.id, f.date) >= wkOf(c);
+    const cpo = cupo(c, f.date), planOver = f.tab === 'plan' && !editing && !f.credit && cpo.used >= cpo.max;
     const cw = f.credit && (creditBy(f.credit) || {}).week;
     const sinLugar = d => !E.slots(occState(), d, off.steps, { notBefore: d === today() ? nowMin() : null, ignoreId: f.moveId }).length; /* Sergio 19/12: marcar días sin lugar */
     h += '<h2>¿Qué día?</h2>' + dayStrip(f.date, 'day', cw ? d => E.weekKey(d) === cw : null, sinLugar);
     const mb = editing && S.bookings.find(x => x.id === f.moveId);
     const choque = (f.tab === 'plan' && !editing && !f.credit && f.offer) ? planChoque(c, f.offer, f.date) : (mb && mb.plan && (S.clients.find(x => x.id === mb.client) || c) ? planChoque(S.clients.find(x => x.id === mb.client) || c, mb.offerId, f.date, mb.id) : null);
     if (choque && !planOver) h += `<div class="warn">${choque}</div>`;
-    else if (planOver) h += `<div class="warn">Ya usaste las ${wkOf(c)} sesiones de la semana del ${nice(E.weekKey(f.date))}. Elegí un día de la semana siguiente o una terapia suelta.</div>`;
+    else if (planOver) h += cpo.mes ? `<div class="warn">Ya usaste las ${cpo.max} sesiones de tu mes (hasta el ${nice(addDays(cpo.fin, -1))}). Elegí una fecha del mes siguiente o una terapia suelta.</div>` : `<div class="warn">Ya usaste las ${wkOf(c)} sesiones de la semana del ${nice(E.weekKey(f.date))}. Elegí un día de la semana siguiente o una terapia suelta.</div>`;
     else {
       h += slotPicker(f.date, off.steps, f.slot, f.moveId);
       if (!f.hostFor && !editing && !f.credit && isOpen(f.date) && !E.slots(occState(), f.date, off.steps, { notBefore: f.date === today() ? nowMin() : null }).length) {
@@ -1125,7 +1129,7 @@ function vClientes() {
   const rank = c => c.baja ? 2 : overdue(c) ? 1 : 0, dmy = x => x.slice(0, 10).split('-').reverse().join('/');
   h += list.map((c, i) => [c, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([c]) => {
     const used = E.weekUsed(S, c.id, d), ov = overdue(c);
-    return `<button class="bk ${c.baja || ov ? 'dim' : ''}" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${c.baja ? '<span class="st">Dado de baja</span>' : ov ? '<span class="st ausente">Vencida</span>' : c.plan ? `<span class="sm">${used}/${wkOf(c)} esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.baja ? (c.rawPlan ? (PLAN_NAMES[c.rawPlan] || c.rawPlan) + ' · ' : '') + (c.bajaAt ? 'de baja desde el ' + dmy(c.bajaAt) : 'dado de baja') : c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' + dmy(c.nextPay) : 'vence el ' + nice(c.nextPay)) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
+    return `<button class="bk ${c.baja || ov ? 'dim' : ''}" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${c.baja ? '<span class="st">Dado de baja</span>' : ov ? '<span class="st ausente">Vencida</span>' : c.plan ? (c.acum ? `<span class="sm">${cupo(c, today()).used}/${c.acum} este mes</span>` : `<span class="sm">${used}/${wkOf(c)} esta semana</span>`) : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.baja ? (c.rawPlan ? (PLAN_NAMES[c.rawPlan] || c.rawPlan) + ' · ' : '') + (c.bajaAt ? 'de baja desde el ' + dmy(c.bajaAt) : 'dado de baja') : c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' + dmy(c.nextPay) : 'vence el ' + nice(c.nextPay)) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
   }).join('');
   const bajas = list.filter(c => c.baja);
   if (bajas.length) h += `<h2 class="cap">Dados de baja</h2><div class="card">${bajas.map(c => `<div class="hrow" style="padding:8px 0;gap:10px"><button class="link sm" data-cli="${c.id}" style="text-align:left">${esc(c.full || c.name || c.email)}</button><button class="link xs" style="color:#E43A22;white-space:nowrap" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo para borrar' : 'Eliminar del todo'}</button></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Eliminar borra la ficha, sus sesiones, registros y pagos, y libera su mail. No se puede deshacer: usalo para cuentas de prueba.</p></div>`;
@@ -1179,6 +1183,8 @@ function vCliente(id) {
     h += `<div class="card"><div class="row sp"><span class="cap mute">${c.custom || c.perWeek || c.extras ? 'Protocolo personal' : 'Protocolo estándar'} · ${wkOf(c)} por semana</span><button class="link" id="editProt">Personalizar</button></div>`
       + bl.map(b => `<div style="margin-top:10px"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>`).join('')
       + (ex.length ? `<div class="mute xs" style="margin-top:10px">Libres por semana: ${ex.map(st => st.label + ' ' + st.min + '′').join(', ')}</div>` : '') + '</div>';
+    h += c.acum ? `<div class="card"><div class="row sp"><div><span class="cap mute">Acumula sesiones</span><div class="mute xs">Puede usar sus sesiones del mes cuando quiera, aunque sean en la misma semana. Siempre una por día.</div></div></div><div class="row sp" style="margin-top:10px"><span class="sm">Sesiones por mes</span><div class="mins"><button data-acum="-1" aria-label="Menos">−</button><b>${c.acum}</b><button data-acum="1" aria-label="Más">+</button></div></div><button class="btn line" style="margin-top:12px" id="acumOff">Volver al límite de ${wkOf(c)} por semana</button></div>`
+      : `<div class="card"><div class="row sp"><div><span class="cap mute">Acumular sesiones</span><div class="mute xs">Hoy tiene un máximo de ${wkOf(c)} por semana. Si lo permitís, puede usar todas las del mes cuando quiera (${wkOf(c) * 4} por mes), siempre una por día.</div></div></div><button class="btn line" style="margin-top:12px" id="acumOn">Permitir acumular</button></div>`;
   }
   if (isNew && c.plan) h += `<div><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || today()}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label></div>`;
   if (!isNew) {
@@ -1216,7 +1222,7 @@ function bulkPlan(b) {
       const [y, m, dd] = d.split('-').map(Number);
       if (new Date(y, m - 1, dd, 0, r.at) < now) it.why = 'ya pasó';
       else if (o.plan && c.nextPay && d >= c.nextPay) it.why = 'después del vencimiento (' + nice(c.nextPay) + ')';
-      else try { E.book(st, { client: c.id, date: d, offer: o, start: r.at, plan: o.plan, limit: o.plan ? wkOf(c) : null }); } catch (e) { it.why = e.message.replace(/^Ese horario ya no está disponible \((.*)\)$/, '$1'); }
+      else try { E.book(st, { client: c.id, date: d, offer: o, start: r.at, plan: o.plan, limit: o.plan ? (c.acum ? 99 : wkOf(c)) : null }); } catch (e) { it.why = e.message.replace(/^Ese horario ya no está disponible \((.*)\)$/, '$1'); }
       out.push(it);
     }
   }
@@ -1234,7 +1240,7 @@ function vAgendar() {
     <label class="f wide">Qué hace<select data-bl="${i}:offer">${offers.map(o => `<option value="${o.id}" ${r.offer === o.id ? 'selected' : ''}>${esc(o.name)}${o.plan ? '' : ' (suelta)'} · ${total(o.steps)} min</option>`).join('')}</select></label></div>`).join('');
   h += '<button class="link" id="blAdd" style="display:block;margin:12px 0 0">+ Otro día</button>';
   h += `<div class="grid2"><label class="f" style="margin:0">Desde<input type="date" id="blfrom" value="${b.from}"></label><label class="f" style="margin:0">Hasta<input type="date" id="blto" value="${b.to}"></label></div>`;
-  if (c.plan) h += `<p class="note">Sus 30 días pagados llegan hasta el ${nice(addDays(c.nextPay, -1))}. Las sesiones del plan respetan el máximo de ${wkOf(c)} por semana.</p>`;
+  if (c.plan) h += `<p class="note">Sus 30 días pagados llegan hasta el ${nice(addDays(c.nextPay, -1))}. Las sesiones del plan respetan el máximo de ${c.acum ? c.acum + ' por mes (acumula)' : wkOf(c) + ' por semana'}.</p>`;
   const pv = b.prev = bulkPlan(b), ok = pv.filter(x => !x.why);
   h += `<h2 class="cap">Vista previa · ${ok.length} de ${pv.length} entran</h2>` + (pv.length ? pv.map(x => `<div class="blok ${x.why ? 'no' : ''}"><span><b>${nice(x.date)}</b> ${E.hhmm(x.at)} · ${esc(x.name)}</span><span>${x.why ? esc(x.why) : '✓'}</span></div>`).join('') : '<p class="mute">No hay fechas en ese rango.</p>');
   if (pv.length > ok.length) h += '<p class="note">Los que no entran no se cargan. Podés cambiar la hora de ese día o darlos de a uno después.</p>';
@@ -1462,7 +1468,7 @@ function numeros() {
   const socios = S.clients.filter(c => c.plan && !overdue(c));
   const filas = socios.map(c => {
     const ini = c.start && c.start > desde ? c.start : desde, dias = Math.round((E.parse(hoy) - E.parse(ini)) / 864e5) + 1, sem = dias / 7;
-    const usadas = bk.filter(b => b.client === c.id && b.plan).length, incl = wkOf(c) * sem;
+    const usadas = bk.filter(b => b.client === c.id && b.plan).length, incl = c.acum ? c.acum * sem * 7 / 30 : wkOf(c) * sem;
     return { c, usadas, incl, r: incl ? usadas / incl : 0, nuevo: sem < 1 };
   });
   const medibles = filas.filter(f => !f.nuevo), usadas = medibles.reduce((a, f) => a + f.usadas, 0), incl = medibles.reduce((a, f) => a + f.incl, 0);
@@ -1922,6 +1928,9 @@ document.addEventListener('click', e => {
   if (t.id === 'evoBack') { ui.evo = false; render(); scrollTo(0, 0); return; }
   if (t.id === 'histGo') { ui.histOn = true; ui.allMine = null; render(); scrollTo(0, 0); loadMine(); return; }
   if (t.id === 'histBack') { ui.histOn = false; render(); scrollTo(0, 0); return; }
+  if (t.id === 'acumOn' || t.id === 'acumOff' || ds.acum) { const c = S.clients.find(x => x.id === ui.cli); if (!c) return;
+    const v = t.id === 'acumOff' ? null : t.id === 'acumOn' ? Math.min(62, wkOf(c) * 4) : Math.max(1, Math.min(62, c.acum + +ds.acum));
+    c.acum = v; render(true); return act(() => q(sb.from('clientes').update({ acumula: v }).eq('id', c.id)), v == null ? 'Vuelve al límite semanal' : t.id === 'acumOn' ? 'Puede acumular: ' + v + ' por mes' : null); }
   if (t.id === 'editProt') { const c = S.clients.find(x => x.id === ui.cli); ui.edit = { cli: c.id, perWeek: wkOf(c), blocks: planBlocks(c).map(b => ({ name: b.block || b.name, steps: b.steps.map(st => mkStep(st.k, st.min)) })), extras: extrasOf(c).map(st => mkStep(st.k, st.min)) }; render(); scrollTo(0, 0); return; }
   if (t.id === 'edBack') { ui.edit = null; return render(); }
   if (t.id === 'protList') { ui.protList = true; ui.cli = null; render(); scrollTo(0, 0); return; }
@@ -1983,7 +1992,7 @@ document.addEventListener('change', e => {
     if (id === 'cstart') { if (!v) return; if (v < addDays(today(), -DIAS_MEMB)) return act(() => q(sb.from('clientes').update({ inicio_membresia: v }).eq('id', c.id)), 'Socio desde el ' + nice(v) + ' (no cambia su vencimiento)'); const np = addMonth(v); return act(() => q(sb.from('clientes').update({ inicio_membresia: v, proximo_pago: np }).eq('id', c.id)), 'Membresía desde el ' + nice(v) + ', habilitada hasta el ' + nice(np)); }
     if (id === 'cpay') { if (!v) return; return act(() => q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: v })), 'Renovación cambiada al ' + nice(v)); }
     const vigente = c.rawPay && c.rawPay >= today(), np = vigente ? c.rawPay : addMonth(today());
-    const reset = { bloques: null, por_semana: null, extras: null };
+    const reset = { bloques: null, por_semana: null, extras: null, acumula: null };
     const upd = v === 'guest' ? { estado: 'invitado', ...reset } : v ? { estado: 'activo', protocolo: v, proximo_pago: np, ...(vigente && c.start ? {} : { inicio_membresia: today() }), ...reset } : { estado: 'activo', protocolo: null, ...reset };
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v === 'guest' ? 'Ahora es invitado' : v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(np) : 'Ahora sin protocolo');
   }
