@@ -59,7 +59,10 @@ update clientes set estado = 'activo', protocolo = null where email = 'bob@test.
 reset role; select como('bob@test.com'); set role authenticated;
 select reservar('t-hiper', (select lun from dia), 600);
 select falla($$ select reservar('lon-1', (select lun from dia), 576) $$, 'no es de tu protocolo'); -- bob no tiene ese protocolo
+select poner_motivo((select id from turnos where oferta_id = 't-hiper' limit 1), 'Post cirugía');
+select igual((select motivo from turnos where oferta_id = 't-hiper' limit 1), 'Post cirugía', 'motivo guardado');
 reset role; select como('ana@test.com'); set role authenticated;
+select falla($$ select poner_motivo((select id from turnos where oferta_id = 't-hiper' limit 1), 'x') $$, 'inexistente'); -- no es suya
 select falla($$ select reservar('lon-1', (select lun from dia), 576) $$, 'Hiperbárica completo');
 select reservar('lon-1', (select lun from dia), 480); -- luz 480, cámara 504-574, sauna 574
 select falla($$ select reservar('t-hiper', (select lun from dia), 750) $$, 'fuera de horario'); -- cruza el mediodía
@@ -203,7 +206,9 @@ update precios set monto = 41000 where id = 't-luz';
 insert into pagos (cliente_id, protocolo, monto) select id, 'longevidad', 500000 from clientes where email = 'ana@test.com';
 select igual((select count(*)::int from pagos), 1, 'host registra pago');
 reset role; select como('ana@test.com'); set role authenticated;
-select igual((select count(*)::int from precios where id not like 'toallon-%'), 0, 'cliente no ve precios');
+select igual((select count(*)::int from precios where id !~ '^(toallon-|t-|pd($|-))'), 0, 'cliente no ve precios de protocolos ni membresías');
+select igual((select monto from precios where id = 't-luz'), 41000, 'cliente ve el precio de la suelta');
+select igual((select count(*)::int from precios where id like 'pd%'), 4, 'cliente ve el pass day');
 select igual((select count(*)::int from precios where id like 'toallon-%'), 2, 'cliente ve el toallón');
 select igual((select count(*)::int from pagos), 0, 'cliente no ve pagos');
 select falla($$ insert into pagos (monto) values (1) $$, 'row-level security');

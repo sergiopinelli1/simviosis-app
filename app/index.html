@@ -453,7 +453,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.29';
+const BUILD = '1.31';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -461,7 +461,7 @@ const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, u
   plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null }; };
-const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos });
+const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '' });
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
 const errMsg = e => { const m = (e && (e.message || e.error_description || e.msg)) || '';
   if (/rate limit|only request this after|over_email_send/i.test(m + (e && e.code || ''))) return 'Ya te mandamos un mail hace poco. Buscalo en tu casilla (y en Spam) o probá de nuevo en un rato';
@@ -491,7 +491,7 @@ async function load() {
     isHost ? q(sb.from('hosts').select('*').order('created_at')) : Promise.resolve([]),
     q(sb.from('espera').select('*').gte('fecha', t).order('fecha')).catch(() => []) ]);
   const mine = cl.find(c => c.user_id === user.id);
-  const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*').like('id', 'toallon-%')).catch(() => []), []];
+  const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*')).catch(() => []), []];
   const tx = await q(sb.from('textos').select('id, contenido')).catch(() => []);
   const ap = await q(sb.from('aperturas').select('*').gte('fecha', addDays(t, -1)).order('fecha').order('inicio')).catch(() => []);
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
@@ -626,22 +626,34 @@ function doseData() {
 const REGLAS_BTN = `<button class="opt" id="reglasGo" style="margin-top:14px"><div class="row sp"><b>Detalles al venir</b><span class="cap">Leer</span></div><div class="mute xs">Reglas e higiene, qué traer y servicio de toallón.</div></button>`;
 const ANTES_DEF = 'Guatemala 5779, Palermo. Se ingresa únicamente con sesión reservada.\n\n# Higiene\nLas terapias se hacen sin maquillaje ni cremas corporales: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.\nPodés ducharte en el lugar (la ducha está incluida en todos los servicios) o traer productos desmaquillantes.\n\n# Qué traer\nTraje de baño, bikini o conjunto deportivo.\nUn par de ojotas.\n\n# Servicio de toallón\nLas sesiones sueltas y el pass day incluyen toalla o bata.\nLas membresías y protocolos no la incluyen: podés traer la tuya o sumar el toallón.\nToallón por día: $3.500.\nToallón por mes: $40.000 (se abona por mes e incluye todas tus sesiones).\n\n# Cámara hiperbárica\nPodés entrar vestido, sin calzado y sin objetos punzantes: collares, anillos, relojes, hebillas.\nPodés entrar con el celular, otros dispositivos o un libro.\n\n# Importante\nLa primera vez firmás un consentimiento con declaración jurada de que tenés apto médico o electrocardiograma con indicación médica cardiovascular.\nCada terapia tiene un tiempo definido para que haga efecto. En los protocolos no se hacen todas las terapias el mismo día: el estímulo se distribuye en la semana.\nNuestro equipo configura y maneja los equipos. Cuando te familiarices con las terapias, decidís si lo configurás vos o si te seguimos asistiendo.';
 // Formato simple: "# Título" arma una sección; cada otra línea es un punto; lo que va antes del primer título es la bajada.
-function textoHtml(txt) {
-  let h = '', intro = [], sec = null; const cierra = () => { if (sec) h += `<h2 class="cap">${esc(sec.t)}</h2><div class="card"><ul class="rul">${sec.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`; };
+function textoHtml(txt, fmt = esc) {
+  let h = '', intro = [], sec = null; const cierra = () => { if (sec) h += `<h2 class="cap">${esc(sec.t)}</h2><div class="card"><ul class="rul">${sec.l.map(x => `<li>${fmt(x)}</li>`).join('')}</ul></div>`; };
   for (const raw of String(txt || '').split('\n')) { const l = raw.trim(); if (!l) continue;
     if (l.startsWith('#')) { cierra(); sec = { t: l.replace(/^#+\s*/, ''), l: [] }; } else if (sec) sec.l.push(l.replace(/^[-•*]\s*/, '')); else intro.push(l); }
   cierra();
-  return (intro.length ? `<p class="mute sm" style="margin-top:0">${intro.map(esc).join('<br>')}</p>` : '') + h;
+  return (intro.length ? `<p class="mute sm" style="margin-top:0">${intro.map(fmt).join('<br>')}</p>` : '') + h;
 }
+/* Sergio 19/12: sueltas y pass day son para quien no tiene protocolo ni membresía, y se señan con el 20% por transferencia. Texto editable por el host (textos 'sena_sueltas'). */
+const SENA_DEF = 'Las terapias sueltas y el pass day son para quienes no tienen un protocolo mensual ni una membresía de terapia.\n\n# Seña del 20%\nLa sesión suelta y el pass day se señan con el 20% por transferencia.\nPodés cambiar el día y el horario hasta 2 horas antes.\nAlias: simviosis\nCVU: 0000003100031073672762\nNombre: Sergio Agustin Pinelli\nTransferime con Mercado Pago desde este link:\nhttps://mpago.la/1r3KSD3';
+const lineaPago = x => { const u = x.match(/^https?:\/\/\S+$/); if (u) return `<a class="btn line" style="margin:4px 0 0" href="${esc(x)}" target="_blank" rel="noopener">${/mpago|mercadopago/i.test(x) ? 'Pagar con Mercado Pago' : 'Abrir link de pago'}</a>`;
+  const m = x.match(/^(alias|cvu|cbu)\s*:\s*(\S+)\s*$/i); if (m) return `<span class="row sp" style="gap:8px"><span><b>${esc(m[1])}:</b> ${esc(m[2])}</span><button class="link" data-copy="${esc(m[2])}">Copiar</button></span>`; return esc(x); };
+/* Sergio 19/12: el cliente ve el precio de sueltas y pass day (total y seña del 20%); protocolos y membresías siguen sin precio */
+const SENA_PCT = 0.2;
+const precioOferta = id => precioTurno({ offerId: id });
+const precioTxt = id => { const p = precioOferta(id); return p == null ? '' : `Total ${plata(p)} · Seña 20% ${plata(p * SENA_PCT)}`; };
+const MOTIVOS = ['Dolor', 'Post cirugía', 'Rendimiento deportivo', 'Competición', 'Partido', 'Descarga post competición', 'Longevidad', 'Bienestar', 'Relajación', 'Estética', 'Otro'];
+const senaHtml = () => textoHtml((S.textos || {}).sena_sueltas ?? SENA_DEF, lineaPago);
+const TXT_INFO = { antes_de_venir: ['detalles al venir', () => ANTES_DEF, 'Esto ven los clientes con el botón "Detalles al venir" de su Inicio.'], sena_sueltas: ['seña de sueltas', () => SENA_DEF, 'Esto ven los clientes arriba de "Terapia suelta" al reservar. Las líneas Alias:, CVU: o CBU: llevan botón Copiar; un link solo en su línea se vuelve botón de pago.'] };
 function vReglas() {
-  const txt = (S.textos || {}).antes_de_venir ?? ANTES_DEF, host = S.role === 'host';
-  let h = `<button class="link" id="reglasBack">← ${host ? 'Equipo' : 'Inicio'}</button><h1>detalles al venir</h1>`;
-  if (!host) return h + textoHtml(txt);
+  const id = ui.reglas === 'sena_sueltas' ? 'sena_sueltas' : 'antes_de_venir', [tit, def, nota] = TXT_INFO[id], fmt = id === 'sena_sueltas' ? lineaPago : esc;
+  const txt = (S.textos || {})[id] ?? def(), host = S.role === 'host';
+  let h = `<button class="link" id="reglasBack">← ${host ? 'Equipo' : 'Inicio'}</button><h1>${tit}</h1>`;
+  if (!host) return h + textoHtml(txt, fmt);
   const dr = ui.reglasDraft ?? txt;
-  h += `<p class="mute sm" style="margin-top:0">Esto ven los clientes con el botón "Detalles al venir" de su Inicio. Escribí cada punto en una línea. Para un título nuevo, empezá la línea con <b>#</b> (por ejemplo: # Qué traer).</p>
+  h += `<p class="mute sm" style="margin-top:0">${nota} Escribí cada punto en una línea. Para un título nuevo, empezá la línea con <b>#</b> (por ejemplo: # Qué traer).</p>
     <textarea id="reglasTxt" rows="18" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:12px;font:inherit;font-size:14px;line-height:1.45">${esc(dr)}</textarea>
     <button class="btn" id="reglasSave" ${dr === txt ? 'disabled' : ''}>Guardar</button>${dr !== txt ? '<button class="btn line" id="reglasUndo">Descartar cambios</button>' : ''}
-    <h2 class="cap" style="margin-top:28px">Así lo ve el cliente</h2><div style="border:1px dashed var(--line);border-radius:18px;padding:4px 14px 10px">${textoHtml(dr)}</div>`;
+    <h2 class="cap" style="margin-top:28px">Así lo ve el cliente</h2><div style="border:1px dashed var(--line);border-radius:18px;padding:4px 14px 10px">${textoHtml(dr, fmt)}</div>`;
   return h;
 }
 function vEvolucion() {
@@ -800,10 +812,11 @@ function vReservar() {
     const card = o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + s.min + '′').join(' → ')}</div></button>`;
     if (f.tab !== 'plan' || !c.plan) {
       const pick = f.pick || [];
-      h += '<h2 class="cap">Terapias sueltas</h2><p class="mute sm" style="margin:0">Elegí una o varias. Se hacen en este orden: cámara, luz roja, botas, crio y sauna.</p><div class="goals">' + E.SUELTAS.map(t => { const k = t.id.slice(2), i = pick.indexOf(k); return `<button type="button" class="goal ${i >= 0 ? 'on' : ''}" data-tpick="${k}">${i >= 0 && pick.length > 1 ? (i + 1) + '. ' : ''}${esc(t.name)} · ${total(t.steps)}′</button>`; }).join('') + '</div>';
+      if (!f.hostFor) h += `<div style="margin-top:14px">${senaHtml()}</div>`;
+      h += '<h2 class="cap">Terapias sueltas</h2><p class="mute sm" style="margin:0">Elegí una o varias. Se hacen en este orden: cámara, luz roja, botas, crio y sauna.</p><div class="goals">' + E.SUELTAS.map(t => { const k = t.id.slice(2), i = pick.indexOf(k); return `<button type="button" class="goal ${i >= 0 ? 'on' : ''}" data-tpick="${k}">${i >= 0 && pick.length > 1 ? (i + 1) + '. ' : ''}${esc(t.name)} · ${total(t.steps)}′${precio(t.id) != null ? ` · ${plata(precio(t.id))}` : ''}</button>`; }).join('') + '</div>';
       const sel = pick.length ? E.findOffer(pick.length > 1 ? 'combo:' + pick.join(',') : 't-' + pick[0]) : null;
-      if (sel) h += `<div class="card"><div class="row sp"><b>${esc(sel.name)}</b><span class="mute sm">${total(sel.steps)} min</span></div>${stepsDots(sel.steps)}</div>`;
-      h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + E.PASES.map(card).join('');
+      if (sel) h += `<div class="card"><div class="row sp"><b>${esc(sel.name)}</b><span class="mute sm">${total(sel.steps)} min</span></div>${stepsDots(sel.steps)}${precioTxt(sel.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(sel.id)}</b></div>` : ''}</div>`;
+      h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + E.PASES.map(o => card(o).replace(/<\/button>$/, (precioTxt(o.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(o.id)}</b></div>` : '') + '</button>')).join('');
     }
     h += offers.map(o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + s.min + '′').join(' → ')}</div></button>`).join('');
     if (f.tab === 'plan' && c.plan && !f.hostFor) { const crs = myCredits(S.me); /* Sergio 19/12: las libres también en Mi circuito */
@@ -817,6 +830,9 @@ function vReservar() {
     h += `<h2>¿Hacés todo el bloque?</h2><p class="mute sm" style="margin:0">Destildá lo que hoy no vas a hacer. Te queda guardado como terapia libre para usar esta semana.</p><div class="togs">` + base.steps.map((st, i) => `<button class="tog ${skip.includes(i) ? 'off' : 'on'}" data-tog="${i}"><span class="bx">${skip.includes(i) ? '' : '✓'}</span><i style="background:${st.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[st.res[0]].color}"></i><span>${st.label} · ${st.min} min</span></button>`).join('') + '</div>';
   }
   const off = flowOffer(f);
+  const pideMotivo = off && f.tab !== 'plan' && !editing && !f.credit; /* Sergio 19/12: motivo de la suelta o pass day */
+  if (pideMotivo) h += `<h2>¿Cuál es el motivo?</h2><div class="goals">${MOTIVOS.map(m => `<button type="button" class="goal ${f.motivo === m ? 'on' : ''}" data-motivo="${m}">${m}</button>`).join('')}</div>`
+    + (f.motivo === 'Otro' ? `<label class="f" style="margin-top:8px">Contanos cuál<input id="motivoOtro" maxlength="50" value="${esc(f.motivoOtro || '')}" placeholder="Ej.: preparación de una carrera"></label>` : '');
   if (off) {
     const planOver = f.tab === 'plan' && !editing && !f.credit && E.weekUsed(S, c.id, f.date) >= wkOf(c);
     const cw = f.credit && (creditBy(f.credit) || {}).week;
@@ -832,7 +848,7 @@ function vReservar() {
         const inW = S.wait.some(w => w.client === S.me && w.date === f.date && w.offer === f.offer);
         h += inW ? '<div class="card"><b>Estás en lista de espera para este día.</b><div class="mute xs">Si alguien cancela, te aparece en Inicio para reservar.</div></div>' : '<button class="btn line" id="waitGo">Anotarme en lista de espera</button><p class="note">Si se libera un lugar ese día para esto, lo vas a ver en Inicio.</p>';
       }
-      if (f.slot != null) h += `<h2>Tu recorrido</h2>${timeline(off.steps, f.slot)}<button class="btn stick" id="confirm">${editing ? 'Mover a ' : 'Confirmar '} ${nice(f.date)} ${E.hhmm(f.slot)}</button>`;
+      if (f.slot != null) h += `<h2>Tu recorrido</h2>${timeline(off.steps, f.slot)}${pideMotivo && precioTxt(f.offer) ? `<div class="card"><b>${precioTxt(f.offer)}</b><div class="mute xs">Señá con transferencia o Mercado Pago (datos arriba).</div></div>` : ''}<button class="btn stick" id="confirm">${editing ? 'Mover a ' : 'Confirmar '} ${nice(f.date)} ${E.hhmm(f.slot)}</button>`;
     }
   }
   if (f.hostFor || editing || f.credit) h += '<button class="btn ghost" id="cancelFlow">Volver</button>';
@@ -914,7 +930,7 @@ function vAgenda() {
   }
   if (d === today() && nowMin() > OPEN && nowMin() < h0[1]) h += `<div class="ag-now" style="left:${86 + (nowMin() - OPEN) * PX}px"></div>`;
   h += '</div></div><p class="note">Deslizá la grilla para ver todo el día. Tocá una sesión para moverla, marcarla o eliminarla. Gris = centro cerrado (corte del mediodía). Rayado = horario bloqueado.</p>';
-  h += '<h2>Sesiones del día</h2>' + (day.length ? day.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${E.hhmm(b.start)}</b> ${esc(cname(b.client))}</span><span class="st ${b.status}">${b.status}</span></div><div class="mute sm">${esc(b.name)} · hasta ${E.hhmm(b.end)}</div>${stepsDots(b.segs)}</button>`).join('') : '<p class="mute">Sin sesiones.</p>');
+  h += '<h2>Sesiones del día</h2>' + (day.length ? day.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${E.hhmm(b.start)}</b> ${esc(cname(b.client))}</span><span class="st ${b.status}">${b.status}</span></div><div class="mute sm">${esc(b.name)} · hasta ${E.hhmm(b.end)}${b.motivo ? ' · ' + esc(b.motivo) : ''}</div>${stepsDots(b.segs)}</button>`).join('') : '<p class="mute">Sin sesiones.</p>');
   return h;
 }
 function vBloqueos() {
@@ -1249,7 +1265,7 @@ function sheetBk(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return '';
   const c = S.clients.find(x => x.id === b.client);
   return `<div class="grab"></div><div class="row sp"><h2 style="margin:0">${esc(c.name)}</h2><span class="st ${b.status}">${b.status}</span></div>
-  <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : 'suelta'}</div>
+  <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : 'suelta'}</div>${b.motivo ? `<div class="sm" style="margin-top:4px">Motivo: <b>${esc(b.motivo)}</b></div>` : ''}
   ${timeline(stepsOf(b), b.start)}
   <div class="grid2"><button class="btn ${b.status === 'asistio' ? '' : 'ghost'}" style="margin:0" data-mark="asistio">${b.status === 'asistio' ? '✓ ' : ''}Asistió</button><button class="btn ${b.status === 'ausente' ? 'danger' : 'ghost'}" style="margin:0" data-mark="ausente">${b.status === 'ausente' ? '✓ ' : ''}No vino</button></div>
   ${b.status === 'asistio' || b.status === 'ausente' ? '<button class="link" style="display:block;margin:10px auto 0" data-mark="reservado">Me equivoqué: desmarcar</button>' : ''}
@@ -1265,7 +1281,7 @@ function sheetEar(cr) {
 }
 function vEquipo() {
   if (ui.reglas) return vReglas();
-  let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar sesiones y bloquear horarios.</p>' + REGLAS_BTN.replace('<span class="cap">Leer</span>', '<span class="cap">Editar</span>').replace('Reglas e higiene, qué traer y servicio de toallón.', 'El texto de reglas e higiene que ven los clientes en su Inicio.');
+  let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar sesiones y bloquear horarios.</p>' + REGLAS_BTN + '<button class="opt" id="senaGo" style="margin-top:10px"><div class="row sp"><b>Seña de sueltas y pass day</b><span class="cap">Editar</span></div><div class="mute xs">Para quién son, la seña del 20% y tus datos de transferencia.</div></button>'.replace('<span class="cap">Leer</span>', '<span class="cap">Editar</span>').replace('Reglas e higiene, qué traer y servicio de toallón.', 'El texto de reglas e higiene que ven los clientes en su Inicio.');
   h += `<div class="card"><span class="cap mute">Horarios recomendados</span><div class="mute xs" style="margin:2px 0 8px">Para ahorrar energía la app recomienda primero los horarios pegados a sesiones que ya usan el mismo equipo, sin llenarlo. Si el día está vacío, recomienda tus franjas pico:</div><div class="row" style="gap:8px"><label class="f" style="flex:1;margin:0"><input id="picoTxt" value="${esc((S.textos || {}).franjas_pico || PICO_DEF)}" placeholder="9-12, 17-20"></label><button class="btn" id="picoSave" style="width:auto;margin:0;padding:0 18px;min-height:44px">Guardar</button></div></div>`;
   const ph = localStorage.getItem('simviosis-push-host') === '1';
   h += `<div class="card"><div class="row sp"><div><span class="cap mute">Avisos en este dispositivo</span><div style="font-weight:600">Aviso de cada reserva</div><div class="mute xs">${ph ? 'Activado: te llega una notificación cuando un cliente reserva.' : 'Desactivado.'}</div></div><button class="btn ${ph ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ph ? 'pushHostOff' : 'pushHostGo'}">${ph ? 'Desactivar' : 'Activar'}</button></div></div>`;
@@ -1606,9 +1622,9 @@ function vPrecios() {
   let h = `<button class="link" id="precBack">← Números</button><h1>precios</h1><p class="mute sm" style="margin-top:0">Solo los ves vos (los clientes no ven precios). Se usan para la facturación y el ticket promedio. Se guarda solo al salir de cada casilla.</p>`;
   h += `<h2 class="cap">Protocolos</h2><div class="card">${cab(1)}${CIRC().map(([k]) => fila(k, PLAN_NAMES[k], 1)).join('')}</div>`;
   h += `<h2 class="cap">Membresía por terapia</h2><div class="card">${cab(1)}${MEMBS().map(([n, l]) => l.map(([k, c]) => fila(k, n + ' · ' + c.weekly + 'x semana', 1)).join('')).join('')}</div>`;
-  h += `<h2 class="cap">Terapias sueltas</h2><div class="card">${cab(0)}${E.SUELTAS.map(t => fila(t.id, t.name + ' · ' + t.steps.reduce((a, x) => a + x.min, 0) + ' min', 0)).join('')}<p class="mute xs" style="margin-bottom:0">Varias terapias juntas se cobran como la suma de cada una.</p></div>`;
-  h += `<h2 class="cap">Pass day</h2><div class="card">${cab(0)}${E.PASES.map(t => fila(t.id, t.name, 0)).join('')}</div>`;
-  h += `<h2 class="cap">Toallón</h2><div class="card">${cab(0)}${fila('toallon-dia', 'Toallón por día', 0)}${fila('toallon-mes', 'Toallón por mes', 0)}<p class="mute xs" style="margin-bottom:0">Estos dos los ven los clientes en "Detalles al venir" (los de terapias no). Usá "+ Toallón del mes" al registrar el pago para sumarlo al cobro.</p></div>`;
+  h += `<h2 class="cap">Terapias sueltas</h2><div class="card">${cab(0)}${E.SUELTAS.map(t => fila(t.id, t.name + ' · ' + t.steps.reduce((a, x) => a + x.min, 0) + ' min', 0)).join('')}<p class="mute xs" style="margin-bottom:0">Varias terapias juntas se cobran como la suma de cada una. Los clientes ven estos precios al reservar, con la seña del 20%.</p></div>`;
+  h += `<h2 class="cap">Pass day</h2><div class="card">${cab(0)}${E.PASES.map(t => fila(t.id, t.name, 0)).join('')}<p class="mute xs" style="margin-bottom:0">También los ven los clientes, con la seña del 20%.</p></div>`;
+  h += `<h2 class="cap">Toallón</h2><div class="card">${cab(0)}${fila('toallon-dia', 'Toallón por día', 0)}${fila('toallon-mes', 'Toallón por mes', 0)}<p class="mute xs" style="margin-bottom:0">Estos dos los ven los clientes en "Detalles al venir" (protocolos y membresías no). Usá "+ Toallón del mes" al registrar el pago para sumarlo al cobro.</p></div>`;
   return h + '<p class="mute xs">"1er mes": precio de promoción del primer mes. Se usa al dar de alta; las renovaciones usan el precio normal.</p>';
 }
 // ---------- Facturación (con los precios cargados) ----------
@@ -1647,6 +1663,14 @@ function facturacionHtml(n) {
   if (venc.length && deuda) extra += `<div class="ins">${venc.length} socio${venc.length > 1 ? 's' : ''} con la membresía vencida: <b>${plata(deuda)}</b> por mes si renuevan.</div>`;
   if (extra) h += `<div class="card">${extra}</div>`;
   return h + `<button class="link sm" data-precio="1" style="margin-top:6px">Ver o cambiar precios →</button>`;
+}
+/* Motivos de sueltas y pass day (Sergio 19/12), mismas 4 semanas que el resto de Números y lo ya reservado */
+function motivosHtml(desde) {
+  const l = S.bookings.filter(b => !b.plan && b.status !== 'cancelado' && b.date >= desde && b.motivo), cnt = {};
+  for (const b of l) { const k = b.motivo.startsWith('Otro') ? 'Otro' : b.motivo; cnt[k] = (cnt[k] || 0) + 1; }
+  const rows = Object.entries(cnt).sort((a, z) => z[1] - a[1]);
+  const otros = l.filter(b => b.motivo.startsWith('Otro: ')).map(b => b.motivo.slice(6));
+  return `<h2 class="cap">Motivo de sueltas y pass day</h2>` + (rows.length ? `<div class="card">${rows.map(([k, v]) => `<div class="row sp" style="padding:6px 0"><span>${esc(k)}</span><b>${v}</b></div>`).join('')}${otros.length ? `<div class="mute xs" style="margin-top:6px">Otros: ${otros.map(esc).join(', ')}</div>` : ''}</div>` : '<p class="mute sm">Todavía no hay sesiones sueltas con motivo.</p>');
 }
 function vNumeros() {
   if (ui.precios) return vPrecios();
@@ -1688,6 +1712,7 @@ function vNumeros() {
   h += `<h2 class="cap">Horarios pico</h2><div class="card"><div class="bars" role="img" aria-label="Ocupación promedio por hora">${n.horas.map(x => `<div class="bw" title="${x.hr}:00 · ${pct(x.pct)}"><i style="height:${x.pct ? Math.max(4, x.pct * 100 / mx) : 0}%;background:${top.some(t => t.hr === x.hr) ? '#000' : '#c4c4c8'}"></i></div>`).join('')}</div><div class="row sp xs mute"><span>${n.horas[0] ? n.horas[0].hr + ' h' : ''}</span><span>${n.horas.length ? n.horas[n.horas.length - 1].hr + ' h' : ''}</span></div>`
     + (top.length ? `<p class="sm" style="margin-bottom:0">Más llenos: ${top.map(t => `<b>${t.hr} a ${t.hr + 1} h</b> (${pct(t.pct)})`).join(', ')}.</p>` : '')
     + `<details class="tblv"><summary class="link">Ver como tabla</summary><table><tr><th>Hora</th><th>Ocupación</th></tr>${n.horas.map(x => `<tr><td>${x.hr}:00</td><td>${pct(x.pct)}</td></tr>`).join('')}</table></details></div>`;
+  h += motivosHtml(n.desde);
   return h + fin();
 }
 /* ---------- render ---------- */
@@ -1802,7 +1827,10 @@ document.addEventListener('click', e => {
     if (f.moveId) return act(async () => { await q(sb.rpc('mover_turno', { p_id: f.moveId, p_fecha: f.date, p_inicio: f.slot })); finish(); }, 'Sesión movida a ' + nice(f.date) + ' ' + E.hhmm(f.slot));
     if (f.credit) { const cc = creditBy(f.credit); return act(async () => { await q(sb.rpc('reservar', cc.extra != null ? { p_oferta: 'extra-' + cc.extra, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null } : { p_oferta: null, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_libre: cc.id })); finish(); }, 'Listo: usaste tu ' + cc.step.label.toLowerCase() + ' libre'); }
     const plan = f.tab === 'plan', nsk = plan ? (off.skipped || []).length : 0;
-    return act(async () => { await q(sb.rpc('reservar', { p_oferta: f.offer, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_omitir: plan ? (f.skip || []) : [] }));
+    const motivo = plan ? '' : f.motivo === 'Otro' ? ((f.motivoOtro || '').trim() ? 'Otro: ' + f.motivoOtro.trim() : 'Otro') : (f.motivo || '');
+    if (!plan && !motivo && !f.hostFor) return toast('Elegí el motivo de la sesión');
+    return act(async () => { const nt = await q(sb.rpc('reservar', { p_oferta: f.offer, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_omitir: plan ? (f.skip || []) : [] }));
+        if (motivo && nt && nt.id) await sb.rpc('poner_motivo', { p_id: nt.id, p_motivo: motivo });
         const w = S.wait.find(x => x.client === who && x.date === f.date && x.offer === f.offer); if (w) await sb.from('espera').delete().eq('id', w.id); finish(); },
       'Listo: ' + nice(f.date) + ' a las ' + E.hhmm(f.slot) + (nsk ? '. Te guardamos ' + nsk + ' terapia libre' + (nsk > 1 ? 's' : '') : ''));
   }
@@ -1836,9 +1864,12 @@ document.addEventListener('click', e => {
   if (t.id === 'pushOff') return pushOff();
   if (t.id === 'pushNo') { localStorage.setItem('simviosis-push-no', '1'); return render(); }
   if (t.id === 'reglasGo') { ui.reglas = true; render(); scrollTo(0, 0); return; }
+  if (t.id === 'senaGo') { ui.reglas = 'sena_sueltas'; ui.reglasDraft = null; render(); scrollTo(0, 0); return; }
+  if (ds.motivo && ui.flow) { ui.flow.motivo = ds.motivo; return render(true); }
+  if (ds.copy != null) { const v = ds.copy; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Copiado: ' + v), () => toast(v)); return; }
   if (t.id === 'picoSave') { const v = ($('#picoTxt').value || '').trim(); const old = S.textos; S.textos = { ...(S.textos || {}), franjas_pico: v }; const ok = franjasPico().length; S.textos = old; if (!ok) return toast('Escribilo así: 9-12, 17-20');
     return act(async () => { await q(sb.from('textos').upsert({ id: 'franjas_pico', contenido: v, actualizado_at: new Date().toISOString() })); S.textos = { ...(S.textos || {}), franjas_pico: v }; }, 'Franjas pico guardadas'); }
-  if (t.id === 'reglasSave') { const v = ui.reglasDraft; if (v == null) return; return act(async () => { await q(sb.from('textos').upsert({ id: 'antes_de_venir', contenido: v, actualizado_at: new Date().toISOString() })); ui.reglasDraft = null; }, 'Guardado: los clientes ya ven el texto nuevo'); }
+  if (t.id === 'reglasSave') { const v = ui.reglasDraft; if (v == null) return; return act(async () => { const id = ui.reglas === 'sena_sueltas' ? 'sena_sueltas' : 'antes_de_venir'; await q(sb.from('textos').upsert({ id, contenido: v, actualizado_at: new Date().toISOString() })); S.textos = { ...(S.textos || {}), [id]: v }; ui.reglasDraft = null; }, 'Guardado: los clientes ya ven el texto nuevo'); }
   if (t.id === 'reglasUndo') { ui.reglasDraft = null; return render(true); }
   if (t.id === 'reglasBack') { ui.reglasDraft = null; ui.reglas = false; render(); scrollTo(0, 0); return; }
   if (t.id === 'evoGo') { ui.evo = true; if (!ui.allMine) loadMine(); render(); scrollTo(0, 0); return; }
@@ -1910,7 +1941,7 @@ document.addEventListener('change', e => {
   if (id === 'astart') { const a = ui.blk.ab; a.start = +v; if (a.end <= a.start) a.end = Math.min(1440, a.start + 60); return render(true); }
   if (id === 'aend') { ui.blk.ab.end = +v; return render(true); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
+document.addEventListener('input', e => { if (e.target.id === 'motivoOtro') { if (ui.flow) ui.flow.motivoOtro = e.target.value; return; } if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 if (sb) {
   const authErr = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get('error_description');
