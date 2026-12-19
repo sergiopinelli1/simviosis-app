@@ -271,7 +271,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.42';
+const BUILD = '1.43';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -311,12 +311,13 @@ async function load() {
   const mine = cl.find(c => c.user_id === user.id);
   const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*')).catch(() => []), []];
   const tx = await q(sb.from('textos').select('id, contenido')).catch(() => []);
+  const en = await q(sb.from('encuestas').select('*')).catch(() => []);
   const ap = await q(sb.from('aperturas').select('*').gte('fecha', addDays(t, -1)).order('fecha').order('inicio')).catch(() => []);
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
   const firstHost = isHost && !S.isHost;
   Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, hasHosts, loaded: true,
-    me: mine ? mine.id : null, clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
+    me: mine ? mine.id : null, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
     prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto, medio: x.medio || null })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
@@ -573,12 +574,15 @@ function vInicio() {
     <h2 class="cap">Hacete socio</h2>${planCards(ui.pick, false)}<button class="btn" id="pickGo" ${ui.pick && ui.pick !== 'sueltas' ? '' : 'disabled'}>Pedir el alta</button>`;
   if (!S.hasHosts) h += `<div class="card"><span class="cap mute">Primera vez</span><div style="font-weight:600">¿Sos el dueño de Simviosis?</div><div class="mute xs">Activá el panel de host con esta cuenta. Solo funciona una vez: después los hosts se suman desde Equipo.</div><button class="btn" id="ownerGo">Activar panel de host</button></div>`;
   if (c.pending || c.guest) return h + REGLAS_BTN;
+  { let skip = []; try { skip = JSON.parse(localStorage.getItem('simviosis-enc-skip') || '[]'); } catch (e) {}
+    const ult = S.bookings.filter(b => b.client === c.id && hecha(b) && b.date >= addDays(d, -3) && !encDe(b.id) && !skip.includes(b.id)).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
+    if (ult) h += `<div class="card" style="margin-top:16px"><span class="cap mute">Tu sesión del ${nice(ult.date)}</span><div style="font-weight:600">${esc(ult.name)}</div>${encHtml(ult)}</div>`; }
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles ${per}</div></div></div>
       <div class="row sp k xs" style="margin-top:16px"><span>Sesiones realizadas ${per}</span><span>${wk - left} de ${wk}</span></div><div class="dots" style="margin-top:8px">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < wk - left ? 'on' : ''}"></span>`).join('')}</div>
       </div>
-      ${c.free ? `<div class="card" style="margin-top:10px"><div class="mute cap">Membresía</div><div style="font-weight:600;font-size:18px">Sin cargo</div><div class="xs mute">Se renueva sola cada mes.</div></div>` : `<div class="card" style="margin-top:10px"><div class="mute cap">Próximo pago</div><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><div class="xs" style="color:${pay < 0 ? '#E43A22' : pay <= 5 ? '#1756E6' : 'var(--mute)'}">${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div></div>`}`;
+      ${`<div class="card" style="margin-top:10px"><div class="mute cap">${c.free ? 'Tu membresía vence' : 'Próximo pago'}</div><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><div class="xs" style="color:${pay < 0 ? '#E43A22' : pay <= 5 ? '#1756E6' : 'var(--mute)'}">${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div></div>`}`;
   } else {
     h += `<div class="plan"><div class="k">Sin membresía</div><div style="font-size:20px;font-weight:600;margin-top:2px">Terapias sueltas</div><div class="k" style="margin-top:10px">Reservás cada sesión. Con una membresía tenés sesiones fijas por semana, de un circuito o de una sola terapia.</div></div>
       <button class="opt" data-go="registro" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
@@ -695,6 +699,17 @@ function vHistorial() {
   return h + '<button class="btn ghost" id="histBack">Volver</button>';
 }
 async function loadMine() { try { ui.allMine = (await q(sb.from('turnos').select('*').eq('cliente_id', S.me).order('fecha'))).map(mapBk); } catch (e) { ui.allMine = []; } if (ui.histOn || ui.evo) render(true); }
+/* Sergio 19/12: encuesta opcional después de cada sesión: qué beneficios sintió */
+const BENEF = [['energia', 'Más energía'], ['fatiga', 'Menos fatiga'], ['relajado', 'Más relajado'], ['claridad', 'Más claridad mental'], ['dolor', 'Menos dolor'], ['sueno', 'Mejor sueño'], ['rendimiento', 'Mejor rendimiento'], ['nada', 'Nada en especial']];
+const benTxt = k => (BENEF.find(x => x[0] === k) || [k, k])[1];
+const encDe = id => (S.encuestas || []).find(e => e.bk === id);
+const hecha = b => b.status === 'asistio' || (b.status === 'reservado' && (b.date < today() || (b.date === today() && b.end <= nowMin())));
+function encHtml(b) {
+  const e = encDe(b.id);
+  if (ui.enc && ui.enc.bk === b.id) return `<div style="margin-top:10px"><div class="sm" style="font-weight:600">¿Qué sentiste después? <span class="mute xs">Podés elegir varias. Lo del sueño o el rendimiento, contalo al día siguiente.</span></div><div class="goals">${BENEF.map(([k, l]) => `<button type="button" class="goal ${ui.enc.ben.includes(k) ? 'on' : ''}" data-ben="${k}">${l}</button>`).join('')}</div><div class="grid2" style="margin-top:8px"><button class="btn" style="margin:0" id="encSave" ${ui.enc.ben.length ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="encNo">Ahora no</button></div></div>`;
+  if (e) return `<div class="mute xs" style="margin-top:6px">Sentiste: ${e.ben.map(benTxt).join(' · ')} <button class="link xs" data-encgo="${b.id}">Cambiar</button></div>`;
+  return `<button class="link sm" style="margin-top:6px" data-encgo="${b.id}">¿Cómo te sentiste? (opcional)</button>`;
+}
 function vTurnos() {
   if (ui.histOn) return vHistorial();
   const c = me(), d = today(), now = new Date();
@@ -708,7 +723,7 @@ function vTurnos() {
     ${ok ? `<div class="grid2"><button class="btn ghost" style="margin:0" data-change="${b.id}">Cambiar</button><button class="btn ghost" style="margin:0" data-cancel="${b.id}">Cancelar</button></div>`
       : `<div class="warn">Faltan menos de ${E.RULES.minChangeHours} h: ya no se puede cambiar ni cancelar. Si no venís, la sesión se descuenta.</div>`}</div>`;
   }).join('') : '<p class="mute">No tenés sesiones reservadas.</p>');
-  h += '<h2>Últimos</h2>' + (past.length ? past.slice(0, 5).map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div></div>`).join('') : '<p class="mute">Todavía nada.</p>');
+  h += '<h2>Últimos</h2>' + (past.length ? past.slice(0, 5).map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div>${hecha(b) ? encHtml(b) : ''}</div>`).join('') : '<p class="mute">Todavía nada.</p>');
   h += '<button class="link" id="histGo" style="display:block;margin:14px 0 0">Ver historial por mes</button>';
   h += `<p class="note">Podés cambiar o cancelar hasta ${E.RULES.minChangeHours} horas antes de la sesión.</p>`;
   h += '<button class="btn ghost" id="logout">Cerrar sesión</button>';
@@ -807,8 +822,8 @@ function blockList() {
   h += '<h2>Horarios extra abiertos</h2>' + (op.length ? op.map(a => `<div class="bk"><div class="row sp"><span><b>${nice(a.date)}</b> ${E.hhmm(a.start)} a ${a.end === 1440 ? '24:00' : E.hhmm(a.end)}</span><button class="link" style="color:#E43A22;font-weight:600" data-unopen="${a.id}">Cerrar de nuevo</button></div><div class="mute sm">Abierto fuera del horario normal${a.why ? ' · ' + esc(a.why) : ''}</div></div>`).join('') : '<p class="mute">No hay horarios extra. Para abrir un domingo o de 13 a 15, usá la pestaña "Abrir".</p>');
   return h;
 }
-const overdue = c => !!(c && c.plan && !c.free && c.nextPay && c.nextPay < today());
-/* Sergio 19/12: clientes sin cargo (dueño, canje, empleado u otro): no pagan, no se les vence y no cuentan en Números */
+const overdue = c => !!(c && c.plan && c.nextPay && c.nextPay < today());
+/* Sergio 19/12: clientes sin cargo (dueño, canje, empleado u otro): no pagan y no cuentan en Números, pero la membresía vence igual y el host la renueva a mano cada mes */
 const SIN_CARGO = [['dueno', 'Dueño'], ['canje', 'Canje'], ['empleado', 'Empleado'], ['otro', 'Otro']];
 const sinCargoTxt = v => (SIN_CARGO.find(x => x[0] === v) || [v, 'Sin cargo'])[1];
 /* Sergio 19/12: los hosts se reservan terapias sueltas sin costo (sin precio ni seña) */
@@ -948,7 +963,7 @@ function vClientes() {
   const rank = c => c.baja ? 2 : overdue(c) ? 1 : 0, dmy = x => x.slice(0, 10).split('-').reverse().join('/');
   h += list.map((c, i) => [c, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([c]) => {
     const used = E.weekUsed(S, c.id, d), ov = overdue(c);
-    return `<button class="bk ${c.baja || ov ? 'dim' : ''}" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${c.baja ? '<span class="st">Dado de baja</span>' : ov ? '<span class="st ausente">Vencida</span>' : c.plan ? (c.acum ? `<span class="sm">${cupo(c, today()).used}/${c.acum} este mes</span>` : `<span class="sm">${used}/${wkOf(c)} esta semana</span>`) : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.baja ? (c.rawPlan ? (PLAN_NAMES[c.rawPlan] || c.rawPlan) + ' · ' : '') + (c.bajaAt ? 'de baja desde el ' + dmy(c.bajaAt) : 'dado de baja') : c.plan ? PLAN_NAMES[c.plan] + ' · ' + (c.free ? 'sin cargo (' + sinCargoTxt(c.free).toLowerCase() + ')' : ov ? 'venció el ' + dmy(c.nextPay) : 'vence el ' + nice(c.nextPay)) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
+    return `<button class="bk ${c.baja || ov ? 'dim' : ''}" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${c.baja ? '<span class="st">Dado de baja</span>' : ov ? '<span class="st ausente">Vencida</span>' : c.plan ? (c.acum ? `<span class="sm">${cupo(c, today()).used}/${c.acum} este mes</span>` : `<span class="sm">${used}/${wkOf(c)} esta semana</span>`) : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.baja ? (c.rawPlan ? (PLAN_NAMES[c.rawPlan] || c.rawPlan) + ' · ' : '') + (c.bajaAt ? 'de baja desde el ' + dmy(c.bajaAt) : 'dado de baja') : c.plan ? PLAN_NAMES[c.plan] + ' · ' + (c.free ? 'sin cargo · ' : '') + (ov ? 'venció el ' + dmy(c.nextPay) : 'vence el ' + nice(c.nextPay)) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
   }).join('');
   const bajas = list.filter(c => c.baja);
   if (bajas.length) h += `<h2 class="cap">Dados de baja</h2><div class="card">${bajas.map(c => `<div class="hrow" style="padding:8px 0;gap:10px"><button class="link sm" data-cli="${c.id}" style="text-align:left">${esc(c.full || c.name || c.email)}</button><button class="link xs" style="color:#E43A22;white-space:nowrap" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo para borrar' : 'Eliminar del todo'}</button></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Eliminar borra la ficha, sus sesiones, registros y pagos, y libera su mail. No se puede deshacer: usalo para cuentas de prueba.</p></div>`;
@@ -979,14 +994,18 @@ function vCliente(id) {
       + dRow('Nos conoció', conocio) + dRow('Términos', c.terms ? 'Aceptados el ' + dmy(c.terms.slice(0, 10)) : '') + dRow('Promociones', c.promos == null ? '' : c.promos ? 'Acepta recibirlas' : 'No quiere recibirlas')
       + (abs ? dRow('Ausencias', abs + ' sesi' + (abs > 1 ? 'ones' : 'ón')) : '') + '</div>';
     h += consCard(c);
-    h += c.free ? `<div class="card"><div class="row sp"><div><span class="cap mute">Sin cargo · ${sinCargoTxt(c.free)}</span><div class="mute xs">No paga: ${c.plan ? 'su membresía se renueva sola cada mes y ' : ''}no se le cobra nada ni cuenta en Números.</div></div></div><button class="btn line" style="margin-top:12px" data-sincargo="">Volver a cobrarle</button></div>`
-      : `<div class="card"><span class="cap mute">¿No paga?</span><div class="mute xs">Marcalo sin cargo: no se le vence la membresía, no se le cobra y no cuenta en Números.</div><div class="goals">${SIN_CARGO.map(([v, l]) => `<button type="button" class="goal" data-sincargo="${v}">${l}</button>`).join('')}</div></div>`;
+    h += c.free ? `<div class="card"><div class="row sp"><div><span class="cap mute">Sin cargo · ${sinCargoTxt(c.free)}</span><div class="mute xs">No paga y no cuenta en Números.${c.plan ? ' La membresía vence igual: renovásela cada mes abajo, sin cobrarle.' : ''}</div></div></div><button class="btn line" style="margin-top:12px" data-sincargo="">Volver a cobrarle</button></div>`
+      : `<div class="card"><span class="cap mute">¿No paga?</span><div class="mute xs">Marcalo sin cargo: no se le cobra y no cuenta en Números. La membresía se la renovás igual cada mes.</div><div class="goals">${SIN_CARGO.map(([v, l]) => `<button type="button" class="goal" data-sincargo="${v}">${l}</button>`).join('')}</div></div>`;
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
       h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
         : '';
       h += `<div><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. Si es socio de hace más tiempo, poné la fecha en que empezó: cuenta para la fidelización y no toca el vencimiento.</p>`;
-      if (!c.free) h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
+      if (c.free) h += `<h2 class="cap">Renovar sin cargo</h2>
+        <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su fecha</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">30 días más desde su vencimiento (${nice(c.nextPay)}).</div></button>
+        ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">Los 30 días corren desde hoy.</div></button>` : ''}
+        <p class="note">No se registra ningún cobro.</p>`;
+      else h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
         <label class="f" style="margin-top:0">Monto que te paga ahora (sus próximos 30 días)<input id="cmonto" type="number" inputmode="numeric" min="0" step="1000" value="${ui.monto ?? precio(c.plan) ?? ''}" placeholder="Sin precio cargado"></label><div class="f" style="margin-top:0"><span>¿Cómo pagó?</span>${medioPick(ui.medio, 'data-medio')}</div>${precio('toallon-mes') ? `<button class="link sm" data-toallon="1" style="margin:-4px 0 10px">+ Toallón del mes (${plata(precio('toallon-mes'))})</button>` : ''}
         <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su fecha</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">30 días más desde su vencimiento (${nice(c.nextPay)}).</div></button>
         ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">Los 30 días corren desde hoy.</div></button>` : ''}
@@ -1511,6 +1530,25 @@ function vPrecios() {
   return h + '<p class="mute xs">"1er mes": precio de promoción del primer mes. Se usa al dar de alta; las renovaciones usan el precio normal.</p>';
 }
 // ---------- Facturación (con los precios cargados) ----------
+// ---------- Beneficios percibidos (encuesta opcional después de cada sesión, Sergio 19/12) ----------
+function beneficiosHtml() {
+  const en = S.encuestas || [], n = en.length;
+  let h = '<h2 class="cap">Mayores beneficios percibidos</h2>';
+  if (!n) return h + '<div class="card"><div class="mute sm">Todavía no hay respuestas. Después de cada sesión, el cliente puede contar qué sintió (más energía, menos fatiga, mejor sueño...). Es opcional.</div></div>';
+  const cnt = k => en.filter(e => e.ben.includes(k)).length;
+  const rows = BENEF.filter(([k]) => k !== 'nada').map(([k, l]) => [l, cnt(k)]).filter(x => x[1]).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...rows.map(x => x[1]));
+  const personas = new Set(en.map(e => e.client)).size, nada = cnt('nada');
+  h += `<div class="card"><span class="cap mute">De ${n} respuesta${n > 1 ? 's' : ''} (${personas} cliente${personas > 1 ? 's' : ''})</span>`
+    + rows.map(([l, v]) => `<div style="padding:6px 0"><div class="row sp sm"><span>${l}</span><b>${pct(v / n)} <span class="mute xs">${v}</span></b></div><div class="meter"><i style="width:${v * 100 / mx}%;background:#000"></i></div></div>`).join('')
+    + (nada ? `<div class="hrow" style="padding:6px 0"><span class="sm">Nada en especial</span><b>${pct(nada / n)} <span class="mute xs">${nada}</span></b></div>` : '')
+    + '<p class="mute xs" style="margin-bottom:0">% de las respuestas que marcaron cada beneficio (cada persona puede marcar varios).</p></div>';
+  // Por terapia: el beneficio más marcado en las sesiones que la incluían.
+  const porT = EVK.map(([k, l]) => { const es = en.filter(e => { const b = S.bookings.find(x => x.id === e.bk); return b && (b.segs || []).some(sg => sg.k === k); });
+    if (!es.length) return null; const top = BENEF.filter(([q]) => q !== 'nada').map(([q, ql]) => [ql, es.filter(e => e.ben.includes(q)).length]).sort((a, b) => b[1] - a[1]).filter(x => x[1]).slice(0, 2);
+    return top.length ? `<div class="hrow" style="padding:6px 0"><span class="sm">${l} <span class="mute xs">· ${es.length}</span></span><span class="sm" style="text-align:right">${top.map(([ql, v]) => ql + ' ' + pct(v / es.length)).join(' · ')}</span></div>` : null; }).filter(Boolean);
+  if (porT.length) h += `<div class="card"><span class="cap mute">Según la terapia</span>${porT.join('')}<p class="mute xs" style="margin-bottom:0">Lo más marcado en las sesiones que incluían cada terapia (respuestas de los últimos 60 días).</p></div>`;
+  return h;
+}
 function facturacionHtml(n) {
   const hoy = today(), d30 = addDays(hoy, -29), d60 = addDays(hoy, -59), act = clientesReales().filter(c => c.plan && !overdue(c));
   if (!S.prices || !Object.keys(S.prices).length) return `<h2 class="cap">Facturación</h2><div class="card"><div class="mute sm">Cargá los precios para ver facturación y ticket promedio.</div><button class="btn line" data-precio="1">Cargar precios</button></div>`;
@@ -1574,7 +1612,7 @@ function vNumeros() {
   if (ant.length) { const prom = ant.reduce((a, x) => a + x.m, 0) / ant.length, f1 = x => x.toFixed(1).replace('.', ',');
     h += `<div class="card"><span class="cap mute">Fidelización promedio</span><div class="big" style="font-size:28px;font-weight:600">${f1(prom)} meses</div><div class="mute sm">Hace cuánto ${ant.length === 1 ? 'es socio el único activo' : `son socios, en promedio, los ${ant.length} activos`}. El más antiguo: ${esc(ant[0].c.full || ant[0].c.name)}, ${f1(ant[0].m)} meses.</div><p class="mute xs" style="margin-bottom:0">Se cuenta desde el inicio de la membresía de cada uno. Para los socios de antes de la app, cargá en su ficha la fecha en que empezaron.</p></div>`; }
   h = h.replace('<h2 class="cap">Este mes', clavesHtml(n) + '<h2 class="cap">Este mes');
-  h += facturacionHtml(n) + proyeccionHtml(n) + riesgoHtml(n);
+  h += facturacionHtml(n) + proyeccionHtml(n) + riesgoHtml(n) + beneficiosHtml();
   const fin = () => perfilHtml() + segHtml(n.filas) + embudoHtml();
   if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con las sesiones de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay sesiones pasadas, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay sesiones pasadas para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>' + fin();
   h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
@@ -1769,6 +1807,11 @@ document.addEventListener('click', e => {
   if (ds.sincargo != null && t.closest('#main')) { const c = S.clients.find(x => x.id === ui.cli); if (!c) return; const v = ds.sincargo || null;
     const upd = { sin_cargo: v }; if (!v && c.plan && c.nextPay && c.nextPay < today()) upd.proximo_pago = addMonth(today());
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v ? 'Sin cargo: ' + sinCargoTxt(v) : 'Vuelve a pagar' + (upd.proximo_pago ? ': habilitado hasta el ' + nice(upd.proximo_pago) : '')); }
+  if (ds.encgo) { const e = encDe(ds.encgo); ui.enc = { bk: ds.encgo, ben: e ? [...e.ben] : [] }; return render(true); }
+  if (ds.ben && ui.enc) { const k = ds.ben, l = ui.enc.ben; ui.enc.ben = k === 'nada' ? (l.includes('nada') ? [] : ['nada']) : l.includes(k) ? l.filter(x => x !== k) : l.filter(x => x !== 'nada').concat(k); return render(true); }
+  if (t.id === 'encNo') { const id = ui.enc && ui.enc.bk; ui.enc = null; try { const sk = JSON.parse(localStorage.getItem('simviosis-enc-skip') || '[]'); if (id && !sk.includes(id)) localStorage.setItem('simviosis-enc-skip', JSON.stringify(sk.concat(id).slice(-100))); } catch (e) {} return render(true); }
+  if (t.id === 'encSave' && ui.enc) { const en = ui.enc, b = S.bookings.find(x => x.id === en.bk); ui.enc = null; if (!b) return render(true);
+    return act(() => q(sb.from('encuestas').upsert({ turno_id: b.id, cliente_id: b.client, beneficios: en.ben }, { onConflict: 'turno_id' })), '¡Gracias! Lo guardamos'); }
   if (t.id === 'acumOn' || t.id === 'acumOff' || ds.acum) { const c = S.clients.find(x => x.id === ui.cli); if (!c) return;
     const v = t.id === 'acumOff' ? null : t.id === 'acumOn' ? Math.min(62, wkOf(c) * 4) : Math.max(1, Math.min(62, c.acum + +ds.acum));
     c.acum = v; render(true); return act(() => q(sb.from('clientes').update({ acumula: v }).eq('id', c.id)), v == null ? 'Vuelve al límite semanal' : t.id === 'acumOn' ? 'Puede acumular: ' + v + ' por mes' : null); }
@@ -1809,7 +1852,7 @@ document.addEventListener('click', e => {
     /* Sergio 19/12: evitar cobros repetidos sin querer */
     if (!ask && (S.pagos || []).some(x => x.client === c.id && x.date === today())) { ui.renewAsk = { cli: c.id, d, mv, md }; return render(true); }
     ui.renewAsk = null; ui.monto = null; ui.medio = null;
-    return act(async () => { if (d) await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m, medio: md })); }, (m != null ? 'Cobro registrado (' + plata(m) + ')' : 'Pago registrado') + (d ? ': habilitado hasta el ' + nice(d) : '')); }
+    return act(async () => { if (d) await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null && !c.free) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m, medio: md })); }, (m != null ? 'Cobro registrado (' + plata(m) + ')' : 'Pago registrado') + (d ? ': habilitado hasta el ' + nice(d) : '')); }
   if (t.id === 'renewNo') { ui.renewAsk = null; return render(true); }
   if (ds.editpago) { const x = (S.pagos || []).find(p => p.id === ds.editpago); ui.editPago = { id: x.id, medio: x.medio }; ui.askDel = null; return render(true); }
   if (t.id === 'epNo') { ui.editPago = null; return render(true); }

@@ -141,12 +141,20 @@ reset role; select como('sergio@test.com'); set role authenticated;
 select registrar_pago((select id from clientes where email = 'ana@test.com'), current_date + 30);
 reset role; select como('ana@test.com'); set role authenticated;
 select reservar('t-luz', (select lun from dia) + 8, 600);
-
--- Sin cargo (Sergio 19/12): membresía vencida igual puede reservar
+-- Encuesta (Sergio 19/12): el cliente responde la suya; otro no puede; el host la ve
+insert into encuestas (turno_id, cliente_id, beneficios) select id, cliente_id, '{energia,sueno}' from turnos where cliente_id = mi_cliente_id() and fecha = (select lun from dia) + 8 and inicio = 600;
+select falla($$ insert into encuestas (turno_id, cliente_id, beneficios) select id, cliente_id, '{volar}' from turnos where cliente_id = mi_cliente_id() limit 1 $$, 'check');
+reset role; select como('bob@test.com'); set role authenticated;
+select igual((select count(*)::int from encuestas), 0, 'bob no ve encuestas ajenas');
 reset role; select como('sergio@test.com'); set role authenticated;
-update clientes set protocolo = 'm-hiper-1', proximo_pago = ahora_ar()::date - 3, sin_cargo = 'canje' where email = 'c3@test.com';
+select igual((select count(*)::int from encuestas), 1, 'host ve encuestas');
+reset role; select como('ana@test.com'); set role authenticated;
+
+-- Sin cargo (Sergio 19/12): reserva como cualquiera, pero la membresía vence igual
+reset role; select como('sergio@test.com'); set role authenticated;
+update clientes set protocolo = 'm-hiper-1', proximo_pago = ahora_ar()::date + 30, sin_cargo = 'empleado' where email = 'c3@test.com';
 select reservar('m-hiper-1-s', (select lun from dia) + 22, 1100, (select id from clientes where email = 'c3@test.com'));
-update clientes set sin_cargo = null where email = 'c3@test.com';
+update clientes set proximo_pago = ahora_ar()::date - 3 where email = 'c3@test.com';
 select falla($$ select reservar('m-hiper-1-s', (select lun from dia) + 23, 1100, (select id from clientes where email = 'c3@test.com')) $$, 'vencida');
 reset role; delete from turnos where cliente_id = (select id from clientes where email = 'c3@test.com');
 update clientes set protocolo = null, proximo_pago = null where email = 'c3@test.com';
