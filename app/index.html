@@ -437,7 +437,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.19.2';
+const BUILD = '1.19.3';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -920,6 +920,8 @@ function vClientes() {
     const used = E.weekUsed(S, c.id, d), ov = overdue(c);
     return `<button class="bk ${c.baja || ov ? 'dim' : ''}" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${c.baja ? '<span class="st">Dado de baja</span>' : ov ? '<span class="st ausente">Vencida</span>' : c.plan ? `<span class="sm">${used}/${wkOf(c)} esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.baja ? (c.rawPlan ? (PLAN_NAMES[c.rawPlan] || c.rawPlan) + ' · ' : '') + (c.bajaAt ? 'de baja desde el ' + dmy(c.bajaAt) : 'dado de baja') : c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' + dmy(c.nextPay) : 'vence el ' + nice(c.nextPay)) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
   }).join('');
+  const bajas = list.filter(c => c.baja);
+  if (bajas.length) h += `<h2 class="cap">Dados de baja</h2><div class="card">${bajas.map(c => `<div class="hrow" style="padding:8px 0;gap:10px"><button class="link sm" data-cli="${c.id}" style="text-align:left">${esc(c.full || c.name || c.email)}</button><button class="link xs" style="color:#E43A22;white-space:nowrap" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo para borrar' : 'Eliminar del todo'}</button></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Eliminar borra la ficha, sus turnos, registros y pagos, y libera su mail. No se puede deshacer: usalo para cuentas de prueba.</p></div>`;
   h += `<button class="btn line" id="csvCli">Descargar clientes (planilla para Excel)</button><p class="note">Todos los clientes con sus datos, estado, protocolo, fechas y turnos. Nada se borra: los dados de baja y vencidos también salen.</p>`;
   return h;
 }
