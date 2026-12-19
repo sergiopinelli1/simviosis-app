@@ -258,7 +258,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.23.2';
+const BUILD = '1.23.3';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -506,8 +506,7 @@ function vInicio() {
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles esta semana</div></div></div>
       <div class="dots">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < left ? 'on' : ''}"></span>`).join('')}</div>
       <div class="k">No se acumulan: se renuevan el lunes. Si reservás y no venís, la sesión se descuenta.</div></div>
-      <div class="grid2"><div class="card" style="margin:0"><div class="mute cap">Próximo pago</div><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><div class="xs" style="color:${pay < 0 ? '#E43A22' : pay <= 5 ? '#1756E6' : 'var(--mute)'}">${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div></div>
-      <div class="card" style="margin:0"><div class="mute cap">Usadas esta semana</div><div style="font-weight:600;font-size:18px">${used} de ${wk}</div><div class="xs mute">semana del ${nice(E.weekKey(d))}</div></div></div>`;
+      <div class="card" style="margin-top:10px"><div class="mute cap">Próximo pago</div><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><div class="xs" style="color:${pay < 0 ? '#E43A22' : pay <= 5 ? '#1756E6' : 'var(--mute)'}">${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div></div>`;
   } else {
     h += `<div class="plan"><div class="k">Sin membresía</div><div style="font-size:20px;font-weight:600;margin-top:2px">Terapias sueltas</div><div class="k" style="margin-top:10px">Reservás cada sesión. Con una membresía tenés sesiones fijas por semana, de un circuito o de una sola terapia.</div></div>
       <button class="opt" data-go="registro" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
