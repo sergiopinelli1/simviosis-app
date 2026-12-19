@@ -267,7 +267,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.33';
+const BUILD = '1.34';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -991,8 +991,8 @@ function vCliente(id) {
   }
   if (isNew && c.plan) h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || today()}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label></div>`;
   if (!isNew) {
-    const bs = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado').sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
-    h += '<h2 class="cap">Sesiones</h2>' + (bs.length ? bs.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>`).join('') : '<p class="mute">Sin sesiones.</p>');
+    const bs = S.bookings.filter(b => b.client === c.id).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
+    h += '<h2 class="cap">Sesiones</h2>' + (bs.length ? bs.map(b => `<div class="row" style="gap:6px;align-items:center"><button class="bk" style="flex:1;min-width:0" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button><button class="link" style="padding:12px 6px;font-size:18px;color:${ui.confirmDelBk === b.id ? '#E43A22' : 'var(--mute)'}" data-delbk="${b.id}" aria-label="Eliminar sesión">✕</button></div>`).join('') + '<p class="note">✕ elimina la sesión del todo (también las canceladas o cargadas por error) y deja de contar en Números. Tocalo dos veces.</p>' : '<p class="mute">Sin sesiones.</p>');
     if (!off) h += '<button class="btn" id="newBkFor">+ Darle una sesión</button>';
     if (c.estado === 'activo' && !ov) h += '<button class="btn line" id="bulkGo">Agendar varias semanas</button><p class="note">Para el cliente que quiere dejar fijas todas las sesiones del mes de una vez.</p>';
   }
@@ -1730,6 +1730,7 @@ document.addEventListener('click', e => {
   if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); const em = dr.email.trim().toLowerCase(); if (em && !/^\S+@\S+\.\S+$/.test(em)) return toast('Escribí un mail válido'); if (em && S.clients.some(x => (x.email || '').toLowerCase() === em)) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; const m1 = dr.plan && !dr.guest ? precioAlta(dr.plan) : null; return act(async () => { const [nc] = await q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: em || null, celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null }).select('id')); if (m1 != null && nc) await q(sb.from('pagos').insert({ cliente_id: nc.id, protocolo: dr.plan, monto: m1 })); }, 'Alta lista: ' + dr.full); }
   if (ds.renew) { const c = S.clients.find(x => x.id === ui.cli), d = ds.renew, mv = $('#cmonto') ? $('#cmonto').value : '', m = mv === '' ? null : Math.max(0, Math.round(+mv)); ui.monto = null;
     return act(async () => { await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m })); }, 'Pago registrado' + (m != null ? ' (' + plata(m) + ')' : '') + ': habilitado hasta el ' + nice(d)); }
+  if (ds.delbk) { if (ui.confirmDelBk !== ds.delbk) { ui.confirmDelBk = ds.delbk; render(true); return toast('Tocá ✕ otra vez para eliminar la sesión'); } ui.confirmDelBk = null; return act(() => q(sb.rpc('eliminar_turno', { p_id: ds.delbk })), 'Sesión eliminada'); }
   if (ds.delpago) { if (ui.confirmPago !== ds.delpago) { ui.confirmPago = ds.delpago; return toast('Tocá ✕ otra vez para borrar el pago'); } ui.confirmPago = null; return act(() => q(sb.from('pagos').delete().eq('id', ds.delpago)), 'Pago borrado'); }
   if (ds.toallon) { const el = $('#cmonto'); ui.monto = String((+el.value || 0) + precio('toallon-mes')); return render(true); }
   if (ds.precio) { ui.precios = true; render(); return scrollTo(0, 0); }
