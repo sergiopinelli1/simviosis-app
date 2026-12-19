@@ -264,7 +264,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.27';
+const BUILD = '1.27.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -542,7 +542,7 @@ function vInicio() {
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles esta semana</div></div></div>
-      <div class="dots">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < wk - left ? 'on' : ''}"></span>`).join('')}</div><div class="k xs">${wk - left ? `Llevás ${wk - left} de ${wk} esta semana` : 'Cada vez que venís se llena una barra'}</div>
+      <div class="row sp k xs" style="margin-top:16px"><span>Sesiones realizadas esta semana</span><span>${wk - left} de ${wk}</span></div><div class="dots" style="margin-top:8px">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < wk - left ? 'on' : ''}"></span>`).join('')}</div>
       </div>
       <div class="card" style="margin-top:10px"><div class="mute cap">Próximo pago</div><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><div class="xs" style="color:${pay < 0 ? '#E43A22' : pay <= 5 ? '#1756E6' : 'var(--mute)'}">${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div></div>`;
   } else {
