@@ -253,7 +253,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.19';
+const BUILD = '1.19.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -870,6 +870,8 @@ function vEditor() {
   h += '<button class="btn ghost" id="edBack">Cancelar</button>';
   return h;
 }
+// En los protocolos la cámara va siempre antes que la luz (Sergio 19/12): al guardar se reordena sola.
+const camaraPrimero = steps => { const i = steps.findIndex(x => x.k === 'luz'); if (i < 0) return steps; const cam = steps.filter((x, j) => j > i && x.k === 'hiper'); if (!cam.length) return steps; const rest = steps.filter(x => !cam.includes(x)); rest.splice(i, 0, ...cam); return rest; };
 const edList = path => { const e = ui.edit; if (path === 'x' || path.startsWith('x.')) return e.extras; return e.blocks[+path.slice(1).split('.')[0]].steps; };
 const edIdx = path => +path.split('.')[1];
 const renewTo = c => { const n = addMonth(c.nextPay); return n < today() ? addMonth(today()) : n; };
@@ -1447,13 +1449,13 @@ document.addEventListener('click', e => {
   if (ds.edwk) { const e = ui.edit; e.perWeek = Math.max(1, Math.min(7, e.perWeek + +ds.edwk)); return render(true); }
   if (ds.edciclo) { const [path, off] = ds.edciclo.split(':'), l = edList(path), j = edIdx(path); l[j] = off ? mkStep('contraste', l[j].min) : conCiclo(l[j], { sauna: 10, crio: 2, n: 2 }); return render(true); }
   if (ds.edcadj) { const [path, f, d] = ds.edcadj.split(':'), l = edList(path), j = edIdx(path), c = { ...l[j].ciclo }; c[f] += +d; l[j] = conCiclo(l[j], c); return render(true); }
-  if (ds.edadj) { const [path, d] = ds.edadj.split(':'), l = edList(path), j = edIdx(path), st = l[j]; if (st.ciclo) return toast('Cambiá los minutos de sauna, crio o los ciclos'); const step = st.min < 10 ? 1 : 5; l[j] = mkStep(st.k, +d > 0 ? (st.min < 10 ? st.min + 1 : st.min + 5) : (st.min <= 10 ? st.min - 1 : st.min - 5)); return render(true); }
+  if (ds.edadj) { const [path, d] = ds.edadj.split(':'), l = edList(path), j = edIdx(path), st = l[j]; if (st.ciclo) return toast('Cambiá los minutos de sauna, crio o los ciclos'); const step = st.min < 10 ? 1 : 5; const fino = st.k === 'luz' /* luz roja de a 1 minuto, Sergio 19/12 */; l[j] = mkStep(st.k, +d > 0 ? (fino || st.min < 10 ? st.min + 1 : st.min + 5) : (fino || st.min <= 10 ? st.min - 1 : st.min - 5)); return render(true); }
   if (ds.eddel) { const l = edList(ds.eddel), j = edIdx(ds.eddel); if (ds.eddel !== 'x' && !ds.eddel.startsWith('x.') && l.length < 2) return toast('Cada día necesita al menos una terapia'); l.splice(j, 1); return render(true); }
   if (ds.edadd) { edList(ds.edadd).push(mkStep('sauna', 20)); return render(true); }
   if (ds.edrmday) { ui.edit.blocks.splice(+ds.edrmday, 1); return render(true); }
   if (t.id === 'edAddDay') { const e = ui.edit; e.blocks.push({ name: 'Día ' + (e.blocks.length + 1), steps: [mkStep('luz', 24)] }); return render(true); }
-  if (t.id === 'edSave') { const e = ui.edit, strip = l => l.map(st => ({ k: st.k, min: st.min }));
-    const upd = { bloques: e.blocks.map(b => ({ name: b.name.trim() || 'Día', steps: strip(b.steps) })), por_semana: e.perWeek, extras: strip(e.extras) };
+  if (t.id === 'edSave') { const e = ui.edit, strip = l => l.map(st => st.ciclo ? { k: st.k, min: st.min, ciclo: st.ciclo } : { k: st.k, min: st.min });
+    const upd = { bloques: e.blocks.map(b => ({ name: b.name.trim() || 'Día', steps: strip(camaraPrimero(b.steps)) })), por_semana: e.perWeek, extras: strip(e.extras) };
     if (e.prot) { ui.edit = null; scrollTo(0, 0); return act(() => q(sb.rpc('guardar_protocolo', { p_id: e.prot, p_bloques: upd.bloques, p_por_semana: upd.por_semana, p_extras: upd.extras })), 'Protocolo estándar guardado'); }
     ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update(upd).eq('id', e.cli)), 'Protocolo guardado'); }
   if (t.id === 'edReset') { const e = ui.edit; ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update({ bloques: null, por_semana: null, extras: null }).eq('id', e.cli)), 'Volvió al protocolo estándar'); }
