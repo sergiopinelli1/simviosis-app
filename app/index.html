@@ -434,7 +434,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.18.1';
+const BUILD = '1.18.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -560,7 +560,7 @@ function doseData() {
   return ev;
 }
 // Reglas e higiene del lugar (Sergio 18/12): texto que el host edita (tabla textos) y los clientes ven en su Inicio.
-const REGLAS_BTN = `<button class="opt" id="reglasGo" style="margin-top:14px"><div class="row sp"><b>Antes de venir</b><span class="cap">Leer</span></div><div class="mute xs">Reglas e higiene, qué traer y servicio de toallón.</div></button>`;
+const REGLAS_BTN = `<button class="opt" id="reglasGo" style="margin-top:14px"><div class="row sp"><b>Detalles al venir</b><span class="cap">Leer</span></div><div class="mute xs">Reglas e higiene, qué traer y servicio de toallón.</div></button>`;
 const ANTES_DEF = 'Guatemala 5779, Palermo. Se ingresa únicamente con reserva y turno.\n\n# Higiene\nLas terapias se hacen sin maquillaje ni cremas corporales: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.\nPodés ducharte en el lugar (la ducha está incluida en todos los servicios) o traer productos desmaquillantes.\n\n# Qué traer\nTraje de baño, bikini o conjunto deportivo.\nUn par de ojotas.\n\n# Servicio de toallón\nLas sesiones sueltas y el pass day incluyen toalla o bata.\nLas membresías y protocolos no la incluyen: podés traer la tuya o sumar el toallón.\nToallón por día: $3.500.\nToallón por mes: $40.000 (se abona por mes e incluye todas tus sesiones).\n\n# Cámara hiperbárica\nPodés entrar vestido, sin calzado y sin objetos punzantes: collares, anillos, relojes, hebillas.\nPodés entrar con el celular, otros dispositivos o un libro.\n\n# Importante\nLa primera vez firmás un consentimiento con declaración jurada de que tenés apto médico o electrocardiograma con indicación médica cardiovascular.\nCada terapia tiene un tiempo definido para que haga efecto. En los protocolos no se hacen todas las terapias el mismo día: el estímulo se distribuye en la semana.\nNuestro equipo configura y maneja los equipos. Cuando te familiarices con las terapias, decidís si lo configurás vos o si te seguimos asistiendo.';
 // Formato simple: "# Título" arma una sección; cada otra línea es un punto; lo que va antes del primer título es la bajada.
 function textoHtml(txt) {
@@ -572,10 +572,10 @@ function textoHtml(txt) {
 }
 function vReglas() {
   const txt = (S.textos || {}).antes_de_venir ?? ANTES_DEF, host = S.role === 'host';
-  let h = `<button class="link" id="reglasBack">← ${host ? 'Equipo' : 'Inicio'}</button><h1>antes de venir</h1>`;
+  let h = `<button class="link" id="reglasBack">← ${host ? 'Equipo' : 'Inicio'}</button><h1>detalles al venir</h1>`;
   if (!host) return h + textoHtml(txt);
   const dr = ui.reglasDraft ?? txt;
-  h += `<p class="mute sm" style="margin-top:0">Esto ven los clientes con el botón "Antes de venir" de su Inicio. Escribí cada punto en una línea. Para un título nuevo, empezá la línea con <b>#</b> (por ejemplo: # Qué traer).</p>
+  h += `<p class="mute sm" style="margin-top:0">Esto ven los clientes con el botón "Detalles al venir" de su Inicio. Escribí cada punto en una línea. Para un título nuevo, empezá la línea con <b>#</b> (por ejemplo: # Qué traer).</p>
     <textarea id="reglasTxt" rows="18" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:12px;font:inherit;font-size:14px;line-height:1.45">${esc(dr)}</textarea>
     <button class="btn" id="reglasSave" ${dr === txt ? 'disabled' : ''}>Guardar</button>${dr !== txt ? '<button class="btn line" id="reglasUndo">Descartar cambios</button>' : ''}
     <h2 class="cap" style="margin-top:28px">Así lo ve el cliente</h2><div style="border:1px dashed var(--line);border-radius:18px;padding:4px 14px 10px">${textoHtml(dr)}</div>`;
@@ -1396,7 +1396,7 @@ function vPrecios() {
   h += `<h2 class="cap">Membresía por terapia</h2><div class="card">${cab(1)}${MEMBS().map(([n, l]) => l.map(([k, c]) => fila(k, n + ' · ' + c.weekly + 'x semana', 1)).join('')).join('')}</div>`;
   h += `<h2 class="cap">Terapias sueltas</h2><div class="card">${cab(0)}${E.SUELTAS.map(t => fila(t.id, t.name + ' · ' + t.steps.reduce((a, x) => a + x.min, 0) + ' min', 0)).join('')}<p class="mute xs" style="margin-bottom:0">Varias terapias juntas se cobran como la suma de cada una.</p></div>`;
   h += `<h2 class="cap">Pass day</h2><div class="card">${cab(0)}${E.PASES.map(t => fila(t.id, t.name, 0)).join('')}</div>`;
-  h += `<h2 class="cap">Toallón</h2><div class="card">${cab(0)}${fila('toallon-dia', 'Toallón por día', 0)}${fila('toallon-mes', 'Toallón por mes', 0)}<p class="mute xs" style="margin-bottom:0">Estos dos los ven los clientes en "Antes de venir" (los de terapias no). Usá "+ Toallón del mes" al registrar el pago para sumarlo al cobro.</p></div>`;
+  h += `<h2 class="cap">Toallón</h2><div class="card">${cab(0)}${fila('toallon-dia', 'Toallón por día', 0)}${fila('toallon-mes', 'Toallón por mes', 0)}<p class="mute xs" style="margin-bottom:0">Estos dos los ven los clientes en "Detalles al venir" (los de terapias no). Usá "+ Toallón del mes" al registrar el pago para sumarlo al cobro.</p></div>`;
   return h + '<p class="mute xs">"1er mes": precio de promoción del primer mes. Se usa al dar de alta; las renovaciones usan el precio normal.</p>';
 }
 // ---------- Facturación (con los precios cargados) ----------
