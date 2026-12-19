@@ -253,7 +253,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.21.1';
+const BUILD = '1.22';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -293,6 +293,7 @@ async function load() {
   const mine = cl.find(c => c.user_id === user.id);
   const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*').like('id', 'toallon-%')).catch(() => []), []];
   const tx = await q(sb.from('textos').select('id, contenido')).catch(() => []);
+  const ap = await q(sb.from('aperturas').select('*').gte('fecha', addDays(t, -1)).order('fecha').order('inicio')).catch(() => []);
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
   const firstHost = isHost && !S.isHost;
@@ -304,6 +305,8 @@ async function load() {
     log: lg.map(x => ({ id: x.id, client: x.cliente_id, k: x.terapia, date: x.fecha, at: x.hora, secs: x.segundos, temp: x.temperatura })),
     team: tm.map(h => ({ email: h.email, name: h.nombre, owner: h.dueno })),
     wait: wt.map(w => ({ id: w.id, client: w.cliente_id, date: w.fecha, offer: w.oferta_id, name: w.nombre, steps: w.pasos, skip: w.omitir || [] })) });
+  S.opens = ap.map(a => ({ id: a.id, date: a.fecha, start: a.inicio, end: a.fin, why: a.motivo || '' }));
+  E.setExtra(S.opens.reduce((m, a) => ((m[a.date] = m[a.date] || []).push([a.start, a.end]), m), {}));
   S.occ = isHost ? S.bookings : occ.map(o => ({ id: o.turno, date: o.fecha, segs: o.tramos, status: 'reservado' }));
   if (!isHost) S.role = 'cliente';
   else if (firstHost) { let pref = null; try { pref = localStorage.getItem('simviosis-rol'); } catch (e) {} S.role = location.hash === '#host' || innerWidth >= 900 ? 'host' : pref || 'host'; }
@@ -349,7 +352,7 @@ function flowOffer(f) {
   return { ...o, steps: o.steps.filter((_, i) => !skip.includes(i)), skipped: o.steps.filter((_, i) => skip.includes(i)) };
 }
 function dayStrip(sel, attr, ok) {
-  return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}" ${E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d)) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${MON[x.getMonth()]}</small></button>`; }).join('') + '</div>' + (desk() ? '<div class="dnav"><button data-dscroll="-1" aria-label="Días anteriores">‹</button><button data-dscroll="1" aria-label="Días siguientes">›</button></div>' : '');
+  return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}" ${(attr === 'bday' && ui.blk && ui.blk.mode === 'abrir') || (E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d))) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${MON[x.getMonth()]}</small></button>`; }).join('') + '</div>' + (desk() ? '<div class="dnav"><button data-dscroll="-1" aria-label="Días anteriores">‹</button><button data-dscroll="1" aria-label="Días siguientes">›</button></div>' : '');
 }
 function slotPicker(date, steps, sel, ignoreId) {
   if (!E.hours(date)) return '<p class="mute">Domingo cerrado.</p>';
@@ -672,7 +675,8 @@ function vBloqueos() {
   const conflicts = S.bookings.filter(b => b.date === f.date && b.status === 'reservado' && b.segs.some(s => (f.res === 'all' || s.res.includes(f.res)) && s.start < f.end && s.end > f.start));
   const mode = f.mode || 'horario';
   let h = '<h1>bloquear horarios</h1><p class="mute sm" style="margin:0">Mientras dure el bloqueo nadie puede reservar. Para desbloquear, mirá la lista de abajo.</p>';
-  h += `<div class="tabs"><button data-bmode="horario" class="${mode === 'horario' ? 'on' : ''}">Un horario</button><button data-bmode="dia" class="${mode === 'dia' ? 'on' : ''}">Día entero</button></div>` + dayStrip(f.date, 'bday');
+  h += `<div class="tabs"><button data-bmode="horario" class="${mode === 'horario' ? 'on' : ''}">Un horario</button><button data-bmode="dia" class="${mode === 'dia' ? 'on' : ''}">Día entero</button><button data-bmode="abrir" class="${mode === 'abrir' ? 'on' : ''}">Abrir</button></div>` + dayStrip(f.date, 'bday');
+  if (mode === 'abrir') return h + vAbrir(f) + blockList();
   if (mode === 'dia') {
     const cf = S.bookings.filter(b => b.date === f.date && b.status === 'reservado');
     h += `<label class="f">Motivo<input id="bwhy" value="${esc(f.why)}" placeholder="Feriado, cierre por mantenimiento, evento…"></label>`;
@@ -691,10 +695,26 @@ function vBloqueos() {
   h += `<button class="btn" id="addBlk" ${f.end > f.start ? '' : 'disabled'}>Bloquear ${nice(f.date)} de ${E.hhmm(f.start)} a ${E.hhmm(f.end)}</button>`;
   return h + blockList();
 }
+function vAbrir(f) {
+  /* Sergio 19/12: abrir domingos o el corte de 13 a 15 (u otro horario cerrado) para un día puntual */
+  const wd = E.parse(f.date).getDay();
+  if (!f.ab || f.ab.date !== f.date) f.ab = { date: f.date, start: wd === 0 ? 600 : wd === 6 ? 1200 : 780, end: wd === 0 ? 1200 : wd === 6 ? 1320 : 900 };
+  const a = f.ab, times = []; for (let t = 360; t <= 1440; t += 30) times.push(t);
+  const base = wd === 0 ? 'Los domingos está cerrado.' : wd === 6 ? 'Los sábados abre de 10 a 20.' : 'Abre de 8 a 13 y de 15 a 22.';
+  let h = `<p class="mute sm">${base} Elegí el día y el horario que querés abrir: se suma al horario de ese día y los clientes ya pueden reservar.</p>`;
+  h += `<div class="grid2" style="margin-top:0"><label class="f">Desde<select id="astart">${times.slice(0, -1).map(t => `<option value="${t}" ${t === a.start ? 'selected' : ''}>${E.hhmm(t)}</option>`).join('')}</select></label>
+  <label class="f">Hasta<select id="aend">${times.slice(1).map(t => `<option value="${t}" ${t === a.end ? 'selected' : ''}>${t === 1440 ? '24:00' : E.hhmm(t)}</option>`).join('')}</select></label></div>
+  <label class="f">Motivo (opcional)<input id="bwhy" value="${esc(f.why)}" placeholder="Evento, apertura especial…"></label>`;
+  if (S.blocks.some(k => k.date === f.date && k.allDay)) h += `<div class="warn">Ese día está cerrado entero por un bloqueo. Desbloquealo abajo para que la apertura sirva.</div>`;
+  h += `<button class="btn" id="addOpen" ${a.end > a.start ? '' : 'disabled'}>Abrir el ${nice(f.date)} de ${E.hhmm(a.start)} a ${a.end === 1440 ? '24:00' : E.hhmm(a.end)}</button>`;
+  return h;
+}
 function blockList() {
   let h = '';
   const list = S.blocks.filter(k => k.date >= today()).sort((a, b) => (a.date + E.hhmm(a.start)).localeCompare(b.date + E.hhmm(b.start)));
   h += '<h2>Bloqueos activos</h2>' + (list.length ? '<p class="mute xs" style="margin:0 0 6px">Tocá Desbloquear para volver a abrir ese día u horario.</p>' + list.map(k => `<div class="bk"><div class="row sp"><span><b>${nice(k.date)}</b> ${k.allDay ? 'todo el día' : E.hhmm(k.start) + ' a ' + E.hhmm(k.end)}</span><button class="link" style="color:#E43A22;font-weight:600" data-unblk="${k.id}">Desbloquear</button></div><div class="mute sm">${k.allDay ? 'Centro cerrado' : k.res === 'all' ? 'Todo el centro' : R[k.res].name}${k.why ? ' · ' + esc(k.why) : ''}</div></div>`).join('') : '<p class="mute">No hay bloqueos.</p>');
+  const op = (S.opens || []).filter(a => a.date >= today()).sort((x, y) => (x.date + E.hhmm(x.start)).localeCompare(y.date + E.hhmm(y.start)));
+  h += '<h2>Horarios extra abiertos</h2>' + (op.length ? op.map(a => `<div class="bk"><div class="row sp"><span><b>${nice(a.date)}</b> ${E.hhmm(a.start)} a ${a.end === 1440 ? '24:00' : E.hhmm(a.end)}</span><button class="link" style="color:#E43A22;font-weight:600" data-unopen="${a.id}">Cerrar de nuevo</button></div><div class="mute sm">Abierto fuera del horario normal${a.why ? ' · ' + esc(a.why) : ''}</div></div>`).join('') : '<p class="mute">No hay horarios extra. Para abrir un domingo o de 13 a 15, usá la pestaña "Abrir".</p>');
   return h;
 }
 const overdue = c => !!(c && c.plan && c.nextPay && c.nextPay < today());
@@ -1526,6 +1546,10 @@ document.addEventListener('click', e => {
   if (t.id === 'newBk') { if (!S.clients.length) return toast('Primero da de alta un cliente'); ui.flow = { hostFor: S.clients[0].id, host: true, tab: S.clients[0].plan ? 'plan' : 'sueltas', offer: null, date: isOpen(ui.hostDay) ? ui.hostDay : null, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.bday) { ui.blk.date = ds.bday; return render(true); }
   if (t.id === 'addBlk') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: k.res, inicio: k.start, fin: k.end, motivo: why || null })), 'Horario bloqueado'); }
+  if (t.id === 'addOpen') { const k = ui.blk, a = k.ab, why = k.why; k.why = ''; return act(() => q(sb.from('aperturas').insert({ fecha: a.date, inicio: a.start, fin: a.end, motivo: why || null })), 'Horario abierto: ya se puede reservar'); }
+  if (ds.unopen) { const a = (S.opens || []).find(x => x.id === ds.unopen), n = a ? S.bookings.filter(b => b.date === a.date && b.status === 'reservado' && b.start < a.end && b.end > a.start).length : 0;
+    if (ui.confirmUnopen !== ds.unopen) { ui.confirmUnopen = ds.unopen; return toast(n ? `Hay ${n} turno${n > 1 ? 's' : ''} en ese horario y no se borran. Tocá de nuevo para cerrar` : 'Tocá de nuevo para cerrarlo'); }
+    ui.confirmUnopen = null; return act(() => q(sb.from('aperturas').delete().eq('id', ds.unopen)), 'Horario cerrado de nuevo'); }
   if (ds.unblk) return act(() => q(sb.from('bloqueos').delete().eq('id', ds.unblk)), 'Desbloqueado: ya se puede reservar');
   if (ds.cli) { if (ds.fromflow) { ui.flow = null; ui.view = 'clientes'; } ui.cli = ds.cli; render(); scrollTo(0, 0); loadHist(ds.cli); return; }
   if (t.id === 'waitGo') { const off = flowOffer(f); return act(() => q(sb.from('espera').insert({ cliente_id: S.me, fecha: f.date, oferta_id: f.offer, nombre: off.name, pasos: off.steps, omitir: f.skip || [] })), 'Listo, estás en lista de espera'); }
@@ -1609,6 +1633,8 @@ document.addEventListener('change', e => {
   if (id === 'bres') { ui.blk.res = v; return render(true); }
   if (id === 'bstart') { ui.blk.start = +v; if (ui.blk.end <= ui.blk.start) ui.blk.end = Math.min(1320, ui.blk.start + 60); return render(true); }
   if (id === 'bend') { ui.blk.end = +v; return render(true); }
+  if (id === 'astart') { const a = ui.blk.ab; a.start = +v; if (a.end <= a.start) a.end = Math.min(1440, a.start + 60); return render(true); }
+  if (id === 'aend') { ui.blk.ab.end = +v; return render(true); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();

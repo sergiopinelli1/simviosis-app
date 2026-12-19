@@ -228,3 +228,19 @@ select borrar_cliente((select id from clientes where email = 'c1@test.com'));
 reset role;
 select igual((select count(*)::int from clientes where email = 'c1@test.com'), 0, 'baja eliminada');
 \echo TODAS LAS PRUEBAS PASARON
+
+-- ---------- Aperturas (Sergio 19/12): abrir domingo y el corte de 13 a 15 ----------
+do $$
+declare dom date := (ahora_ar()::date + 7) - (extract(isodow from ahora_ar()::date + 7)::int - 7);
+        lun date := dom + 1;
+begin
+  if cardinality(franjas(dom)) <> 0 then raise exception 'domingo debería estar cerrado'; end if;
+  insert into aperturas (fecha, inicio, fin) values (dom, 600, 840), (lun, 780, 900);
+  if franjas(dom) <> array[int4range(600, 840)] then raise exception 'domingo abierto mal: %', franjas(dom); end if;
+  if franjas(lun) <> array[int4range(480, 1320)] then raise exception 'lunes no unió los tramos: %', franjas(lun); end if;
+  if chequear(dom, armar_tramos('[{"k":"sauna","res":["sauna"],"min":30}]', 660)) is not null then raise exception 'domingo abierto no deja reservar'; end if;
+  if chequear(dom, armar_tramos('[{"k":"sauna","res":["sauna"],"min":30}]', 840)) is null then raise exception 'fuera de la apertura debería fallar'; end if;
+  if chequear(lun, armar_tramos('[{"k":"sauna","res":["sauna"],"min":60}]', 750)) is not null then raise exception 'cruzar el mediodía abierto debería poder'; end if;
+  delete from aperturas where fecha in (dom, lun);
+  if chequear(lun, armar_tramos('[{"k":"sauna","res":["sauna"],"min":60}]', 750)) is null then raise exception 'sin apertura no debería cruzar el mediodía'; end if;
+end $$;

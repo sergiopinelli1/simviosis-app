@@ -90,10 +90,15 @@
   const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
   const hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
   // Horario (Sergio, 16/12): L-V 8-13 y 15-22, sáb 10-20, dom cerrado. Devuelve los tramos abiertos.
+  // Aperturas extra del host (Sergio 19/12): { 'AAAA-MM-DD': [[inicio, fin], ...] } que se suman al horario base.
+  let EXTRA = {};
+  const setExtra = m => { EXTRA = m || {}; };
   function hours(date) {
     const wd = parse(date).getDay();
-    if (wd === 0) return null;
-    return wd === 6 ? [[600, 1200]] : [[480, 780], [900, 1320]];
+    const base = wd === 0 ? [] : wd === 6 ? [[600, 1200]] : [[480, 780], [900, 1320]];
+    const all = base.concat(EXTRA[date] || []).map(r => r.slice()).sort((a, b) => a[0] - b[0]);
+    const out = []; for (const r of all) { const l = out[out.length - 1]; if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else out.push(r); }
+    return out.length ? out : null;
   }
   const span = date => { const h = hours(date); return h && [h[0][0], h[h.length - 1][1]]; };
   // Día cerrado entero (feriado o cierre) cargado por el host.
@@ -179,6 +184,6 @@
     return null;
   }
   const STEP = S;
-  const api = { STEP, weekly, span, closedDay, RES, SUELTAS, PASES, combo, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
+  const api = { setExtra, STEP, weekly, span, closedDay, RES, SUELTAS, PASES, combo, CIRCUITOS, RULES, hours, segments, check, slots, book, move, weekUsed, weekKey, canChange, findOffer, ymd, parse, hhmm, maxLoad };
   if (typeof module !== 'undefined') module.exports = api; else root.SimEngine = api;
 })(this);
