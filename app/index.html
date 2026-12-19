@@ -456,7 +456,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.34.2';
+const BUILD = '1.35';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1153,12 +1153,13 @@ function vCliente(id) {
       + dRow('Nacimiento', c.birth ? dmy(c.birth) + (c.age !== '' ? ' · ' + c.age + ' años' : '') : c.age !== '' ? c.age + ' años' : '')
       + dRow('Objetivo', (c.goals || []).map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', '))
       + dRow('Nos conoció', conocio) + dRow('Términos', c.terms ? 'Aceptados el ' + dmy(c.terms.slice(0, 10)) : '') + dRow('Promociones', c.promos == null ? '' : c.promos ? 'Acepta recibirlas' : 'No quiere recibirlas')
-      + (abs ? dRow('Ausencias', abs + ' sesi' + (abs > 1 ? 'ones' : 'ón')) : '') + '</div>';
+      + (abs ? dRow('Ausencias', abs + ' sesi' + (abs > 1 ? 'ones' : 'ón')) : '') + (ui.hostDatos && ui.hostDatos.id === c.id ? '' : `<button class="btn line" style="margin-top:12px" data-edatos="${c.id}">Editar sus datos</button>`) + '</div>';
+    if (ui.hostDatos && ui.hostDatos.id === c.id) h += `<div class="card"><span class="cap mute">Editar datos de ${esc(c.full || c.name)}</span>${pfFields(ui.hostDatos, true)}<div class="grid2"><button class="btn" style="margin:0" id="hdSave">Guardar</button><button class="btn ghost" style="margin:0" id="hdNo">Cancelar</button></div></div>`;
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
       h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
         : '';
-      h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. Si es socio de hace más tiempo, poné la fecha en que empezó: cuenta para la fidelización y no toca el vencimiento.</p>`;
+      h += `<div><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. Si es socio de hace más tiempo, poné la fecha en que empezó: cuenta para la fidelización y no toca el vencimiento.</p>`;
       h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
         <label class="f" style="margin-top:0">Monto cobrado<input id="cmonto" type="number" inputmode="numeric" min="0" step="1000" value="${ui.monto ?? precio(c.plan) ?? ''}" placeholder="Sin precio cargado"></label>${precio('toallon-mes') ? `<button class="link sm" data-toallon="1" style="margin:-4px 0 10px">+ Toallón del mes (${plata(precio('toallon-mes'))})</button>` : ''}
         <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su fecha</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">30 días más desde su vencimiento (${nice(c.nextPay)}).</div></button>
@@ -1178,7 +1179,7 @@ function vCliente(id) {
       + bl.map(b => `<div style="margin-top:10px"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>`).join('')
       + (ex.length ? `<div class="mute xs" style="margin-top:10px">Libres por semana: ${ex.map(st => st.label + ' ' + st.min + '′').join(', ')}</div>` : '') + '</div>';
   }
-  if (isNew && c.plan) h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || today()}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label></div>`;
+  if (isNew && c.plan) h += `<div><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || today()}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label></div>`;
   if (!isNew) {
     const bs = S.bookings.filter(b => b.client === c.id).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
     h += '<h2 class="cap">Sesiones</h2>' + (bs.length ? bs.map(b => `<div class="row" style="gap:6px;align-items:center"><button class="bk" style="flex:1;min-width:0" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>${delBtn('bk', b.id)}</div>${delConfirm('bk', b.id)}`).join('') + '<p class="note">Eliminar borra la sesión del todo (también las canceladas o cargadas por error) y deja de contar en Números.</p>' : '<p class="mute">Sin sesiones.</p>');
@@ -1301,7 +1302,10 @@ function vEquipo() {
 }
 function sheetProfile() {
   const c = me();
-  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${pfFields(c, true)}<button class="btn" id="closeSheet">Guardar</button>${ui.push === 'on' || ui.push === 'off' ? `<div class="row sp" style="margin-top:18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div><b class="sm">Recordatorio de sesiones</b><div class="mute xs">${ui.push === 'on' ? 'Activado: te avisamos el día anterior a las 18 hs.' : 'Desactivado.'}</div></div><button class="btn ${ui.push === 'on' ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ui.push === 'on' ? 'pushOff' : 'pushGo'}">${ui.push === 'on' ? 'Desactivar' : 'Activar'}</button></div>` : ''}<button class="btn ghost" id="logout">Cerrar sesión</button>
+  const ro = (l, v) => `<div class="hrow" style="padding:7px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span class="cap mute" style="flex:none">${l}</span><span class="sm" style="text-align:right">${v ? esc(v) : '—'}</span></div>`;
+  const datos = c.complete ? `<div class="card">${ro('Nombre', c.full)}${ro('Mail', c.email)}${ro('Celular', c.phoneFull)}${ro('Nacimiento', c.birth ? c.birth.split('-').reverse().join('/') : '')}${ro('Sexo', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '')}${ro('Objetivos', (c.goals || []).map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', '))}</div><p class="note">Si algo cambió, avisale al equipo de Simviosis y lo actualizamos.</p><button class="btn" id="closeSheet">Listo</button>`
+    : `${pfFields(c, true)}<button class="btn" id="closeSheet">Guardar</button>`;
+  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${datos}${ui.push === 'on' || ui.push === 'off' ? `<div class="row sp" style="margin-top:18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div><b class="sm">Recordatorio de sesiones</b><div class="mute xs">${ui.push === 'on' ? 'Activado: te avisamos el día anterior a las 18 hs.' : 'Desactivado.'}</div></div><button class="btn ${ui.push === 'on' ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ui.push === 'on' ? 'pushOff' : 'pushGo'}">${ui.push === 'on' ? 'Desactivar' : 'Activar'}</button></div>` : ''}<button class="btn ghost" id="logout">Cerrar sesión</button>
   <p class="legal"><a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></p>
   <button class="link" style="display:block;margin:14px auto 0;color:#E43A22" id="delAcc">${ui.confirmAcc ? 'Tocá de nuevo para borrar tu cuenta y tus datos' : 'Borrar mi cuenta'}</button>`;
 }
@@ -1346,6 +1350,8 @@ const PAISES = [['+54', 'AR'], ['+598', 'UY'], ['+55', 'BR'], ['+56', 'CL'], ['+
 function splitTel(t) { t = String(t || '').trim(); if (t.startsWith('+')) { const m = PAISES.map(x => x[0]).sort((a, b) => b.length - a.length).find(cc => t.replace(/\s/g, '').startsWith(cc)); if (m) { let rest = t.slice(1); let n = m.length - 1; let i = 0; while (n > 0 && i < rest.length) { if (/\d/.test(rest[i])) n--; i++; } return { cc: m, phone: rest.slice(i).trim() }; } } return { cc: '+54', phone: t }; }
 const telDe = c => (c.cc || '+54') + ' ' + String(c.phone || '').trim();
 const edadDe = f => { if (!f) return ''; const h = E.parse(today()), n = E.parse(f); let a = h.getFullYear() - n.getFullYear(); if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) a--; return a; };
+/* Sergio 19/12: una vez completos, los datos del cliente solo los cambia un host (desde la ficha) */
+const pfObj = () => ui.hostDatos || me();
 const PF = [['full', 'Nombre completo', 'text', 'name'], ['birth', 'Fecha de nacimiento', 'date', 'bday'], ['email', 'Mail', 'email', 'email'], ['phone', 'Celular', 'tel', 'tel']];
 function pfErrors(c) {
   const e = {};
@@ -1363,7 +1369,7 @@ function pfFields(c, show) {
   const er = show ? pfErrors(c) : {};
   return PF.map(([k, l, t, ac]) => k === 'phone' ? `<label class="f">${l} *<span class="tel"><select data-cc aria-label="Código de país">${PAISES.map(([cc, n]) => `<option value="${cc}" ${(c.cc || '+54') === cc ? 'selected' : ''}>${n} ${cc}</option>`).join('')}</select><input data-pf="phone" type="tel" autocomplete="tel-national" value="${esc(c.phone ?? '')}" class="${er.phone ? 'bad' : ''}" placeholder="11 5555 5555" required></span>${er.phone ? `<span class="err">${er.phone}</span>` : ''}</label>` : `<label class="f">${l} *<input data-pf="${k}" type="${t}" autocomplete="${ac}" value="${esc(c[k] ?? '')}" class="${er[k] ? 'bad' : ''}" ${k === 'email' ? 'disabled' : 'required'} ${k === 'birth' ? `max="${today()}"` : ''}>${er[k] ? `<span class="err">${er[k]}</span>` : ''}</label>`).join('')
     + `<div class="f"><span>Sexo *</span><div class="goals">${SEXOS.map(([v, l]) => `<button type="button" class="goal ${c.sex === v ? 'on' : ''}" data-sex="${v}">${l}</button>`).join('')}</div>${er.sex ? `<span class="err">${er.sex}</span>` : ''}</div>`
-    + `<div class="f"><span>¿Cuál es tu objetivo? *</span><div class="goals">${OBJETIVOS.map(([v, l]) => `<button type="button" class="goal ${(c.goals || []).includes(v) ? 'on' : ''}" data-goal="${v}">${l}</button>`).join('')}</div>${er.goals ? `<span class="err">${er.goals}</span>` : ''}</div>`
+    + `<div class="f"><span>¿Cuáles son tus objetivos? * <span class="mute">podés elegir varios</span></span><div class="goals">${OBJETIVOS.map(([v, l]) => `<button type="button" class="goal ${(c.goals || []).includes(v) ? 'on' : ''}" data-goal="${v}">${l}</button>`).join('')}</div>${er.goals ? `<span class="err">${er.goals}</span>` : ''}</div>`
     + `<div class="f"><span>¿Cómo nos conociste? *</span><div class="goals">${CONOCIO.map(([v, l]) => `<button type="button" class="goal ${c.found === v ? 'on' : ''}" data-found="${v}">${l}</button>`).join('')}</div>${c.found === 'otro' ? `<input data-pf="foundOther" class="otro" value="${esc(c.foundOther || '')}" placeholder="Contanos cómo" maxlength="120">` : ''}${er.found ? `<span class="err">${er.found}</span>` : ''}</div>`;
 }
 function vDatos() {
@@ -1756,7 +1762,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.hostDatos = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -1795,6 +1801,7 @@ document.addEventListener('click', e => {
   if (t.id === 'tmSave') { const secs = Math.round(tmSecs()), k = ui.lk || 'sauna'; if (secs < 5) { ui.tm = null; toast('Muy corto, no se guardó'); return render(true); } const n = new Date(); ui.tm = null; return act(() => q(sb.from('registros').insert({ cliente_id: S.me, terapia: k, fecha: today(), hora: n.getHours() * 60 + n.getMinutes(), segundos: secs, temperatura: TEMPS[k] ? { ...tempOf(k) } : null })), logName(k) + ' guardada: ' + mmss(secs)); }
   if (ds.dellog) return act(() => q(sb.from('registros').delete().eq('id', ds.dellog)), 'Registro borrado');
   if (t.id === 'profile') { ui.prof = true; return render(true); }
+  if (t.id === 'closeSheet' && me() && me().complete) { ui.prof = false; ui.confirmAcc = false; return render(true); }
   if (t.id === 'closeSheet') { const c = me(); if (Object.keys(pfErrors(c)).length) return toast('Completá todos los datos'); ui.prof = false; ui.confirmAcc = false; return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c) })), 'Datos guardados'); }
   if (t.id === 'delAcc') { if (!ui.confirmAcc) { ui.confirmAcc = true; return render(true); } ui.prof = false; ui.confirmAcc = false; return act(async () => { await q(sb.rpc('borrar_mi_cuenta')); await sb.auth.signOut(); }, 'Tu cuenta y tus datos se borraron'); }
   if (ds.auth) { ui.auth = ds.auth; return render(); }
@@ -1868,13 +1875,13 @@ document.addEventListener('click', e => {
     if (ui.confirmUnopen !== ds.unopen) { ui.confirmUnopen = ds.unopen; return toast(n ? `Hay ${n} sesi${n > 1 ? 'ones' : 'ón'} en ese horario y no se borran. Tocá de nuevo para cerrar` : 'Tocá de nuevo para cerrarlo'); }
     ui.confirmUnopen = null; return act(() => q(sb.from('aperturas').delete().eq('id', ds.unopen)), 'Horario cerrado de nuevo'); }
   if (ds.unblk) return act(() => q(sb.from('bloqueos').delete().eq('id', ds.unblk)), 'Desbloqueado: ya se puede reservar');
-  if (ds.cli) { if (ds.fromflow) { ui.flow = null; ui.view = 'clientes'; } ui.cli = ds.cli; render(); scrollTo(0, 0); loadHist(ds.cli); return; }
+  if (ds.cli) { ui.hostDatos = null; if (ds.fromflow) { ui.flow = null; ui.view = 'clientes'; } ui.cli = ds.cli; render(); scrollTo(0, 0); loadHist(ds.cli); return; }
   if (t.id === 'waitGo') { const off = flowOffer(f); return act(() => q(sb.from('espera').insert({ cliente_id: S.me, fecha: f.date, oferta_id: f.offer, nombre: off.name, pasos: off.steps, omitir: f.skip || [] })), 'Listo, estás en lista de espera'); }
   if (ds.wdel) return act(() => q(sb.from('espera').delete().eq('id', ds.wdel)), 'Saliste de la lista de espera');
   if (ds.wfree) { const w = S.wait.find(x => x.id === ds.wfree), c = me(); ui.flow = { tab: planBlocks(c).some(o => o.id === w.offer) ? 'plan' : 'sueltas', offer: w.offer, skip: w.skip, date: w.date, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
-  if (ds.found) { me().found = ds.found; return render(true); }
-  if (ds.sex) { me().sex = ds.sex; return render(true); }
-  if (ds.goal) { const c = me(), g = new Set(c.goals || []); g.has(ds.goal) ? g.delete(ds.goal) : g.add(ds.goal); c.goals = [...g]; return render(true); }
+  if (ds.found) { pfObj().found = ds.found; return render(true); }
+  if (ds.sex) { pfObj().sex = ds.sex; return render(true); }
+  if (ds.goal) { const c = pfObj(), g = new Set(c.goals || []); g.has(ds.goal) ? g.delete(ds.goal) : g.add(ds.goal); c.goals = [...g]; return render(true); }
   if (t.id === 'pushGo') return pushOn();
   if (t.id === 'pushHostGo') return pushHostOn();
   if (t.id === 'pushHostOff') return pushHostOff();
@@ -1925,6 +1932,10 @@ document.addEventListener('click', e => {
   if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); const em = dr.email.trim().toLowerCase(); if (em && !/^\S+@\S+\.\S+$/.test(em)) return toast('Escribí un mail válido'); if (em && S.clients.some(x => (x.email || '').toLowerCase() === em)) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; const m1 = dr.plan && !dr.guest ? precioAlta(dr.plan) : null; return act(async () => { const [nc] = await q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: em || null, celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null }).select('id')); if (m1 != null && nc) await q(sb.from('pagos').insert({ cliente_id: nc.id, protocolo: dr.plan, monto: m1 })); }, 'Alta lista: ' + dr.full); }
   if (ds.renew) { const c = S.clients.find(x => x.id === ui.cli), d = ds.renew, mv = $('#cmonto') ? $('#cmonto').value : '', m = mv === '' ? null : Math.max(0, Math.round(+mv)); ui.monto = null;
     return act(async () => { await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m })); }, 'Pago registrado' + (m != null ? ' (' + plata(m) + ')' : '') + ': habilitado hasta el ' + nice(d)); }
+  if (ds.edatos) { const c = S.clients.find(x => x.id === ds.edatos); ui.hostDatos = { ...c, goals: [...(c.goals || [])] }; return render(true); }
+  if (t.id === 'hdNo') { ui.hostDatos = null; return render(true); }
+  if (t.id === 'hdSave') { const d = ui.hostDatos; if (!String(d.full || '').trim()) return toast('Escribí el nombre'); if (d.email && !/^\S+@\S+\.\S+$/.test(d.email)) return toast('Revisá el mail');
+    return act(async () => { await q(sb.from('clientes').update({ nombre: d.full.trim(), email: (d.email || '').trim().toLowerCase() || null, celular: String(d.phone || '').trim() ? telDe(d) : null, fecha_nacimiento: d.birth || null, edad: d.birth ? edadDe(d.birth) : null, sexo: d.sex || null, objetivos: d.goals, como_nos_conocio: d.found || null, como_nos_conocio_otro: d.found === 'otro' ? String(d.foundOther || '').trim() : null }).eq('id', d.id)); ui.hostDatos = null; }, 'Datos guardados'); }
   if (ds.delask) { ui.askDel = ds.delask; return render(true); }
   if (ds.delno) { ui.askDel = null; return render(true); }
   if (ds.delok) { const [k, id] = ds.delok.split(':'); ui.askDel = null;
@@ -1950,7 +1961,7 @@ document.addEventListener('change', e => {
   }
   if (id === 'terms') { ui.terms = e.target.checked; return; }
   if (id === 'promos') { ui.promos = e.target.checked; return; }
-  if (e.target.hasAttribute('data-cc')) { me().cc = v; return; }
+  if (e.target.hasAttribute('data-cc')) { pfObj().cc = v; return; }
   if (id === 'cstart' && ui.cli === 'new') { if (v) { ui.draft.start = v; if (v >= addDays(today(), -DIAS_MEMB)) ui.draft.nextPay = addMonth(v); } return render(true); }
   if (id === 'cplan' || id === 'cpay') { const c = ui.cli === 'new' ? ui.draft : S.clients.find(x => x.id === ui.cli); if (id === 'cplan') { c.guest = v === 'guest'; c.pending = null; if (v === 'guest') v = ''; c.plan = v || null; if (v && !c.nextPay) c.nextPay = addMonth(today()); if (ui.cli !== 'new') { c.self = false; toast(v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(c.nextPay) : c.guest ? 'Ahora es invitado' : 'Ahora sin protocolo'); } } else if (v) { c.nextPay = v; if (ui.cli !== 'new') toast('Renovación cambiada al ' + nice(v)); } return render(true); }
   if (e.target.dataset.ed) { const [path] = e.target.dataset.ed.split(':'), l = edList(path), j = edIdx(path); l[j] = mkStep(v, l[j].min); return render(true); }
@@ -1963,7 +1974,7 @@ document.addEventListener('change', e => {
   if (id === 'astart') { const a = ui.blk.ab; a.start = +v; if (a.end <= a.start) a.end = Math.min(1440, a.start + 60); return render(true); }
   if (id === 'aend') { ui.blk.ab.end = +v; return render(true); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'motivoOtro') { if (ui.flow) ui.flow.motivoOtro = e.target.value; return; } if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
+document.addEventListener('input', e => { if (e.target.id === 'motivoOtro') { if (ui.flow) ui.flow.motivoOtro = e.target.value; return; } if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { pfObj()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 if (sb) {
   const authErr = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get('error_description');
