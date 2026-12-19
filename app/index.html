@@ -43,12 +43,11 @@ h2{font-size:20px;font-weight:600;margin:28px 0 10px}
 .dots{display:flex;gap:8px;margin:14px 0 4px}
 .dots span{flex:1;height:8px;border-radius:9px;background:currentColor;opacity:.2}
 .dots span.on{opacity:1;background:var(--grad)}
-.acero{color:#111;border:1px solid #aeb3b9;background:
-  radial-gradient(circle at 30% 20%,rgba(0,0,0,.10) .5px,transparent 1px) 0 0/4px 4px,
-  repeating-linear-gradient(90deg,rgba(255,255,255,0) 0 1px,rgba(255,255,255,.35) 1px 2px,rgba(0,0,0,.05) 2px 3px,rgba(255,255,255,0) 3px 5px),
-  linear-gradient(125deg,#c9cdd2 0%,#eef0f2 24%,#b4b9bf 47%,#e6e8eb 68%,#bfc3c8 100%) !important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 -1px 0 rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.10)}
-.acero .mute,.acero .cap{color:#3a3d42}
+.opt.metal{position:relative;border:none;color:#fff;min-height:120px;display:flex;flex-direction:column;justify-content:flex-end;background:#000 url(assets/metal.jpg) right center/cover no-repeat;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.opt.metal > *{max-width:58%}
+.opt.metal .row{max-width:none;justify-content:flex-start;gap:10px}
+.opt.metal .mute{color:rgba(255,255,255,.72)}
+.opt.metal .cap{color:#fff;opacity:.8}
 .row{display:flex;align-items:center;gap:12px}
 .sp{justify-content:space-between}
 .tel{display:flex;gap:8px}.tel select{width:auto!important;flex:none;padding:0 8px!important}.tel input{flex:1;min-width:0}
@@ -448,7 +447,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.23.1';
+const BUILD = '1.23.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -697,7 +696,7 @@ function vInicio() {
       <div class="dots">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < left ? 'on' : ''}"></span>`).join('')}</div>
       <div class="k">No se acumulan: se renuevan el lunes. Si reservás y no venís, la sesión se descuenta.</div></div>
       <div class="grid2"><div class="card" style="margin:0"><div class="mute cap">Próximo pago</div><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><div class="xs" style="color:${pay < 0 ? '#E43A22' : pay <= 5 ? '#1756E6' : 'var(--mute)'}">${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div></div>
-      <div class="card acero" style="margin:0"><div class="mute cap">Usadas esta semana</div><div style="font-weight:600;font-size:18px">${used} de ${wk}</div><div class="xs mute">semana del ${nice(E.weekKey(d))}</div></div></div>`;
+      <div class="card" style="margin:0"><div class="mute cap">Usadas esta semana</div><div style="font-weight:600;font-size:18px">${used} de ${wk}</div><div class="xs mute">semana del ${nice(E.weekKey(d))}</div></div></div>`;
   } else {
     h += `<div class="plan"><div class="k">Sin membresía</div><div style="font-size:20px;font-weight:600;margin-top:2px">Terapias sueltas</div><div class="k" style="margin-top:10px">Reservás cada sesión. Con una membresía tenés sesiones fijas por semana, de un circuito o de una sola terapia.</div></div>
       <button class="opt" data-go="registro" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
@@ -705,7 +704,7 @@ function vInicio() {
   if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + (() => { /* el bloque de puntos de cada día arranca en la misma columna que el de arriba y el de abajo (Sergio 19/12) */
     const mx = Math.max(...bl.map(b => b.steps.length)), w = mx * 12 + (mx - 1) * 10;
     return bl.map(b => `<div class="row" style="padding:6px 0;gap:12px;align-items:center"><div style="flex:1;min-width:0"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', `class="steps" style="margin:0;width:${w}px;flex:none;justify-content:flex-start"`).replace(/class="l"/g, 'class="l" style="flex:none;width:10px;min-width:10px"')}</div>`).join(''); })() + '</div>'; }
-  h += `<button class="opt" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
+  h += `<button class="opt metal" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
   const cr = myCredits(c.id);
   if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Vienen con tu protocolo o las guardaste de un bloque. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
   const ws = S.wait.filter(w => w.client === c.id);
