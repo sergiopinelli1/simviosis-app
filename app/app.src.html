@@ -267,7 +267,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.34.1';
+const BUILD = '1.34.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -976,7 +976,7 @@ function vCliente(id) {
         ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">Los 30 días corren desde hoy.</div></button>` : ''}
         <p class="note">Primero revisá el monto y después tocá una opción, solo cuando paga: suma 30 días más y guarda el cobro para tus números.</p>`;
       const pg = (S.pagos || []).filter(x => x.client === c.id).slice().reverse();
-      if (pg.length) h += `<h2 class="cap">Pagos registrados</h2><div class="card">${pg.slice(0, 12).map(x => `<div class="hrow" style="padding:6px 0"><span class="sm">${nice(x.date)} <span class="mute xs">· ${PLAN_NAMES[x.plan] || x.plan || ''}</span></span><span class="row"><b>${plata(x.monto)}</b><span style="margin-left:10px">${delBtn('pago', x.id)}</span></span></div>${delConfirm('pago', x.id, 'este pago')}`).join('')}<p class="mute xs" style="margin-bottom:0">Si cargaste uno por error, tocá ✕ dos veces.</p></div>`;
+      if (pg.length) h += `<h2 class="cap">Pagos registrados</h2><div class="card">${pg.slice(0, 12).map(x => `<div class="hrow" style="padding:6px 0"><span class="sm">${nice(x.date)} <span class="mute xs">· ${PLAN_NAMES[x.plan] || x.plan || ''}</span></span><span class="row"><b>${plata(x.monto)}</b><span style="margin-left:10px">${delBtn('pago', x.id)}</span></span></div>${delConfirm('pago', x.id)}`).join('')}<p class="mute xs" style="margin-bottom:0">Si cargaste uno por error, tocá ✕ dos veces.</p></div>`;
     }
   } else {
     h += '<p class="mute sm" style="margin:0">No hace falta que use la app: queda en la base y le das las sesiones vos. Si ponés su mail y algún día entra a la app con ese mail, ya ve su protocolo y sus sesiones.</p>';
@@ -992,7 +992,7 @@ function vCliente(id) {
   if (isNew && c.plan) h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || today()}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label></div>`;
   if (!isNew) {
     const bs = S.bookings.filter(b => b.client === c.id).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
-    h += '<h2 class="cap">Sesiones</h2>' + (bs.length ? bs.map(b => `<div class="row" style="gap:6px;align-items:center"><button class="bk" style="flex:1;min-width:0" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>${delBtn('bk', b.id)}</div>${delConfirm('bk', b.id, 'esta sesión')}`).join('') + '<p class="note">Eliminar borra la sesión del todo (también las canceladas o cargadas por error) y deja de contar en Números.</p>' : '<p class="mute">Sin sesiones.</p>');
+    h += '<h2 class="cap">Sesiones</h2>' + (bs.length ? bs.map(b => `<div class="row" style="gap:6px;align-items:center"><button class="bk" style="flex:1;min-width:0" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>${delBtn('bk', b.id)}</div>${delConfirm('bk', b.id)}`).join('') + '<p class="note">Eliminar borra la sesión del todo (también las canceladas o cargadas por error) y deja de contar en Números.</p>' : '<p class="mute">Sin sesiones.</p>');
     if (!off) h += '<button class="btn" id="newBkFor">+ Darle una sesión</button>';
     if (c.estado === 'activo' && !ov) h += '<button class="btn line" id="bulkGo">Agendar varias semanas</button><p class="note">Para el cliente que quiere dejar fijas todas las sesiones del mes de una vez.</p>';
   }
@@ -1091,7 +1091,7 @@ function sheetBk(id) {
   ${b.status === 'asistio' || b.status === 'ausente' ? '<button class="link" style="display:block;margin:10px auto 0" data-mark="reservado">Me equivoqué: desmarcar</button>' : ''}
   <p class="note">"No vino" mantiene la sesión descontada${b.plan ? ' de su semana' : ''}.</p>
   <button class="btn" id="moveBk">Mover sesión</button>
-  ${ui.confirmDel ? '<div class="card" style="text-align:center"><b>¿Eliminar esta sesión?</b><div class="grid2" style="margin-top:10px"><button class="btn danger" style="margin:0" id="delBk">Sí, eliminar</button><button class="btn ghost" style="margin:0" id="delBkNo">No</button></div></div>' : '<button class="btn danger" id="delBk">Eliminar sesión</button>'}
+  ${ui.confirmDel ? '<div class="grid2"><button class="btn danger" style="margin:0" id="delBk">Confirmar eliminar</button><button class="btn ghost" style="margin:0" id="delBkNo">Cancelar</button></div>' : '<button class="btn danger" id="delBk">Eliminar sesión</button>'}
   <p class="note">Eliminar libera el horario y devuelve la sesión al cliente.</p>`;
 }
 
@@ -1329,8 +1329,10 @@ const meses = (a, b) => Math.max(0, (E.parse(b) - E.parse(a)) / 864e5 / 30.44);
 const f1 = x => x.toFixed(1).replace('.', ',');
 /* Sergio 19/12: quien es solo host no aparece como cliente. Aparece si lo usa como cliente (tiene protocolo, pidió alta o tiene sesiones), como el dueño. */
 /* Sergio 19/12: botón "Eliminar" visible; al tocarlo pregunta "¿Eliminar? Sí / No" ahí mismo */
-const delBtn = (kind, id) => `<button class="link" style="flex:none;color:#E43A22;padding:10px 4px" data-delask="${kind}:${id}">Eliminar</button>`;
-const delConfirm = (kind, id, que) => ui.askDel === kind + ':' + id ? `<div class="row" style="justify-content:flex-end;gap:8px;margin:2px 0 10px"><span class="sm"><b>¿Eliminar ${que}?</b></span><button class="btn danger" style="width:auto;margin:0;padding:0 18px;min-height:40px" data-delok="${kind}:${id}">Sí</button><button class="btn ghost" style="width:auto;margin:0;padding:0 18px;min-height:40px" data-delno="1">No</button></div>` : '';
+const delBtn = (kind, id) => ui.askDel === kind + ':' + id
+  ? `<button class="btn danger" style="flex:none;width:auto;margin:0;padding:0 14px;min-height:40px" data-delok="${kind}:${id}">Confirmar</button>`
+  : `<button class="link" style="flex:none;color:#E43A22;padding:10px 4px" data-delask="${kind}:${id}">Eliminar</button>`;
+const delConfirm = (kind, id) => ui.askDel === kind + ':' + id ? `<div style="text-align:right;margin:0 0 8px"><button class="link sm" data-delno="1">Cancelar</button></div>` : '';
 const soloHost = c => S.team.some(m => (m.email || '').toLowerCase() === (c.email || '').toLowerCase()) && (c.onb || (!c.plan && !c.pending && !S.bookings.some(b => b.client === c.id)));
 const clientesReales = () => S.clients.filter(c => !soloHost(c));
 // Fue socio alguna vez: hoy tiene protocolo (al día o vencido) o lo tenía cuando se dio de baja.
