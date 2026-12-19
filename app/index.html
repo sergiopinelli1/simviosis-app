@@ -453,7 +453,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.32';
+const BUILD = '1.32.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -612,7 +612,7 @@ function slotPicker(date, steps, sel, ignoreId) {
 }
 function timeline(steps, start) {
   const segs = E.segments(steps, start);
-  return '<div class="tl">' + segs.map((s, i) => `<div style="--c:${segColor(s)}"><b>${E.hhmm(s.start)}</b> · ${s.label} <span class="mute sm">${s.end - s.start} min · ${s.res.map(r => R[r].short).join(' + ')}${cicloTxt(steps[i]) ? ' · ' + cicloTxt(steps[i]) : ''}</span></div>`).join('') + `<div class="end"><b>${E.hhmm(segs[segs.length - 1].end)}</b> <span class="mute sm">terminás</span></div></div>`;
+  return '<div class="tl">' + segs.map((s, i) => `<div style="--c:${segColor(s)}"><b>${E.hhmm(s.start)}</b> · ${s.label} <span class="mute sm">${s.end - s.start} min · ${s.res.map(r => R[r].short).join(' + ')}${cicloTxt(steps[i]) ? ' · ' + cicloTxt(steps[i]) : ''}</span></div>`).join('') + `<div class="end"><b>${E.hhmm(segs[segs.length - 1].end)}</b> <span class="mute sm">· Optimizás y seguís con tu día</span></div></div>`;
 }
 
 /* ---------- CLIENTE ---------- */
