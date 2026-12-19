@@ -245,7 +245,9 @@ const segColor = sg => sg.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B
 const stepsDots = steps => '<div class="steps">' + steps.map((s, i) => (i ? '<span class="l"></span>' : '') + `<span class="n" style="background:${s.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[s.res[0]].color}" title="${s.label}"></span>`).join('') + '</div>';
 // Contraste con ciclos (Sergio 19/12): { sauna, crio, n } → total = n × (sauna + crio).
 const cicloTxt = st => st && st.k === 'contraste' && st.ciclo ? `${st.ciclo.n} ciclo${st.ciclo.n > 1 ? 's' : ''} de sauna ${st.ciclo.sauna}′ + crio ${st.ciclo.crio}′` : '';
-const stepTxt = st => st.label + ' ' + st.min + '′' + (cicloTxt(st) ? ` (${cicloTxt(st)})` : '');
+/* Sergio 19/12: la crio dura 3 minutos; en la agenda se reservan 5 (cambio y margen). Al cliente se le muestra 3. */
+const verMin = (st, m = st.min) => st && st.k === 'crio' && m === 5 ? 3 : m;
+const stepTxt = st => st.label + ' ' + verMin(st) + '′' + (cicloTxt(st) ? ` (${cicloTxt(st)})` : '');
 const chips = steps => '<div class="chipline">' + steps.map(s => `<span class="chip"><i style="background:${s.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[s.res[0]].color}"></i>${s.label} ${s.min ?? (s.end - s.start)}′</span>`).join('') + '</div>';
 const total = steps => steps.reduce((a, s) => a + s.min, 0);
 const PLAN_NAMES = Object.fromEntries(Object.entries(E.CIRCUITOS).map(([k, c]) => [k, c.long]));
@@ -264,7 +266,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.32.1';
+const BUILD = '1.32.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -423,7 +425,7 @@ function slotPicker(date, steps, sel, ignoreId) {
 }
 function timeline(steps, start) {
   const segs = E.segments(steps, start);
-  return '<div class="tl">' + segs.map((s, i) => `<div style="--c:${segColor(s)}"><b>${E.hhmm(s.start)}</b> · ${s.label} <span class="mute sm">${s.end - s.start} min · ${s.res.map(r => R[r].short).join(' + ')}${cicloTxt(steps[i]) ? ' · ' + cicloTxt(steps[i]) : ''}</span></div>`).join('') + `<div class="end"><b>${E.hhmm(segs[segs.length - 1].end)}</b> <span class="mute sm">· Optimizás y seguís con tu día</span></div></div>`;
+  return '<div class="tl">' + segs.map((s, i) => `<div style="--c:${segColor(s)}"><b>${E.hhmm(s.start)}</b> · ${s.label} <span class="mute sm">${verMin(s, s.end - s.start)} min · ${s.res.map(r => R[r].short).join(' + ')}${cicloTxt(steps[i]) ? ' · ' + cicloTxt(steps[i]) : ''}</span></div>`).join('') + `<div class="end"><b>${E.hhmm(segs[segs.length - 1].end)}</b> <span class="mute sm">· Optimizás y seguís con tu día</span></div></div>`;
 }
 
 /* ---------- CLIENTE ---------- */
@@ -618,7 +620,7 @@ function vReservar() {
   if (f.hostFor) h += `<label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === f.hostFor ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>`;
   if (f.credit) {
     const cc = creditBy(f.credit);
-    h += `<div class="card"><span class="cap mute">${cc.extra != null ? 'Sesión libre incluida en tu protocolo' : 'Terapia libre de tu bloque'}</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${cc.step.min} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
+    h += `<div class="card"><span class="cap mute">${cc.extra != null ? 'Sesión libre incluida en tu protocolo' : 'Terapia libre de tu bloque'}</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${verMin(cc.step)} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
   } else if (!editing) {
     h += '<div class="tabs">' + (c.plan ? `<button data-tab="plan" class="${f.tab === 'plan' ? 'on' : ''}">${E.CIRCUITOS[c.plan].single ? 'Mi membresía' : 'Mi circuito'}</button>` : '') + `<button data-tab="sueltas" class="${f.tab === 'sueltas' ? 'on' : ''}">Terapia suelta</button></div>`;
     const offers = f.tab === 'plan' && c.plan ? planBlocks(c) : [];
@@ -626,7 +628,7 @@ function vReservar() {
       const used = E.weekUsed(S, c.id, f.date);
       h += `<p class="note">${PLAN_NAMES[c.plan]} · semana del ${nice(E.weekKey(f.date))}: ${used} de ${wkOf(c)} sesiones usadas.</p>`;
     }
-    const card = o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + s.min + '′').join(' → ')}</div></button>`;
+    const card = o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + verMin(s) + '′').join(' → ')}</div></button>`;
     if (f.tab !== 'plan' || !c.plan) {
       const pick = f.pick || [];
       if (!f.hostFor) h += `<div style="margin-top:14px">${senaHtml()}</div>`;
@@ -635,16 +637,16 @@ function vReservar() {
       if (sel) h += `<div class="card"><div class="row sp"><b>${esc(sel.name)}</b><span class="mute sm">${total(sel.steps)} min</span></div>${stepsDots(sel.steps)}${precioTxt(sel.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(sel.id)}</b></div>` : ''}</div>`;
       h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + E.PASES.map(o => card(o).replace(/<\/button>$/, (precioTxt(o.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(o.id)}</b></div>` : '') + '</button>')).join('');
     }
-    h += offers.map(o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + s.min + '′').join(' → ')}</div></button>`).join('');
+    h += offers.map(o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + verMin(s) + '′').join(' → ')}</div></button>`).join('');
     if (f.tab === 'plan' && c.plan && !f.hostFor) { const crs = myCredits(S.me); /* Sergio 19/12: las libres también en Mi circuito */
-      if (crs.length) h += `<h2 class="cap">Tus sesiones libres de esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo y las que no hiciste de tu bloque. No descuentan sesiones y vencen el domingo.</p><div class="card">` + crs.map(x => `<div class="hrow" style="padding:8px 0;gap:10px"><div class="row" style="gap:10px"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${x.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[x.step.res[0]].color}"></span><div><b>${x.step.label}</b><div class="mute xs">${x.step.min} min · ${x.extra != null ? 'incluida en tu protocolo' : 'de tu bloque'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${x.id}">Reservar</button></div>`).join('') + '</div>'; }
+      if (crs.length) h += `<h2 class="cap">Tus sesiones libres de esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo y las que no hiciste de tu bloque. No descuentan sesiones y vencen el domingo.</p><div class="card">` + crs.map(x => `<div class="hrow" style="padding:8px 0;gap:10px"><div class="row" style="gap:10px"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${x.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[x.step.res[0]].color}"></span><div><b>${x.step.label}</b><div class="mute xs">${verMin(x.step)} min · ${x.extra != null ? 'incluida en tu protocolo' : 'de tu bloque'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${x.id}">Reservar</button></div>`).join('') + '</div>'; }
   } else {
     h += `<div class="card"><b>${esc(editing.name)}</b> <span class="mute sm">· ${cname(editing.client)}</span><div class="mute sm">Ahora: ${nice(editing.date)} ${E.hhmm(editing.start)}</div></div>`;
   }
   const base = f.offer && !editing && !f.credit && offerFor(c, f.offer);
   if (base && f.tab === 'plan' && base.steps.length > 1) {
     const skip = f.skip || [];
-    h += `<h2>¿Hacés todo el bloque?</h2><p class="mute sm" style="margin:0">Destildá lo que hoy no vas a hacer. Te queda guardado como terapia libre para usar esta semana.</p><div class="togs">` + base.steps.map((st, i) => `<button class="tog ${skip.includes(i) ? 'off' : 'on'}" data-tog="${i}"><span class="bx">${skip.includes(i) ? '' : '✓'}</span><i style="background:${st.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[st.res[0]].color}"></i><span>${st.label} · ${st.min} min</span></button>`).join('') + '</div>';
+    h += `<h2>¿Hacés todo el bloque?</h2><p class="mute sm" style="margin:0">Destildá lo que hoy no vas a hacer. Te queda guardado como terapia libre para usar esta semana.</p><div class="togs">` + base.steps.map((st, i) => `<button class="tog ${skip.includes(i) ? 'off' : 'on'}" data-tog="${i}"><span class="bx">${skip.includes(i) ? '' : '✓'}</span><i style="background:${st.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[st.res[0]].color}"></i><span>${st.label} · ${verMin(st)} min</span></button>`).join('') + '</div>';
   }
   const off = flowOffer(f);
   const pideMotivo = off && f.tab !== 'plan' && !editing && !f.credit; /* Sergio 19/12: motivo de la suelta o pass day */
@@ -1094,7 +1096,7 @@ function sheetBk(id) {
 
 function sheetEar(cr) {
   return `<div class="grab"></div><span class="cap mute">Tus terapias libres</span><h2 style="margin:4px 0 6px">Te quedan ${cr.length} esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo cada semana y las que no hiciste de tu bloque. No descuentan sesiones y vencen el domingo: no se acumulan.</p>`
-    + cr.map(c => `<div class="bk row sp"><div class="row"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${c.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[c.step.res[0]].color}"></span><div><b>${c.step.label}</b><div class="mute xs">${c.step.min} min · ${c.extra != null ? 'incluida en tu protocolo' : 'de tu bloque'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${c.id}">Reservar</button></div>`).join('');
+    + cr.map(c => `<div class="bk row sp"><div class="row"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${c.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[c.step.res[0]].color}"></span><div><b>${c.step.label}</b><div class="mute xs">${verMin(c.step)} min · ${c.extra != null ? 'incluida en tu protocolo' : 'de tu bloque'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${c.id}">Reservar</button></div>`).join('');
 }
 function vEquipo() {
   if (ui.reglas) return vReglas();
