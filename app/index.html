@@ -250,9 +250,9 @@ nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbad
   // Pass day (Sergio 18/12): todas las terapias en una visita: luz, botas, sauna y crio (o contraste al final).
   // Con cámara, la cámara va primero. Minutos de circuito (supuesto): luz 24, botas 20, sauna 20, crio 5, contraste 25.
   const PASES = [
-    { id: 'pd-cam', name: 'Pass day con cámara', steps: [S.hiper(70), S.luz(24), S.botas(20), S.sauna(20), S.crio(5)] },
+    { id: 'pd-cam', name: 'Pass day con cámara', steps: [S.hiper(70), S.luz(24), S.botas(20), S.crio(5), S.sauna(20)] },
     { id: 'pd-cam-c', name: 'Pass day con cámara · final contraste', steps: [S.hiper(70), S.luz(24), S.botas(20), S.contraste(25)] },
-    { id: 'pd', name: 'Pass day sin cámara', steps: [S.luz(24), S.botas(20), S.sauna(20), S.crio(5)] },
+    { id: 'pd', name: 'Pass day sin cámara', steps: [S.luz(24), S.botas(20), S.crio(5), S.sauna(20)] },
     { id: 'pd-c', name: 'Pass day sin cámara · final contraste', steps: [S.luz(24), S.botas(20), S.contraste(25)] },
   ];
   // Varias terapias sueltas juntas, en el orden elegido: id "combo:hiper,luz".
@@ -437,7 +437,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.20.2';
+const BUILD = '1.21';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -688,7 +688,11 @@ function vInicio() {
     h += `<div class="plan"><div class="k">Sin membresía</div><div style="font-size:20px;font-weight:600;margin-top:2px">Terapias sueltas</div><div class="k" style="margin-top:10px">Reservás cada sesión. Con una membresía tenés sesiones fijas por semana, de un circuito o de una sola terapia.</div></div>
       <button class="opt" data-go="registro" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
   }
-  if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + bl.map(b => `<div class="row sp" style="padding:6px 0"><div><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', 'class="steps" style="margin:0;width:64px"')}</div>`).join('') + '</div>'; }
+  if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + (() => { /* puntos por terapia en columnas fijas: cada color siempre en la misma columna, alineado arriba y abajo (Sergio 19/12) */
+    const kOf = st => st.k === 'contraste' ? 'contraste' : st.res[0], cols = ORDEN_TERAPIAS.filter(k => bl.some(b => b.steps.some(st => kOf(st) === k))), W = cols.length * 22 - 10;
+    const dots = b => { const xs = cols.map((k, i) => [k, i]).filter(([k]) => b.steps.some(st => kOf(st) === k)), x0 = xs.length ? xs[0][1] * 22 + 6 : 0, x1 = xs.length ? xs[xs.length - 1][1] * 22 + 6 : 0;
+      return `<div style="position:relative;width:${W}px;height:12px;flex:none"><span style="position:absolute;left:${x0}px;width:${x1 - x0}px;top:5px;height:2px;background:var(--line)"></span>${xs.map(([k, i]) => { const st = b.steps.find(z => kOf(z) === k); return `<span title="${esc(st.label || '')}" style="position:absolute;left:${i * 22}px;top:0;width:12px;height:12px;border-radius:50%;background:${k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[k].color}"></span>`; }).join('')}</div>`; };
+    return bl.map(b => `<div class="row" style="padding:6px 0;gap:12px;align-items:center"><div style="flex:1;min-width:0"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>${dots(b)}</div>`).join(''); })() + '</div>'; }
   h += `<button class="opt" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
   const cr = myCredits(c.id);
   if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Vienen con tu protocolo o las guardaste de un bloque. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
@@ -737,7 +741,7 @@ function vReservar() {
     const card = o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + s.min + '′').join(' → ')}</div></button>`;
     if (f.tab !== 'plan' || !c.plan) {
       const pick = f.pick || [];
-      h += '<h2 class="cap">Terapias sueltas</h2><p class="mute sm" style="margin:0">Elegí una o varias. Se hacen en el orden en que las tocás.</p><div class="goals">' + E.SUELTAS.map(t => { const k = t.id.slice(2), i = pick.indexOf(k); return `<button type="button" class="goal ${i >= 0 ? 'on' : ''}" data-tpick="${k}">${i >= 0 && pick.length > 1 ? (i + 1) + '. ' : ''}${esc(t.name)} · ${total(t.steps)}′</button>`; }).join('') + '</div>';
+      h += '<h2 class="cap">Terapias sueltas</h2><p class="mute sm" style="margin:0">Elegí una o varias. Se hacen en este orden: cámara, luz roja, botas, crio y sauna.</p><div class="goals">' + E.SUELTAS.map(t => { const k = t.id.slice(2), i = pick.indexOf(k); return `<button type="button" class="goal ${i >= 0 ? 'on' : ''}" data-tpick="${k}">${i >= 0 && pick.length > 1 ? (i + 1) + '. ' : ''}${esc(t.name)} · ${total(t.steps)}′</button>`; }).join('') + '</div>';
       const sel = pick.length ? E.findOffer(pick.length > 1 ? 'combo:' + pick.join(',') : 't-' + pick[0]) : null;
       if (sel) h += `<div class="card"><div class="row sp"><b>${esc(sel.name)}</b><span class="mute sm">${total(sel.steps)} min</span></div>${stepsDots(sel.steps)}</div>`;
       h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + E.PASES.map(card).join('');
@@ -1150,7 +1154,9 @@ function vEditor() {
   return h;
 }
 // En los protocolos la cámara va siempre antes que la luz (Sergio 19/12): al guardar se reordena sola.
-const camaraPrimero = steps => { const i = steps.findIndex(x => x.k === 'luz'); if (i < 0) return steps; const cam = steps.filter((x, j) => j > i && x.k === 'hiper'); if (!cam.length) return steps; const rest = steps.filter(x => !cam.includes(x)); rest.splice(i, 0, ...cam); return rest; };
+/* Orden fijo de las terapias (Sergio 19/12): cámara → luz → botas → crio → sauna; el contraste (ciclos sauna/crio) al final. Orden estable para repetidas. */
+const ORDEN_TERAPIAS = ['hiper', 'luz', 'botas', 'crio', 'sauna', 'contraste'];
+const ordenTerapias = steps => steps.map((x, i) => [x, i]).sort((a, b) => (ORDEN_TERAPIAS.indexOf(a[0].k) - ORDEN_TERAPIAS.indexOf(b[0].k)) || a[1] - b[1]).map(a => a[0]);
 const edList = path => { const e = ui.edit; if (path === 'x' || path.startsWith('x.')) return e.extras; return e.blocks[+path.slice(1).split('.')[0]].steps; };
 const edIdx = path => +path.split('.')[1];
 const renewTo = c => { const n = addMonth(c.nextPay); return n < today() ? addMonth(today()) : n; };
@@ -1676,7 +1682,7 @@ document.addEventListener('click', e => {
   if (ds.tog) { const i = +ds.tog, sk = f.skip || (f.skip = []); if (sk.includes(i)) sk.splice(sk.indexOf(i), 1); else if (sk.length < offerFor(flowCli(), f.offer).steps.length - 1) sk.push(i); else toast('Dejá al menos una terapia'); f.slot = null; return render(true); }
   if (t.id === 'ear' || ds.ear) { ui.ear = true; return render(true); }
   if (ds.usecr) { const c = myCredits(S.me).find(x => x.id === ds.usecr); const d = openDays(14).find(x => isOpen(x) && E.weekKey(x) === c.week); ui.ear = false; ui.flow = { credit: c.id, date: d, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
-  if (ds.tpick) { const p = f.pick || (f.pick = []), i = p.indexOf(ds.tpick); if (i >= 0) p.splice(i, 1); else { const otra = { hiper: 'hiperlarga', hiperlarga: 'hiper' }[ds.tpick], j = p.indexOf(otra); if (j >= 0) p.splice(j, 1); p.push(ds.tpick); } f.offer = p.length ? (p.length > 1 ? 'combo:' + p.join(',') : 't-' + p[0]) : null; f.slot = null; f.skip = []; return render(true); }
+  if (ds.tpick) { const p = f.pick || (f.pick = []), i = p.indexOf(ds.tpick); if (i >= 0) p.splice(i, 1); else { const otra = { hiper: 'hiperlarga', hiperlarga: 'hiper' }[ds.tpick], j = p.indexOf(otra); if (j >= 0) p.splice(j, 1); p.push(ds.tpick); p.sort((a, b) => ORDEN_TERAPIAS.indexOf(a.replace('hiperlarga', 'hiper')) - ORDEN_TERAPIAS.indexOf(b.replace('hiperlarga', 'hiper'))); } f.offer = p.length ? (p.length > 1 ? 'combo:' + p.join(',') : 't-' + p[0]) : null; f.slot = null; f.skip = []; return render(true); }
   if (ds.offer) { f.pick = []; f.offer = ds.offer; f.slot = null; f.skip = []; render(true); document.querySelector('.days')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (ds.day) { f.date = ds.day; f.slot = null; return render(true); }
   if (ds.slot) { f.slot = +ds.slot; render(true); $('#confirm')?.scrollIntoView({ behavior: 'smooth', block: 'end' }); return; }
@@ -1739,7 +1745,7 @@ document.addEventListener('click', e => {
   if (ds.edrmday) { ui.edit.blocks.splice(+ds.edrmday, 1); return render(true); }
   if (t.id === 'edAddDay') { const e = ui.edit; e.blocks.push({ name: 'Día ' + (e.blocks.length + 1), steps: [mkStep('luz', 24)] }); return render(true); }
   if (t.id === 'edSave') { const e = ui.edit, strip = l => l.map(st => st.ciclo ? { k: st.k, min: st.min, ciclo: st.ciclo } : { k: st.k, min: st.min });
-    const upd = { bloques: e.blocks.map(b => ({ name: b.name.trim() || 'Día', steps: strip(camaraPrimero(b.steps)) })), por_semana: e.perWeek, extras: strip(e.extras) };
+    const upd = { bloques: e.blocks.map(b => ({ name: b.name.trim() || 'Día', steps: strip(ordenTerapias(b.steps)) })), por_semana: e.perWeek, extras: strip(e.extras) };
     if (e.prot) { ui.edit = null; scrollTo(0, 0); return act(() => q(sb.rpc('guardar_protocolo', { p_id: e.prot, p_bloques: upd.bloques, p_por_semana: upd.por_semana, p_extras: upd.extras })), 'Protocolo estándar guardado'); }
     ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update(upd).eq('id', e.cli)), 'Protocolo guardado'); }
   if (t.id === 'edReset') { const e = ui.edit; ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update({ bloques: null, por_semana: null, extras: null }).eq('id', e.cli)), 'Volvió al protocolo estándar'); }
