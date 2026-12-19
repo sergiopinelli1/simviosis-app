@@ -148,6 +148,20 @@ update clientes set protocolo = 'm-hiper-1', proximo_pago = current_date + 30 wh
 update clientes set protocolo = 'm-crio-5', proximo_pago = current_date + 30 where email = 'c2@test.com';
 select reservar('m-hiper-1-s', (select lun from dia) + 14, 600, (select id from clientes where email = 'c1@test.com'));
 select falla($$ select reservar('m-hiper-1-s', (select lun from dia) + 15, 600, (select id from clientes where email = 'c1@test.com')) $$, '1 sesiones');
+-- Acumular (Sergio 19/12): el host le permite 3 en el mes; puede usarlas en la misma semana, siempre 1 por día
+update clientes set acumula = 3 where email = 'c1@test.com';
+select reservar('m-hiper-1-s', (select lun from dia) + 15, 600, (select id from clientes where email = 'c1@test.com'));
+select falla($$ select reservar('m-hiper-1-s', (select lun from dia) + 15, 900, (select id from clientes where email = 'c1@test.com')) $$, 'protocolo ese día');
+select reservar('m-hiper-1-s', (select lun from dia) + 16, 600, (select id from clientes where email = 'c1@test.com'));
+select falla($$ select reservar('m-hiper-1-s', (select lun from dia) + 17, 600, (select id from clientes where email = 'c1@test.com')) $$, '3 sesiones de ese mes');
+select falla($$ select mover_turno((select id from turnos where cliente_id = (select id from clientes where email = 'c1@test.com') and fecha = (select lun from dia) + 16), (select lun from dia) + 15, 900) $$, 'protocolo ese día');
+select mover_turno((select id from turnos where cliente_id = (select id from clientes where email = 'c1@test.com') and fecha = (select lun from dia) + 16), (select lun from dia) + 17, 600);
+select igual(periodo_inicio('2027-01-31'::date, '2027-01-10'::date), '2027-01-01'::date, 'período antes del vencimiento');
+select igual(periodo_inicio('2027-01-31'::date, '2027-02-05'::date), '2027-01-31'::date, 'período después del vencimiento');
+reset role;
+delete from turnos where cliente_id = (select id from clientes where email = 'c1@test.com') and fecha in ((select lun from dia) + 15, (select lun from dia) + 17);
+update clientes set acumula = null where email = 'c1@test.com';
+select como('sergio@test.com'); set role authenticated;
 select reservar('m-crio-5-s', (select lun from dia) + 14 + i, 600, (select id from clientes where email = 'c2@test.com')) from generate_series(0, 4) i;
 select falla($$ select reservar('m-crio-5-s', (select lun from dia) + 19, 610, (select id from clientes where email = 'c2@test.com')) $$, '5 sesiones');
 select falla($$ select reservar('dpb-1', (select lun from dia) + 14, 900, (select id from clientes where email = 'c2@test.com')) $$, 'no es de tu protocolo');
