@@ -20,6 +20,7 @@
 :root{color-scheme:light;--bg:#fff;--ink:#000;--soft:#f4f4f5;--line:#e4e4e7;--mute:#6b6b70;--card:#000;--cardink:#fff;
 --hiper:#00D96C;--crio:#1E8BFF;--botas:#1756E6;--sauna:#5B25DB;--luz:#E43A22;--grad:linear-gradient(90deg,#00D96C,#1E8BFF,#1756E6,#5B25DB,#E43A22)}
 *{box-sizing:border-box;min-width:0}
+html,body,button,a,label,input,select,textarea,.opt,.goal{touch-action:manipulation}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -266,7 +267,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.32.2';
+const BUILD = '1.32.3';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
