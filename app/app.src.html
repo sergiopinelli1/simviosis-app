@@ -264,7 +264,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.28';
+const BUILD = '1.29';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -355,6 +355,15 @@ const myCredits = id => { const c = S.clients.find(x => x.id === id), wk = E.wee
     .filter(x => !S.bookings.some(b => b.client === id && b.offerId === 'extra-' + x.extra && b.status !== 'cancelado' && E.weekKey(b.date) === wk));
   return inc.concat(S.credits.filter(c => c.client === id && !c.used && c.week >= wk)); };
 const creditBy = id => myCredits(flowCli() ? flowCli().id : S.me).find(x => x.id === id);
+/* Sergio 19/12: cada día del protocolo una vez por semana y como máximo una sesión del protocolo por día (también lo valida el servidor) */
+function planChoque(c, offerId, date, ignoreId) {
+  if (!c) return null;
+  const mias = S.bookings.filter(b => b.client === c.id && b.plan && b.status !== 'cancelado' && b.id !== ignoreId);
+  if (mias.some(b => b.date === date)) return 'Ya tenés una sesión de tu protocolo ese día. Elegí otro día.';
+  const bl = planBlocks(c), o = bl.find(x => x.id === offerId);
+  if (bl.length >= wkOf(c) && mias.some(b => b.offerId === offerId && E.weekKey(b.date) === E.weekKey(date))) return `${esc(o ? o.block || o.name : 'Ese día del protocolo')} ya está reservado la semana del ${nice(E.weekKey(date))}. Elegí otro día de tu protocolo u otra semana.`;
+  return null;
+}
 /* Sergio 19/12: "Repetir mi último turno": mismo bloque o terapia, mismo día de la semana y hora, la próxima vez que toque */
 function repetible(c) {
   if (!c || c.baja || overdue(c) || c.pending || c.guest) return null;
@@ -362,7 +371,7 @@ function repetible(c) {
     .sort((a, z) => (z.date + E.hhmm(z.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
   if (!b) return null;
   const o = offerFor(c, b.offerId); if (!o) return null;
-  let d = addDays(b.date, 7); while (d < today() || (d === today() && b.start <= nowMin())) d = addDays(d, 7);
+  let d = addDays(b.date, 7); while (d < today() || (d === today() && b.start <= nowMin()) || (b.plan && planChoque(c, b.offerId, d))) d = addDays(d, 7);
   if (d > addDays(today(), DIAS_AGENDA - 1) || !isOpen(d)) return null;
   const libre = E.slots(occState(), d, o.steps, { notBefore: d === today() ? nowMin() : null }).includes(b.start);
   return { offer: b.offerId, plan: !!b.plan, name: o.name, date: d, slot: libre ? b.start : null, start: b.start };
@@ -624,7 +633,10 @@ function vReservar() {
     const cw = f.credit && (creditBy(f.credit) || {}).week;
     const sinLugar = d => !E.slots(occState(), d, off.steps, { notBefore: d === today() ? nowMin() : null, ignoreId: f.moveId }).length; /* Sergio 19/12: marcar días sin lugar */
     h += '<h2>¿Qué día?</h2>' + dayStrip(f.date, 'day', cw ? d => E.weekKey(d) === cw : null, sinLugar);
-    if (planOver) h += `<div class="warn">Ya usaste las ${wkOf(c)} sesiones de la semana del ${nice(E.weekKey(f.date))}. Elegí un día de la semana siguiente o una terapia suelta.</div>`;
+    const mb = editing && S.bookings.find(x => x.id === f.moveId);
+    const choque = (f.tab === 'plan' && !editing && !f.credit && f.offer) ? planChoque(c, f.offer, f.date) : (mb && mb.plan && (S.clients.find(x => x.id === mb.client) || c) ? planChoque(S.clients.find(x => x.id === mb.client) || c, mb.offerId, f.date, mb.id) : null);
+    if (choque && !planOver) h += `<div class="warn">${choque}</div>`;
+    else if (planOver) h += `<div class="warn">Ya usaste las ${wkOf(c)} sesiones de la semana del ${nice(E.weekKey(f.date))}. Elegí un día de la semana siguiente o una terapia suelta.</div>`;
     else {
       h += slotPicker(f.date, off.steps, f.slot, f.moveId);
       if (!f.hostFor && !editing && !f.credit && isOpen(f.date) && !E.slots(occState(), f.date, off.steps, { notBefore: f.date === today() ? nowMin() : null }).length) {
