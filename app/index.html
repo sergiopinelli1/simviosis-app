@@ -460,7 +460,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.37';
+const BUILD = '1.38';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1166,12 +1166,17 @@ function vCliente(id) {
         : '';
       h += `<div><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. Si es socio de hace más tiempo, poné la fecha en que empezó: cuenta para la fidelización y no toca el vencimiento.</p>`;
       h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
-        <label class="f" style="margin-top:0">Monto cobrado<input id="cmonto" type="number" inputmode="numeric" min="0" step="1000" value="${ui.monto ?? precio(c.plan) ?? ''}" placeholder="Sin precio cargado"></label>${precio('toallon-mes') ? `<button class="link sm" data-toallon="1" style="margin:-4px 0 10px">+ Toallón del mes (${plata(precio('toallon-mes'))})</button>` : ''}
+        <label class="f" style="margin-top:0">Monto que te paga ahora (sus próximos 30 días)<input id="cmonto" type="number" inputmode="numeric" min="0" step="1000" value="${ui.monto ?? precio(c.plan) ?? ''}" placeholder="Sin precio cargado"></label>${precio('toallon-mes') ? `<button class="link sm" data-toallon="1" style="margin:-4px 0 10px">+ Toallón del mes (${plata(precio('toallon-mes'))})</button>` : ''}
         <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su fecha</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">30 días más desde su vencimiento (${nice(c.nextPay)}).</div></button>
         ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">Los 30 días corren desde hoy.</div></button>` : ''}
-        <p class="note">Primero revisá el monto y después tocá una opción, solo cuando paga: suma 30 días más y guarda el cobro para tus números.</p>`;
+        <p class="note">Primero revisá el monto y después tocá una opción, solo cuando paga: suma 30 días más y guarda el cobro para tus números.</p>
+        <button class="btn line" data-solocobro="1">Solo registrar el cobro (no cambia la fecha)</button>`;
+      if (ui.renewAsk && ui.renewAsk.cli === c.id) { const hoyP = (S.pagos || []).filter(x => x.client === c.id && x.date === today());
+        h += `<div class="warn"><b>Ya le registraste ${hoyP.length > 1 ? hoyP.length + ' pagos' : 'un pago'} hoy</b> (${hoyP.map(x => plata(x.monto)).join(', ')}). ${ui.renewAsk.d ? 'Si confirmás, se suma otro cobro y queda habilitado hasta el ' + nice(ui.renewAsk.d) + '.' : 'Si confirmás, se suma otro cobro.'} Si el anterior estaba mal, mejor editalo abajo en "Pagos registrados".<div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0;background:#E43A22" id="renewOk">Registrar otro</button><button class="btn ghost" style="margin:0" id="renewNo">Cancelar</button></div></div>`; }
       const pg = (S.pagos || []).filter(x => x.client === c.id).slice().reverse();
-      if (pg.length) h += `<h2 class="cap">Pagos registrados</h2><div class="card">${pg.slice(0, 12).map(x => `<div class="hrow" style="padding:6px 0"><span class="sm">${nice(x.date)} <span class="mute xs">· ${PLAN_NAMES[x.plan] || x.plan || ''}</span></span><span class="row"><b>${plata(x.monto)}</b><span style="margin-left:10px">${delBtn('pago', x.id)}</span></span></div>${delConfirm('pago', x.id)}`).join('')}<p class="mute xs" style="margin-bottom:0">Si cargaste uno por error, tocá ✕ dos veces.</p></div>`;
+      if (pg.length) h += `<h2 class="cap">Pagos registrados</h2><div class="card">${pg.slice(0, 12).map(x => ui.editPago && ui.editPago.id === x.id
+        ? `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="grid2"><label class="f" style="margin:0">Fecha<input id="epFecha" type="date" value="${x.date}"></label><label class="f" style="margin:0">Monto<input id="epMonto" type="number" inputmode="numeric" min="0" step="1000" value="${x.monto}"></label></div><div class="grid2" style="margin-top:8px"><button class="btn" style="margin:0" id="epSave">Guardar</button><button class="btn ghost" style="margin:0" id="epNo">Cancelar</button></div></div>`
+        : `<div class="hrow" style="padding:8px 0;align-items:center"><span class="sm"><b>${plata(x.monto)}</b><span class="mute xs" style="display:block">${nice(x.date)} · ${PLAN_NAMES[x.plan] || x.plan || ''}</span></span><span class="row" style="flex:none;gap:14px">${ui.askDel === 'pago:' + x.id ? '' : `<button class="link sm" data-editpago="${x.id}">Editar</button>`}${delBtn('pago', x.id)}</span></div>${delConfirm('pago', x.id)}`).join('')}<p class="mute xs" style="margin-bottom:0">Si cargaste uno mal, tocá Editar para cambiar la fecha o el monto, o Eliminar si sobra.</p></div>`;
     }
   } else {
     h += '<p class="mute sm" style="margin:0">No hace falta que use la app: queda en la base y le das las sesiones vos. Si ponés su mail y algún día entra a la app con ese mail, ya ve su protocolo y sus sesiones.</p>';
@@ -1790,7 +1795,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.hostDatos = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -1903,7 +1908,7 @@ document.addEventListener('click', e => {
     if (ui.confirmUnopen !== ds.unopen) { ui.confirmUnopen = ds.unopen; return toast(n ? `Hay ${n} sesi${n > 1 ? 'ones' : 'ón'} en ese horario y no se borran. Tocá de nuevo para cerrar` : 'Tocá de nuevo para cerrarlo'); }
     ui.confirmUnopen = null; return act(() => q(sb.from('aperturas').delete().eq('id', ds.unopen)), 'Horario cerrado de nuevo'); }
   if (ds.unblk) return act(() => q(sb.from('bloqueos').delete().eq('id', ds.unblk)), 'Desbloqueado: ya se puede reservar');
-  if (ds.cli) { ui.hostDatos = null; if (ds.fromflow) { ui.flow = null; ui.view = 'clientes'; } ui.cli = ds.cli; render(); scrollTo(0, 0); loadHist(ds.cli); return; }
+  if (ds.cli) { ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; if (ds.fromflow) { ui.flow = null; ui.view = 'clientes'; } ui.cli = ds.cli; render(); scrollTo(0, 0); loadHist(ds.cli); return; }
   if (t.id === 'waitGo') { const off = flowOffer(f); return act(() => q(sb.from('espera').insert({ cliente_id: S.me, fecha: f.date, oferta_id: f.offer, nombre: off.name, pasos: off.steps, omitir: f.skip || [] })), 'Listo, estás en lista de espera'); }
   if (ds.wdel) return act(() => q(sb.from('espera').delete().eq('id', ds.wdel)), 'Saliste de la lista de espera');
   if (ds.wfree) { const w = S.wait.find(x => x.id === ds.wfree), c = me(); ui.flow = { tab: planBlocks(c).some(o => o.id === w.offer) ? 'plan' : 'sueltas', offer: w.offer, skip: w.skip, date: w.date, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
@@ -1961,8 +1966,18 @@ document.addEventListener('click', e => {
   if (t.id === 'newCli') { ui.cli = 'new'; ui.draft = null; render(); scrollTo(0, 0); return; }
   if (t.id === 'backCli') { ui.cli = null; ui.draft = null; return render(); }
   if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); const em = dr.email.trim().toLowerCase(); if (em && !/^\S+@\S+\.\S+$/.test(em)) return toast('Escribí un mail válido'); if (em && S.clients.some(x => (x.email || '').toLowerCase() === em)) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; const m1 = dr.plan && !dr.guest ? precioAlta(dr.plan) : null; return act(async () => { const [nc] = await q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: em || null, celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null }).select('id')); if (m1 != null && nc) await q(sb.from('pagos').insert({ cliente_id: nc.id, protocolo: dr.plan, monto: m1 })); }, 'Alta lista: ' + dr.full); }
-  if (ds.renew) { const c = S.clients.find(x => x.id === ui.cli), d = ds.renew, mv = $('#cmonto') ? $('#cmonto').value : '', m = mv === '' ? null : Math.max(0, Math.round(+mv)); ui.monto = null;
-    return act(async () => { await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m })); }, 'Pago registrado' + (m != null ? ' (' + plata(m) + ')' : '') + ': habilitado hasta el ' + nice(d)); }
+  if (ds.renew || ds.solocobro || t.id === 'renewOk') { const c = S.clients.find(x => x.id === ui.cli); if (!c) return;
+    const ask = t.id === 'renewOk' ? ui.renewAsk : null, d = ask ? ask.d : ds.renew || null, mv = ask ? ask.mv : ($('#cmonto') ? $('#cmonto').value : ''), m = mv === '' ? null : Math.max(0, Math.round(+mv));
+    if (!d && m == null) return toast('Escribí el monto cobrado');
+    /* Sergio 19/12: evitar cobros repetidos sin querer */
+    if (!ask && (S.pagos || []).some(x => x.client === c.id && x.date === today())) { ui.renewAsk = { cli: c.id, d, mv }; return render(true); }
+    ui.renewAsk = null; ui.monto = null;
+    return act(async () => { if (d) await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m })); }, (m != null ? 'Cobro registrado (' + plata(m) + ')' : 'Pago registrado') + (d ? ': habilitado hasta el ' + nice(d) : '')); }
+  if (t.id === 'renewNo') { ui.renewAsk = null; return render(true); }
+  if (ds.editpago) { const x = (S.pagos || []).find(p => p.id === ds.editpago); ui.editPago = { id: x.id }; ui.askDel = null; return render(true); }
+  if (t.id === 'epNo') { ui.editPago = null; return render(true); }
+  if (t.id === 'epSave') { const id = ui.editPago.id, f = $('#epFecha').value, mv = $('#epMonto').value; if (!f) return toast('Elegí la fecha'); if (mv === '' || +mv < 0) return toast('Escribí el monto');
+    ui.editPago = null; return act(() => q(sb.from('pagos').update({ fecha: f, monto: Math.round(+mv) }).eq('id', id)), 'Pago corregido'); }
   if (ds.edatos) { const c = S.clients.find(x => x.id === ds.edatos); ui.hostDatos = { ...c, goals: [...(c.goals || [])] }; return render(true); }
   if (t.id === 'hdNo') { ui.hostDatos = null; return render(true); }
   if (t.id === 'hdSave') { const d = ui.hostDatos; if (!String(d.full || '').trim()) return toast('Escribí el nombre'); if (d.email && !/^\S+@\S+\.\S+$/.test(d.email)) return toast('Revisá el mail');
