@@ -221,4 +221,10 @@ select igual((normalizar_paso('{"k":"contraste","min":5,"ciclo":{"sauna":8,"crio
 select igual((normalizar_paso('{"k":"contraste","min":5,"ciclo":{"sauna":8,"crio":2,"n":3}}'::jsonb)->'ciclo'->>'n')::int, 3, 'ciclos guardados');
 select falla($$ select normalizar_paso('{"k":"contraste","min":5,"ciclo":{"sauna":80,"crio":2,"n":3}}'::jsonb) $$, 'Ciclos');
 select igual(normalizar_paso('{"k":"contraste","min":25}'::jsonb) ? 'ciclo', false, 'contraste sin ciclos');
+-- eliminar del todo a un dado de baja (solo host, solo si está de baja)
+select como('sergio@test.com'); set role authenticated;
+select falla($$ select borrar_cliente((select id from clientes where email = 'ana@test.com')) $$, 'Primero dalo de baja');
+select borrar_cliente((select id from clientes where email = 'c1@test.com'));
+reset role;
+select igual((select count(*)::int from clientes where email = 'c1@test.com'), 0, 'baja eliminada');
 \echo TODAS LAS PRUEBAS PASARON
