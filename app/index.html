@@ -460,7 +460,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.38';
+const BUILD = '1.39';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -506,7 +506,7 @@ async function load() {
   const firstHost = isHost && !S.isHost;
   Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, hasHosts, loaded: true,
     me: mine ? mine.id : null, clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
-    prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto })),
+    prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto, medio: x.medio || null })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
     log: lg.map(x => ({ id: x.id, client: x.cliente_id, k: x.terapia, date: x.fecha, at: x.hora, secs: x.segundos, temp: x.temperatura })),
@@ -1166,7 +1166,7 @@ function vCliente(id) {
         : '';
       h += `<div><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. Si es socio de hace más tiempo, poné la fecha en que empezó: cuenta para la fidelización y no toca el vencimiento.</p>`;
       h += `<h2 class="cap">Registrar pago del mes siguiente</h2>
-        <label class="f" style="margin-top:0">Monto que te paga ahora (sus próximos 30 días)<input id="cmonto" type="number" inputmode="numeric" min="0" step="1000" value="${ui.monto ?? precio(c.plan) ?? ''}" placeholder="Sin precio cargado"></label>${precio('toallon-mes') ? `<button class="link sm" data-toallon="1" style="margin:-4px 0 10px">+ Toallón del mes (${plata(precio('toallon-mes'))})</button>` : ''}
+        <label class="f" style="margin-top:0">Monto que te paga ahora (sus próximos 30 días)<input id="cmonto" type="number" inputmode="numeric" min="0" step="1000" value="${ui.monto ?? precio(c.plan) ?? ''}" placeholder="Sin precio cargado"></label><div class="f" style="margin-top:0"><span>¿Cómo pagó?</span>${medioPick(ui.medio, 'data-medio')}</div>${precio('toallon-mes') ? `<button class="link sm" data-toallon="1" style="margin:-4px 0 10px">+ Toallón del mes (${plata(precio('toallon-mes'))})</button>` : ''}
         <button class="opt" data-renew="${keep}"><div class="row sp"><b>Respetar su fecha</b><span class="cap">Hasta ${nice(keep)}</span></div><div class="mute xs">30 días más desde su vencimiento (${nice(c.nextPay)}).</div></button>
         ${fresh !== keep ? `<button class="opt" data-renew="${fresh}"><div class="row sp"><b>Empezar desde hoy</b><span class="cap">Hasta ${nice(fresh)}</span></div><div class="mute xs">Los 30 días corren desde hoy.</div></button>` : ''}
         <p class="note">Primero revisá el monto y después tocá una opción, solo cuando paga: suma 30 días más y guarda el cobro para tus números.</p>
@@ -1175,8 +1175,8 @@ function vCliente(id) {
         h += `<div class="warn"><b>Ya le registraste ${hoyP.length > 1 ? hoyP.length + ' pagos' : 'un pago'} hoy</b> (${hoyP.map(x => plata(x.monto)).join(', ')}). ${ui.renewAsk.d ? 'Si confirmás, se suma otro cobro y queda habilitado hasta el ' + nice(ui.renewAsk.d) + '.' : 'Si confirmás, se suma otro cobro.'} Si el anterior estaba mal, mejor editalo abajo en "Pagos registrados".<div class="grid2" style="margin-top:10px"><button class="btn" style="margin:0;background:#E43A22" id="renewOk">Registrar otro</button><button class="btn ghost" style="margin:0" id="renewNo">Cancelar</button></div></div>`; }
       const pg = (S.pagos || []).filter(x => x.client === c.id).slice().reverse();
       if (pg.length) h += `<h2 class="cap">Pagos registrados</h2><div class="card">${pg.slice(0, 12).map(x => ui.editPago && ui.editPago.id === x.id
-        ? `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="grid2"><label class="f" style="margin:0">Fecha<input id="epFecha" type="date" value="${x.date}"></label><label class="f" style="margin:0">Monto<input id="epMonto" type="number" inputmode="numeric" min="0" step="1000" value="${x.monto}"></label></div><div class="grid2" style="margin-top:8px"><button class="btn" style="margin:0" id="epSave">Guardar</button><button class="btn ghost" style="margin:0" id="epNo">Cancelar</button></div></div>`
-        : `<div class="hrow" style="padding:8px 0;align-items:center"><span class="sm"><b>${plata(x.monto)}</b><span class="mute xs" style="display:block">${nice(x.date)} · ${PLAN_NAMES[x.plan] || x.plan || ''}</span></span><span class="row" style="flex:none;gap:14px">${ui.askDel === 'pago:' + x.id ? '' : `<button class="link sm" data-editpago="${x.id}">Editar</button>`}${delBtn('pago', x.id)}</span></div>${delConfirm('pago', x.id)}`).join('')}<p class="mute xs" style="margin-bottom:0">Si cargaste uno mal, tocá Editar para cambiar la fecha o el monto, o Eliminar si sobra.</p></div>`;
+        ? `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="grid2"><label class="f" style="margin:0">Fecha<input id="epFecha" type="date" value="${x.date}"></label><label class="f" style="margin:0">Monto<input id="epMonto" type="number" inputmode="numeric" min="0" step="1000" value="${x.monto}"></label></div><div class="f" style="margin:8px 0 0"><span>¿Cómo pagó?</span>${medioPick(ui.editPago.medio, 'data-epmedio')}</div><div class="grid2" style="margin-top:8px"><button class="btn" style="margin:0" id="epSave">Guardar</button><button class="btn ghost" style="margin:0" id="epNo">Cancelar</button></div></div>`
+        : `<div class="hrow" style="padding:8px 0;align-items:center"><span class="sm"><b>${plata(x.monto)}</b><span class="mute xs" style="display:block">${nice(x.date)} · ${medioTxt(x.medio)}${x.plan ? ' · ' + (PLAN_NAMES[x.plan] || x.plan) : ''}</span></span><span class="row" style="flex:none;gap:14px">${ui.askDel === 'pago:' + x.id ? '' : `<button class="link sm" data-editpago="${x.id}">Editar</button>`}${delBtn('pago', x.id)}</span></div>${delConfirm('pago', x.id)}`).join('')}<p class="mute xs" style="margin-bottom:0">Si cargaste uno mal, tocá Editar para cambiar la fecha o el monto, o Eliminar si sobra.</p></div>`;
     }
   } else {
     h += '<p class="mute sm" style="margin:0">No hace falta que use la app: queda en la base y le das las sesiones vos. Si ponés su mail y algún día entra a la app con ese mail, ya ve su protocolo y sus sesiones.</p>';
@@ -1452,6 +1452,10 @@ function vElegir() {
     <button class="btn line" id="asGuest">Entrar como invitado</button><p class="note" style="text-align:center">Como invitado registrás tus terapias donde estés. Podés hacerte socio cuando quieras.</p></div>`;
 }
 // ---------- Precios y cobros (solo host, Sergio 18/12) ----------
+/* Sergio 19/12: por dónde fue cada cobro */
+const MEDIOS = [['transferencia', 'Transferencia'], ['mercadopago', 'Mercado Pago'], ['debito', 'Tarjeta de débito'], ['credito', 'Tarjeta de crédito'], ['efectivo', 'Efectivo']];
+const medioTxt = v => (MEDIOS.find(m => m[0] === v) || [v, 'Sin indicar'])[1];
+const medioPick = (sel, attr) => `<div class="goals">${MEDIOS.map(([v, l]) => `<button type="button" class="goal ${sel === v ? 'on' : ''}" ${attr}="${v}">${l}</button>`).join('')}</div>`;
 const precio = id => (S.prices || {})[id] && S.prices[id].monto != null ? S.prices[id].monto : null;
 const precioAlta = id => (S.prices || {})[id] ? (S.prices[id].promo ?? S.prices[id].monto) : null;
 const plata = x => x == null ? '–' : '$' + Math.round(x).toLocaleString('es-AR');
@@ -1704,6 +1708,10 @@ function facturacionHtml(n) {
   h += `<div class="card"><span class="cap mute">Ingresos últimos 30 días</span><div style="font-size:28px;font-weight:600">${plata(tot30)}</div>${tot60 ? `<div class="mute xs">${tot30 >= tot60 ? '▲' : '▼'} ${pct(Math.abs(tot30 / tot60 - 1))} contra los 30 días anteriores (${plata(tot60)})</div>` : ''}`
     + filas.map(([l, v]) => `<div style="padding:6px 0"><div class="row sp sm"><span>${l}</span><b>${plata(v)} <span class="mute xs">${tot30 ? pct(v / tot30) : ''}</span></b></div><div class="meter"><i style="width:${v * 100 / mx}%;background:#000"></i></div></div>`).join('')
     + `<p class="mute xs" style="margin-bottom:0">Membresías: lo que registraste al cobrar (alta o "Registrar pago"). Sueltas y pass day: sesiones a las que vinieron, con el precio de cada uno${sv.sin + pd.sin ? `; ${sv.sin + pd.sin} sin precio cargado no se suman` : ''}.</p></div>`;
+  // Sergio 19/12: cobros registrados por medio de pago (últimos 30 días).
+  const pm = {}; for (const x of pagos.filter(x => x.date >= d30 && x.date <= hoy)) { const k = x.medio || ''; pm[k] = pm[k] || { n: 0, t: 0 }; pm[k].n++; pm[k].t += x.monto; }
+  const pmr = Object.entries(pm).sort((a, b) => b[1].t - a[1].t);
+  if (pmr.length) h += `<div class="card"><span class="cap mute">Cobros por medio de pago (30 días)</span>${pmr.map(([k, v]) => `<div class="hrow" style="padding:6px 0"><span class="sm">${medioTxt(k || null)} <span class="mute xs">· ${v.n} cobro${v.n > 1 ? 's' : ''}</span></span><b>${plata(v.t)} <span class="mute xs">${m30 ? pct(v.t / m30) : ''}</span></b></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Pagos registrados en la ficha de cada cliente (membresías y cobros sueltos que anotaste).</p></div>`;
   // Por protocolo.
   const pp = {}; for (const c of act) { const k = c.plan; pp[k] = pp[k] || { n: 0, t: 0 }; pp[k].n++; pp[k].t += precio(k) || 0; }
   const rows = Object.entries(pp).sort((a, b) => b[1].t - a[1].t);
@@ -1795,7 +1803,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -1908,7 +1916,7 @@ document.addEventListener('click', e => {
     if (ui.confirmUnopen !== ds.unopen) { ui.confirmUnopen = ds.unopen; return toast(n ? `Hay ${n} sesi${n > 1 ? 'ones' : 'ón'} en ese horario y no se borran. Tocá de nuevo para cerrar` : 'Tocá de nuevo para cerrarlo'); }
     ui.confirmUnopen = null; return act(() => q(sb.from('aperturas').delete().eq('id', ds.unopen)), 'Horario cerrado de nuevo'); }
   if (ds.unblk) return act(() => q(sb.from('bloqueos').delete().eq('id', ds.unblk)), 'Desbloqueado: ya se puede reservar');
-  if (ds.cli) { ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; if (ds.fromflow) { ui.flow = null; ui.view = 'clientes'; } ui.cli = ds.cli; render(); scrollTo(0, 0); loadHist(ds.cli); return; }
+  if (ds.cli) { ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; if (ds.fromflow) { ui.flow = null; ui.view = 'clientes'; } ui.cli = ds.cli; render(); scrollTo(0, 0); loadHist(ds.cli); return; }
   if (t.id === 'waitGo') { const off = flowOffer(f); return act(() => q(sb.from('espera').insert({ cliente_id: S.me, fecha: f.date, oferta_id: f.offer, nombre: off.name, pasos: off.steps, omitir: f.skip || [] })), 'Listo, estás en lista de espera'); }
   if (ds.wdel) return act(() => q(sb.from('espera').delete().eq('id', ds.wdel)), 'Saliste de la lista de espera');
   if (ds.wfree) { const w = S.wait.find(x => x.id === ds.wfree), c = me(); ui.flow = { tab: planBlocks(c).some(o => o.id === w.offer) ? 'plan' : 'sueltas', offer: w.offer, skip: w.skip, date: w.date, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
@@ -1969,15 +1977,18 @@ document.addEventListener('click', e => {
   if (ds.renew || ds.solocobro || t.id === 'renewOk') { const c = S.clients.find(x => x.id === ui.cli); if (!c) return;
     const ask = t.id === 'renewOk' ? ui.renewAsk : null, d = ask ? ask.d : ds.renew || null, mv = ask ? ask.mv : ($('#cmonto') ? $('#cmonto').value : ''), m = mv === '' ? null : Math.max(0, Math.round(+mv));
     if (!d && m == null) return toast('Escribí el monto cobrado');
+    const md = ask ? ask.md : ui.medio; if (m != null && !md) return toast('Elegí cómo pagó');
     /* Sergio 19/12: evitar cobros repetidos sin querer */
-    if (!ask && (S.pagos || []).some(x => x.client === c.id && x.date === today())) { ui.renewAsk = { cli: c.id, d, mv }; return render(true); }
-    ui.renewAsk = null; ui.monto = null;
-    return act(async () => { if (d) await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m })); }, (m != null ? 'Cobro registrado (' + plata(m) + ')' : 'Pago registrado') + (d ? ': habilitado hasta el ' + nice(d) : '')); }
+    if (!ask && (S.pagos || []).some(x => x.client === c.id && x.date === today())) { ui.renewAsk = { cli: c.id, d, mv, md }; return render(true); }
+    ui.renewAsk = null; ui.monto = null; ui.medio = null;
+    return act(async () => { if (d) await q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: d })); if (m != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.plan, monto: m, medio: md })); }, (m != null ? 'Cobro registrado (' + plata(m) + ')' : 'Pago registrado') + (d ? ': habilitado hasta el ' + nice(d) : '')); }
   if (t.id === 'renewNo') { ui.renewAsk = null; return render(true); }
-  if (ds.editpago) { const x = (S.pagos || []).find(p => p.id === ds.editpago); ui.editPago = { id: x.id }; ui.askDel = null; return render(true); }
+  if (ds.editpago) { const x = (S.pagos || []).find(p => p.id === ds.editpago); ui.editPago = { id: x.id, medio: x.medio }; ui.askDel = null; return render(true); }
   if (t.id === 'epNo') { ui.editPago = null; return render(true); }
   if (t.id === 'epSave') { const id = ui.editPago.id, f = $('#epFecha').value, mv = $('#epMonto').value; if (!f) return toast('Elegí la fecha'); if (mv === '' || +mv < 0) return toast('Escribí el monto');
-    ui.editPago = null; return act(() => q(sb.from('pagos').update({ fecha: f, monto: Math.round(+mv) }).eq('id', id)), 'Pago corregido'); }
+    const md = ui.editPago.medio || null; ui.editPago = null; return act(() => q(sb.from('pagos').update({ fecha: f, monto: Math.round(+mv), medio: md }).eq('id', id)), 'Pago corregido'); }
+  if (ds.medio) { const el = $('#cmonto'); if (el) ui.monto = el.value; ui.medio = ui.medio === ds.medio ? null : ds.medio; return render(true); }
+  if (ds.epmedio) { const f = $('#epFecha'), mv = $('#epMonto'); ui.editPago.medio = ui.editPago.medio === ds.epmedio ? null : ds.epmedio; const fv = f && f.value, mvv = mv && mv.value; render(true); if (fv) $('#epFecha').value = fv; if (mvv) $('#epMonto').value = mvv; return; }
   if (ds.edatos) { const c = S.clients.find(x => x.id === ds.edatos); ui.hostDatos = { ...c, goals: [...(c.goals || [])] }; return render(true); }
   if (t.id === 'hdNo') { ui.hostDatos = null; return render(true); }
   if (t.id === 'hdSave') { const d = ui.hostDatos; if (!String(d.full || '').trim()) return toast('Escribí el nombre'); if (d.email && !/^\S+@\S+\.\S+$/.test(d.email)) return toast('Revisá el mail');

@@ -818,6 +818,7 @@ create policy "host ve pagos" on public.pagos for select using (es_host());
 create policy "host registra pagos" on public.pagos for insert with check (es_host());
 create policy "host corrige pagos" on public.pagos for delete using (es_host());
 create policy "host edita pagos" on public.pagos for update using (es_host()) with check (es_host());
+alter table public.pagos add column if not exists medio text check (medio in ('transferencia', 'mercadopago', 'debito', 'credito', 'efectivo'));
 
 -- Precios de la web (dic 2026). monto = precio normal; promo = primer mes.
 insert into public.precios (id, monto, promo) values
