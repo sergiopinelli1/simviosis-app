@@ -437,7 +437,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.20.1';
+const BUILD = '1.20.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -912,17 +912,60 @@ async function descargarTodo() {
     const conNombre = rows => rows.map(r => { const x = 'cliente_id' in r ? { cliente: nom.get(r.cliente_id) || '', ...r } : { ...r }; if (typeof r.inicio === 'number') { x.hora_inicio = hhmm(r.inicio); x.hora_fin = hhmm(r.fin); } return x; });
     const f = today(), files = TABLAS_COPIA.map(([t]) => [t + '.csv', aCsv(conNombre(datos[t]))]);
     files.push(['copia-completa.json', JSON.stringify({ fecha: new Date().toISOString(), version: BUILD, datos }, null, 1)]);
-    files.push(['LEEME.txt', 'Copia completa de Simviosis del ' + f.split('-').reverse().join('/') + '.\r\nCada archivo .csv es una tabla y se abre con Excel o Numbers: clientes, turnos, pagos, registros (cronómetro), libres, espera, bloqueos, protocolos, ofertas, precios, textos, hosts y recursos.\r\ncopia-completa.json tiene todo junto, para poder restaurar la base si hiciera falta.\r\n']);
+    files.push(['LEEME.txt', 'Copia completa de Simviosis del ' + f.split('-').reverse().join('/') + '.\r\nCada archivo .csv es una tabla y se abre con Excel o Numbers: clientes, turnos, pagos, registros (cronómetro), libres, espera, bloqueos, protocolos, ofertas, precios, textos, hosts y recursos.\r\ncopia-completa.json tiene todo junto, para poder restaurar la base si hiciera falta.\r\n\r\nFormato de las planillas: separador punto y coma (;), UTF-8, fechas AAAA-MM-DD, horas en minutos desde las 0 h (inicio/fin) y también como HH:MM (hora_inicio/hora_fin). La columna cliente_id une cada tabla con el id de clientes.csv.\r\n']);
     const a = document.createElement('a'); a.href = URL.createObjectURL(hacerZip(files)); a.download = 'simviosis-copia-' + f + '.zip'; document.body.appendChild(a); a.click(); a.remove();
     toast('Copia descargada');
   } catch (e) { toast('No se pudo armar la copia. Probá de nuevo.'); } finally { ui.bajando = false; }
+}
+function numeroDe(t) {
+  /* "$5.060.000" → 5060000 · "$318 mil" → 318000 · "54%" → 54 · "4,3 m" → 4,3 (coma decimal, como Excel en Argentina) */
+  t = String(t || '').trim(); const m = t.match(/^\$?\s*(-?[\d.]*\d(,\d+)?)\s*(%|mil|m|meses|años|h|lugar(es)?)?$/i); if (!m) return '';
+  let v = parseFloat(m[1].replace(/\./g, '').replace(',', '.')); if (/mil$/i.test(t)) v *= 1000;
+  return Number.isFinite(v) ? String(Math.round(v * 100) / 100).replace('.', ',') : '';
+}
+function numerosFilas() {
+  /* lee la pantalla Números y deja una fila por dato: sección, métrica, grupo, valor */
+  const m = $('#main').cloneNode(true); m.querySelectorAll('details').forEach(d => d.open = true);
+  const txt = el => (el ? el.textContent : '').replace(/\s+/g, ' ').trim();
+  const sinNotas = el => { if (!el) return ''; const c = el.cloneNode(true); c.querySelectorAll('.mute, .xs').forEach(x => x.remove()); return txt(c); };
+  const notas = el => el ? [...el.querySelectorAll('.mute.xs, .xs.mute')].map(txt).filter(Boolean).join(' ') : '';
+  const out = []; let sec = 'Resumen', sub = '';
+  const add = (metrica, grupo, valor, nota) => { const mh = String(valor).match(/^(\d+) M · (\d+) H$/);
+    if (mh) { add('Mujeres', grupo, mh[1]); add('Hombres', grupo, mh[2]); return; }
+    out.push([sec, metrica || sub || sec, grupo || '', valor, numeroDe(valor), String(nota || '').replace(/^·\s*/, '').replace(/ · ·\s*/g, ' · ')]); };
+  const SEL = 'button.ins[data-cli], h2.cap, span.cap.mute, div.k.cap, .big, .ntile, .row.sp, .hrow, .ins, table';
+  const hechos = new Set();
+  for (const el of m.querySelectorAll(SEL)) {
+    if (el.matches('button.ins[data-cli]')) { hechos.add(el); const c = el.cloneNode(true); const tags = [...c.querySelectorAll('.tag')].map(txt); c.querySelectorAll('.tag, .mute').forEach(x => x.remove()); add('Socio en riesgo', txt(c), tags.join(' · '), txt(el.querySelector('.mute'))); continue; }
+    if (el.closest('.xlist, .tblv summary, button')) continue;
+    if ([...hechos].some(x => x !== el && x.contains(el))) continue;
+    if (el.matches('h2.cap')) { sec = txt(el); sub = ''; continue; }
+    if (el.matches('span.cap.mute, div.k.cap')) { if (!el.closest('.ntile')) sub = txt(el); continue; }
+    hechos.add(el);
+    if (el.matches('.big')) add(sub, '', txt(el));
+    else if (el.matches('.ntile')) add(txt(el.querySelector('.cap')), '', sinNotas(el.querySelector('b')), txt(el.querySelector(':scope > .mute.xs')));
+    else if (el.matches('table')) { const rows = [...el.querySelectorAll('tr')].map(r => [...r.children].map(txt)); const head = rows.shift() || [];
+      for (const r of rows) for (let j = 1; j < r.length; j++) add(head[j], (head[0] ? head[0] + ': ' : '') + r[0], r[j]); }
+    else if (el.matches('.ins') && !el.querySelector('.row')) add('Dato clave', '', txt(el));
+    else { const k = [...el.children]; if (k.length < 2) { if (txt(el)) add(sub, '', txt(el)); continue; }
+      const a = k[0], b = k[k.length - 1]; add(sub, sinNotas(a), sinNotas(b), [notas(a), notas(b)].filter(Boolean).join(' · ')); }
+  }
+  return out.filter(r => r[3] !== '' || r[2] !== '');
+}
+function descargarNumerosCsv() {
+  const f = today(), filas = numerosFilas();
+  const cel = v => { v = String(v ?? ''); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const csv = '\ufeff' + [['fecha', 'seccion', 'metrica', 'grupo', 'valor_texto', 'valor', 'detalle'], ...filas.map(r => [f, ...r])].map(r => r.map(cel).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'numeros-simviosis-' + f + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  toast('Planilla de números descargada');
 }
 function descargarNumeros() {
   /* copia de la pantalla Números tal como se ve, en un archivo que abre cualquier navegador (y se puede imprimir o guardar como PDF) */
   const m = $('#main').cloneNode(true);
   m.querySelectorAll('details').forEach(d => d.open = true);
   m.querySelectorAll('select').forEach(x => { const o = x.options[x.selectedIndex]; const sp = document.createElement('b'); sp.textContent = o ? o.textContent : ''; x.replaceWith(sp); });
-  m.querySelectorAll('button:not(.bk), input, textarea, #numDl').forEach(x => x.remove());
+  m.querySelectorAll('button[data-cli]').forEach(x => { const d = document.createElement('div'); d.className = x.className.replace('link', ''); d.innerHTML = x.innerHTML; x.replaceWith(d); });
+  m.querySelectorAll('button:not(.bk), input, textarea, #numDl, #numCsv').forEach(x => x.remove());
   const f = today(), fecha = f.split('-').reverse().join('/');
   const css = [...document.querySelectorAll('style, link[rel=stylesheet]')].map(x => x.outerHTML).join('');
   const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Números Simviosis ${fecha}</title>${css}<style>body{background:#fff}main{max-width:900px;margin:0 auto;padding:24px 16px}nav,#toast{display:none!important}@media print{.card{break-inside:avoid}}</style></head><body><main><p class="cap mute">Simviosis · descargado el ${fecha} a las ${new Date().toTimeString().slice(0, 5)}</p>${m.innerHTML}</main></body></html>`;
@@ -932,9 +975,9 @@ function descargarNumeros() {
 function descargarClientes() {
   const lab = (arr, v) => (arr.find(o => o[0] === v) || [v, v || ''])[1];
   const estado = c => c.baja ? 'Dado de baja' : overdue(c) ? 'Vencida' : c.guest ? 'Invitado' : c.pending ? 'Pendiente' : c.onb ? 'Nuevo sin habilitar' : c.plan ? 'Activo' : 'Sin protocolo';
-  const head = ['Nombre', 'Mail', 'Celular', 'Sexo', 'Nacimiento', 'Edad', 'Objetivos', 'Cómo nos conoció', 'Estado', 'Protocolo', 'Inicio membresía', 'Vence', 'Baja', 'Turnos (últimos 60 días)', 'Asistió', 'No vino', 'Acepta promociones'];
+  const head = ['Nombre', 'Mail', 'Celular', 'Sexo', 'Nacimiento', 'Edad', 'Objetivos', 'Cómo nos conoció', 'Estado', 'Protocolo', 'Inicio membresía', 'Vence', 'Baja', 'Turnos (últimos 60 días)', 'Asistió', 'No vino', 'Acepta promociones', 'ID'];
   const rows = S.clients.map(c => { const bk = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado'), pl = c.plan || c.rawPlan;
-    return [c.full || c.name, c.email || '', c.phoneFull || '', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '', c.birth || '', c.age ?? '', (c.goals || []).map(g => lab(OBJETIVOS, g)).join(', '), c.found === 'otro' ? 'Otro: ' + (c.foundOther || '') : lab(CONOCIO, c.found), estado(c), pl ? (PLAN_NAMES[pl] || pl) : '', c.start || '', c.nextPay || c.rawPay || '', c.bajaAt ? c.bajaAt.slice(0, 10) : '', bk.length, bk.filter(b => b.status === 'asistio').length, bk.filter(b => b.status === 'ausente').length, c.promos == null ? '' : c.promos ? 'Sí' : 'No']; });
+    return [c.full || c.name, c.email || '', c.phoneFull || '', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '', c.birth || '', c.age ?? '', (c.goals || []).map(g => lab(OBJETIVOS, g)).join(', '), c.found === 'otro' ? 'Otro: ' + (c.foundOther || '') : lab(CONOCIO, c.found), estado(c), pl ? (PLAN_NAMES[pl] || pl) : '', c.start || '', c.nextPay || c.rawPay || '', c.bajaAt ? c.bajaAt.slice(0, 10) : '', bk.length, bk.filter(b => b.status === 'asistio').length, bk.filter(b => b.status === 'ausente').length, c.promos == null ? '' : c.promos ? 'Sí' : 'No', c.id]; });
   const csv = '\ufeff' + [head, ...rows].map(r => r.map(v => { v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'clientes-simviosis-' + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   toast('Planilla descargada');
@@ -1501,7 +1544,7 @@ function facturacionHtml(n) {
 function vNumeros() {
   if (ui.precios) return vPrecios();
   const n = numeros(), cl = S.clients;
-  let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada turno.</p><button class="link sm" id="numDl" style="margin-top:6px">Descargar números (para guardar o imprimir)</button>`;
+  let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada turno.</p><div class="row" style="gap:16px;margin-top:6px;flex-wrap:wrap"><button class="link sm" id="numCsv">Descargar planilla (CSV)</button><button class="link sm" id="numDl">Descargar para imprimir</button></div>`;
   const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl.filter(c => c.pending || c.onb).length], ['Turnos próx. 7 días', n.prox]];
   h += `<div class="ntiles">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div>`;
   // Crecimiento del mes: altas = membresías que empezaron este mes; bajas = vencieron este mes y no renovaron.
@@ -1510,7 +1553,7 @@ function vNumeros() {
   // Fidelización: hace cuánto es socio cada uno de los activos (desde el inicio de su membresía), en promedio.
   const ant = n.socios.filter(c => c.start).map(c => ({ c, m: Math.max(0, (E.parse(today()) - E.parse(c.start)) / 864e5 / 30.44) })).sort((a, b) => b.m - a.m);
   if (ant.length) { const prom = ant.reduce((a, x) => a + x.m, 0) / ant.length, f1 = x => x.toFixed(1).replace('.', ',');
-    h += `<div class="card"><span class="cap mute">Fidelización promedio</span><div style="font-size:28px;font-weight:600">${f1(prom)} meses</div><div class="mute sm">Hace cuánto ${ant.length === 1 ? 'es socio el único activo' : `son socios, en promedio, los ${ant.length} activos`}. El más antiguo: ${esc(ant[0].c.full || ant[0].c.name)}, ${f1(ant[0].m)} meses.</div><p class="mute xs" style="margin-bottom:0">Se cuenta desde el inicio de la membresía de cada uno. Para los socios de antes de la app, cargá en su ficha la fecha en que empezaron.</p></div>`; }
+    h += `<div class="card"><span class="cap mute">Fidelización promedio</span><div class="big" style="font-size:28px;font-weight:600">${f1(prom)} meses</div><div class="mute sm">Hace cuánto ${ant.length === 1 ? 'es socio el único activo' : `son socios, en promedio, los ${ant.length} activos`}. El más antiguo: ${esc(ant[0].c.full || ant[0].c.name)}, ${f1(ant[0].m)} meses.</div><p class="mute xs" style="margin-bottom:0">Se cuenta desde el inicio de la membresía de cada uno. Para los socios de antes de la app, cargá en su ficha la fecha en que empezaron.</p></div>`; }
   h = h.replace('<h2 class="cap">Este mes', clavesHtml(n) + '<h2 class="cap">Este mes');
   h += facturacionHtml(n) + proyeccionHtml(n) + riesgoHtml(n);
   const fin = () => perfilHtml() + segHtml(n.filas) + embudoHtml();
@@ -1576,6 +1619,7 @@ document.addEventListener('click', e => {
   if (t.id === 'csvCli') return descargarClientes();
   if (t.id === 'csvTodo') return descargarTodo();
   if (t.id === 'numDl') return descargarNumeros();
+  if (t.id === 'numCsv') return descargarNumerosCsv();
   if (ds.seg) { ui.seg = ds.seg; return render(true); }
   if (ds.segscope) { ui.segScope = ds.segscope; return render(true); }
   if (ds.dscroll) { const el = t.parentElement.previousElementSibling; if (el) el.scrollBy({ left: +ds.dscroll * el.clientWidth * 0.8, behavior: 'smooth' }); return; }
