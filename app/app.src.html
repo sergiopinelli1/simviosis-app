@@ -258,7 +258,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.23.5';
+const BUILD = '1.23.6';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -514,7 +514,6 @@ function vInicio() {
   if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + (() => { /* el bloque de puntos de cada día arranca en la misma columna que el de arriba y el de abajo (Sergio 19/12) */
     const mx = Math.max(...bl.map(b => b.steps.length)), w = mx * 12 + (mx - 1) * 10;
     return bl.map(b => `<div class="row" style="padding:6px 0;gap:12px;align-items:center"><div style="flex:1;min-width:0"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', `class="steps" style="margin:0;width:${w}px;flex:none;justify-content:flex-start"`).replace(/class="l"/g, 'class="l" style="flex:none;width:10px;min-width:10px"')}</div>`).join(''); })() + '</div>'; }
-  h += `<button class="opt metal" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
   const cr = myCredits(c.id);
   if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Vienen con tu protocolo o las guardaste de un bloque. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
   const ws = S.wait.filter(w => w.client === c.id);
@@ -525,6 +524,7 @@ function vInicio() {
         h += `<div class="card"><div class="row sp"><b>${esc(nx.name)}</b><span class="st">${nice(nx.date)}</span></div><div class="mute sm">${E.hhmm(nx.start)} a ${E.hhmm(nx.end)}</div>${timeline(stepsOf(nx), nx.start)}</div>`;
   } else h += '<p class="mute">No tenés turnos reservados.</p>';
   h += '<button class="btn" data-go="reservar">Reservar turno</button>';
+  h += `<button class="opt metal" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
   return h + REGLAS_BTN;
 }
 function vReservar() {
