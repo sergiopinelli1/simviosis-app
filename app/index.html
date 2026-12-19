@@ -456,7 +456,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.32.3';
+const BUILD = '1.33';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1110,7 +1110,7 @@ function vClientes() {
   if (ui.cli) return vCliente(ui.cli);
   const q = (ui.q || '').toLowerCase();
   const team = new Set(S.team.map(m => m.email));
-  const list = S.clients.filter(c => !(c.onb && team.has(c.email))).filter(c => !q || (c.full || c.name).toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
+  const list = S.clients.filter(c => !soloHost(c)).filter(c => !q || (c.full || c.name).toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
   const venc = S.clients.filter(overdue).length;
   let h = `<div class="row sp"><h1>clientes</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newCli">+ Alta</button></div>`;
   const pend = S.clients.filter(c => c.pending);
@@ -1501,7 +1501,7 @@ function segGrupos(c, seg, desde) {
 const EDAD_ORD = ['Menos de 25', '25 a 34', '35 a 44', '45 a 54', '55 o más', 'Sin dato'];
 function segHtml(filas) {
   const seg = ui.seg || 'protocolo', scope = ui.segScope || 'todos', desde = addDays(today(), -NUM_DIAS + 1);
-  const base = S.clients.filter(c => !(c.onb && S.team.some(m => m.email === c.email)));
+  const base = clientesReales();
   const pool = base.filter(c => scope === 'todos' ? !c.baja : tipoCli(c) === scope);
   const cnt = {}; for (const c of pool) for (const g of new Set(segGrupos(c, seg, desde))) (cnt[g] = cnt[g] || []).push(c);
   let rows = Object.entries(cnt).sort((a, b) => seg === 'edad' ? EDAD_ORD.indexOf(a[0]) - EDAD_ORD.indexOf(b[0]) : (a[0] === 'Sin dato') - (b[0] === 'Sin dato') || b[1].length - a[1].length);
@@ -1516,7 +1516,9 @@ function segHtml(filas) {
 // ---------- Análisis a fondo (Sergio 18/12): perfil, cruces, embudo, riesgo y proyección ----------
 const meses = (a, b) => Math.max(0, (E.parse(b) - E.parse(a)) / 864e5 / 30.44);
 const f1 = x => x.toFixed(1).replace('.', ',');
-const clientesReales = () => S.clients.filter(c => !(c.onb && S.team.some(m => m.email === c.email)));
+/* Sergio 19/12: quien es solo host no aparece como cliente. Aparece si lo usa como cliente (tiene protocolo, pidió alta o tiene sesiones), como el dueño. */
+const soloHost = c => S.team.some(m => (m.email || '').toLowerCase() === (c.email || '').toLowerCase()) && (c.onb || (!c.plan && !c.pending && !S.bookings.some(b => b.client === c.id)));
+const clientesReales = () => S.clients.filter(c => !soloHost(c));
 // Fue socio alguna vez: hoy tiene protocolo (al día o vencido) o lo tenía cuando se dio de baja.
 const fueSocio = c => !!(c.plan || (c.baja && c.rawPlan));
 const cayo = c => overdue(c) || (c.baja && !!c.rawPlan);
@@ -1685,7 +1687,7 @@ function vNumeros() {
   if (ui.precios) return vPrecios();
   const n = numeros(), cl = S.clients;
   let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada sesión.</p><div class="row" style="gap:16px;margin-top:6px;flex-wrap:wrap"><button class="link sm" id="numCsv">Descargar planilla (CSV)</button><button class="link sm" id="numDl">Descargar para imprimir</button></div>`;
-  const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl.filter(c => c.pending || c.onb).length], ['Sesiones próx. 7 días', n.prox]];
+  const cl2 = clientesReales(); const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl2.filter(c => c.pending || c.onb).length], ['Sesiones próx. 7 días', n.prox]];
   h += `<div class="ntiles">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div>`;
   // Crecimiento del mes: altas = membresías que empezaron este mes; bajas = vencieron este mes y no renovaron.
   const mes = today().slice(0, 7), altas = cl.filter(c => c.plan && (c.start || '').slice(0, 7) === mes).length, bajas = cl.filter(c => (overdue(c) && c.nextPay.slice(0, 7) === mes) || (c.baja && (c.bajaAt || '').slice(0, 7) === mes)).length, neto = altas - bajas;
