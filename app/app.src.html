@@ -253,7 +253,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.20';
+const BUILD = '1.20.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -732,6 +732,18 @@ async function descargarTodo() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(hacerZip(files)); a.download = 'simviosis-copia-' + f + '.zip'; document.body.appendChild(a); a.click(); a.remove();
     toast('Copia descargada');
   } catch (e) { toast('No se pudo armar la copia. Probá de nuevo.'); } finally { ui.bajando = false; }
+}
+function descargarNumeros() {
+  /* copia de la pantalla Números tal como se ve, en un archivo que abre cualquier navegador (y se puede imprimir o guardar como PDF) */
+  const m = $('#main').cloneNode(true);
+  m.querySelectorAll('details').forEach(d => d.open = true);
+  m.querySelectorAll('select').forEach(x => { const o = x.options[x.selectedIndex]; const sp = document.createElement('b'); sp.textContent = o ? o.textContent : ''; x.replaceWith(sp); });
+  m.querySelectorAll('button:not(.bk), input, textarea, #numDl').forEach(x => x.remove());
+  const f = today(), fecha = f.split('-').reverse().join('/');
+  const css = [...document.querySelectorAll('style, link[rel=stylesheet]')].map(x => x.outerHTML).join('');
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Números Simviosis ${fecha}</title>${css}<style>body{background:#fff}main{max-width:900px;margin:0 auto;padding:24px 16px}nav,#toast{display:none!important}@media print{.card{break-inside:avoid}}</style></head><body><main><p class="cap mute">Simviosis · descargado el ${fecha} a las ${new Date().toTimeString().slice(0, 5)}</p>${m.innerHTML}</main></body></html>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' })); a.download = 'numeros-simviosis-' + f + '.html'; document.body.appendChild(a); a.click(); a.remove();
+  toast('Números descargados');
 }
 function descargarClientes() {
   const lab = (arr, v) => (arr.find(o => o[0] === v) || [v, v || ''])[1];
@@ -1305,7 +1317,7 @@ function facturacionHtml(n) {
 function vNumeros() {
   if (ui.precios) return vPrecios();
   const n = numeros(), cl = S.clients;
-  let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada turno.</p>`;
+  let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada turno.</p><button class="link sm" id="numDl" style="margin-top:6px">Descargar números (para guardar o imprimir)</button>`;
   const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl.filter(c => c.pending || c.onb).length], ['Turnos próx. 7 días', n.prox]];
   h += `<div class="ntiles">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div>`;
   // Crecimiento del mes: altas = membresías que empezaron este mes; bajas = vencieron este mes y no renovaron.
@@ -1379,6 +1391,7 @@ document.addEventListener('click', e => {
   if (ds.go) return go(ds.go);
   if (t.id === 'csvCli') return descargarClientes();
   if (t.id === 'csvTodo') return descargarTodo();
+  if (t.id === 'numDl') return descargarNumeros();
   if (ds.seg) { ui.seg = ds.seg; return render(true); }
   if (ds.segscope) { ui.segScope = ds.segscope; return render(true); }
   if (ds.dscroll) { const el = t.parentElement.previousElementSibling; if (el) el.scrollBy({ left: +ds.dscroll * el.clientWidth * 0.8, behavior: 'smooth' }); return; }
