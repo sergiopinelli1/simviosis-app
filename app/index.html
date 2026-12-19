@@ -453,7 +453,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.26';
+const BUILD = '1.27';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -731,7 +731,7 @@ function vInicio() {
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles esta semana</div></div></div>
-      <div class="dots">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < left ? 'on' : ''}"></span>`).join('')}</div>
+      <div class="dots">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < wk - left ? 'on' : ''}"></span>`).join('')}</div><div class="k xs">${wk - left ? `Llevás ${wk - left} de ${wk} esta semana` : 'Cada vez que venís se llena una barra'}</div>
       </div>
       <div class="card" style="margin-top:10px"><div class="mute cap">Próximo pago</div><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><div class="xs" style="color:${pay < 0 ? '#E43A22' : pay <= 5 ? '#1756E6' : 'var(--mute)'}">${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div></div>`;
   } else {
@@ -1336,22 +1336,35 @@ function vDatos() {
   <label class="chk"><input type="checkbox" id="promos" ${ui.promos !== false ? 'checked' : ''}><span>Quiero recibir novedades y promociones de Simviosis por mail o WhatsApp.</span></label>
   <button class="btn" id="pfDone">Empezar</button><button class="btn ghost" id="logout">Salir</button></div>`;
 }
-const LOGT = [['sauna', 'Sauna'], ['crio', 'Crio / agua fría'], ['luz', 'Luz roja'], ['botas', 'Compresión'], ['hiper', 'Hiperbárica'], ['contraste', 'Contraste']];
+const LOGT = [['sauna', 'Sauna'], ['crio', 'Crio / agua fría'], ['contraste', 'Contraste'], ['luz', 'Luz roja'], ['botas', 'Compresión'], ['hiper', 'Hiperbárica']];
 const logColor = k => k === 'contraste' ? 'linear-gradient(135deg,#1E8BFF,#5B25DB)' : R[k].color;
 const logName = k => LOGT.find(x => x[0] === k)[1];
 const TEMPS = { sauna: [['t', 'Temperatura', 80, 40, 110]], crio: [['t', 'Temperatura', 3, -5, 20]], contraste: [['t', 'Calor', 80, 40, 110], ['t2', 'Frío', 5, -5, 20]] };
 const tempOf = k => (S.temps && S.temps[k]) || Object.fromEntries((TEMPS[k] || []).map(x => [x[0], x[2]]));
 const tempTxt = x => x.temp ? (TEMPS[x.k] || []).map(([id, l]) => x.temp[id] != null ? (TEMPS[x.k].length > 1 ? l.toLowerCase() + ' ' : '') + x.temp[id] + '°C' : '').filter(Boolean).join(' · ') : '';
 const mmss = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
+/* Temporizador con alarma opcional (Sergio 19/12) */
+const TMDEF = { sauna: 20, crio: 3, contraste: 25, luz: 24, botas: 20, hiper: 60 };
+const tmMinOf = k => (ui.tmMin && ui.tmMin[k]) || TMDEF[k] || 10;
+const alarmaOn = () => { try { return localStorage.getItem('simviosis-alarma') !== '0'; } catch (e) { return true; } };
+function pitar() {
+  try { const ac = ui.ac || (ui.ac = new (window.AudioContext || window.webkitAudioContext)()); ac.resume && ac.resume();
+    for (let i = 0; i < 6; i++) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.45; o.frequency.value = i % 2 ? 660 : 880; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.start(t); o.stop(t + 0.4); } } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+}
 const tmSecs = () => { const m = ui.tm; return m ? m.acc + (m.run ? (Date.now() - m.t0) / 1000 : 0) : 0; };
 function vRegistro() {
   const k = ui.lk || 'sauna', m = ui.tm, col = logColor(k), secs = tmSecs();
   let h = '<h1>registrá tu terapia</h1><p class="mute sm" style="margin:0">Hacela donde sea: ponés el cronómetro y queda en tu historial.</p>';
   h += '<div class="tabs">' + LOGT.map(([id, n]) => `<button data-lk="${id}" class="${id === k ? 'on' : ''}" ${m && id !== k ? 'disabled' : ''}><i class="dot" style="background:${logColor(id)}"></i>${n}</button>`).join('') + '</div>';
-  h += `<div class="timer" style="--c:${col}"><div class="ring ${m && m.run ? 'run' : ''}"></div><div class="tin"><span class="cap mute">${logName(k)}</span><b id="tmv">${mmss(secs)}</b></div></div>`;
+  const modo = m ? (m.target ? 'temp' : 'crono') : (ui.tmMode || 'crono');
+  if (!m) h += `<div class="tabs" style="margin-top:6px"><button data-tmmode="crono" class="${modo === 'crono' ? 'on' : ''}">Cronómetro</button><button data-tmmode="temp" class="${modo === 'temp' ? 'on' : ''}">Temporizador</button></div>`;
+  const shown = m && m.target ? Math.max(0, m.target - secs) : modo === 'temp' && !m ? tmMinOf(k) * 60 : secs;
+  h += `<div class="timer" style="--c:${col}"><div class="ring ${m && m.run ? 'run' : ''}"></div><div class="tin"><span class="cap mute">${m && m.done ? '¡Terminó!' : logName(k)}</span><b id="tmv">${mmss(shown)}</b>${m && m.target ? `<span class="mute xs">de ${mmss(m.target)}</span>` : ''}</div></div>`;
+  if (modo === 'temp' && !m) h += `<div class="temps"><div class="tstep"><span class="cap mute">Minutos</span><div class="row"><button data-tmadj="-1" aria-label="Menos">−</button><b>${tmMinOf(k)} min</b><button data-tmadj="1" aria-label="Más">+</button></div></div><div class="tstep"><span class="cap mute">Alarma al terminar</span><div class="row"><button data-alarma="1" style="width:auto;padding:0 18px;border-radius:99px;font-size:15px;${alarmaOn() ? 'background:var(--ink);color:var(--bg)' : ''}">${alarmaOn() ? 'Sí' : 'No'}</button></div></div></div>`;
   if (TEMPS[k]) { const tv = tempOf(k); h += '<div class="temps">' + TEMPS[k].map(([id, l, , lo, hi]) => `<div class="tstep"><span class="cap mute">${l}</span><div class="row"><button data-tadj="${id}:-1" aria-label="Bajar">−</button><b>${tv[id]}°C</b><button data-tadj="${id}:1" aria-label="Subir">+</button></div></div>`).join('') + '</div>'; }
-  h += !m ? '<button class="btn" id="tmGo">Empezar</button>'
-    : `<div class="grid2"><button class="btn ghost" style="margin:0" id="tmPause">${m.run ? 'Pausar' : 'Seguir'}</button><button class="btn" style="margin:0" id="tmSave">Terminar y guardar</button></div><button class="link" style="display:block;margin:12px auto 0" id="tmDrop">Descartar</button>`;
+  h += !m ? `<button class="btn" id="tmGo">${modo === 'temp' ? 'Empezar ' + tmMinOf(k) + ' min' : 'Empezar'}</button>`
+    : `<div class="grid2"><button class="btn ghost" style="margin:0" id="tmPause" ${m.done ? 'disabled' : ''}>${m.run ? 'Pausar' : 'Seguir'}</button><button class="btn" style="margin:0" id="tmSave">Terminar y guardar</button></div><button class="link" style="display:block;margin:12px auto 0" id="tmDrop">Descartar</button>`;
   const mine = S.log.filter(x => x.client === S.me).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
   const wk = E.weekKey(today()), week = mine.filter(x => E.weekKey(x.date) === wk);
   const tot = LOGT.map(([id]) => [id, week.filter(x => x.k === id).reduce((a, x) => a + x.secs, 0)]).filter(x => x[1]);
@@ -1366,7 +1379,9 @@ function vRegistro() {
       : `<details class="regmes"><summary><div class="row sp"><b>${tit}</b><span class="mute xs">${l.length} sesi${l.length > 1 ? 'ones' : 'ón'} ▾</span></div><div class="mute xs">${resumen(l)}</div></summary>${l.map(fila).join('')}</details>`; }).join('') : '<p class="mute">Tu historial aparece acá.</p>');
   return h;
 }
-setInterval(() => { const el = document.getElementById('tmv'); if (el && ui.tm && ui.tm.run) el.textContent = mmss(tmSecs()); }, 250);
+setInterval(() => { const m = ui.tm; if (!m || !m.run) return; const sec = tmSecs();
+  if (m.target && sec >= m.target) { m.acc = m.target; m.run = false; m.done = true; if (m.alarm) pitar(); else toast('Terminó el tiempo'); return render(true); }
+  const el = document.getElementById('tmv'); if (el) el.textContent = mmss(m.target ? m.target - sec : sec); }, 250);
 const PLAN_DESC = { longevidad: 'Optimización celular a largo plazo', deporte: 'Recuperación muscular más rápida', 'deporte-base': 'La base de todos los protocolos: sauna, frío, luz y compresión', bienestar: 'Luz roja, calor, oxígeno y frío para sentirte mejor', estetica: 'Piel, inflamación y colágeno', restored: 'Recuperación para deportistas', tissue: 'Reparación de tejidos' };
 function planCards(sel, locked) {
   const lk = locked ? '<span class="cap">🔒 Socios</span>' : '';
@@ -1716,7 +1731,12 @@ document.addEventListener('click', e => {
   if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve), np = addMonth(today()), m1 = c.pending !== 'sueltas' ? precioAlta(c.pending) : null; return act(async () => { await q(sb.from('clientes').update(c.pending === 'sueltas' ? { estado: 'activo', protocolo: null } : { estado: 'activo', protocolo: c.pending, proximo_pago: np, inicio_membresia: today() }).eq('id', c.id)); if (m1 != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.pending, monto: m1 })); }, c.name + ' habilitado' + (c.pending !== 'sueltas' ? ' hasta el ' + nice(np) : '')); }
   if (ds.tadj) { const k = ui.lk || 'sauna', [id, d] = ds.tadj.split(':'), def = TEMPS[k].find(x => x[0] === id); S.temps = S.temps || {}; const tv = S.temps[k] = { ...tempOf(k) }; tv[id] = Math.min(def[4], Math.max(def[3], tv[id] + +d)); return render(true); }
   if (ds.lk) { ui.lk = ds.lk; return render(true); }
-  if (t.id === 'tmGo') { ui.tm = { acc: 0, t0: Date.now(), run: true }; return render(true); }
+  if (ds.tmmode) { ui.tmMode = ds.tmmode; return render(true); }
+  if (ds.tmadj) { const k = ui.lk || 'sauna'; ui.tmMin = ui.tmMin || {}; ui.tmMin[k] = Math.min(120, Math.max(1, tmMinOf(k) + +ds.tmadj)); return render(true); }
+  if (ds.alarma) { try { localStorage.setItem('simviosis-alarma', alarmaOn() ? '0' : '1'); } catch (e) {} return render(true); }
+  if (t.id === 'tmGo') { const temp = (ui.tmMode || 'crono') === 'temp', k = ui.lk || 'sauna';
+    if (temp && alarmaOn()) { try { const ac = ui.ac || (ui.ac = new (window.AudioContext || window.webkitAudioContext)()); ac.resume && ac.resume(); const o = ac.createOscillator(), g = ac.createGain(); g.gain.value = 0.0001; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.05); } catch (e) {} }
+    ui.tm = { acc: 0, t0: Date.now(), run: true, target: temp ? tmMinOf(k) * 60 : null, alarm: temp && alarmaOn() }; return render(true); }
   if (t.id === 'tmPause') { const m = ui.tm; if (m.run) { m.acc = tmSecs(); m.run = false; } else { m.t0 = Date.now(); m.run = true; } return render(true); }
   if (t.id === 'tmDrop') { ui.tm = null; return render(true); }
   if (t.id === 'tmSave') { const secs = Math.round(tmSecs()), k = ui.lk || 'sauna'; if (secs < 5) { ui.tm = null; toast('Muy corto, no se guardó'); return render(true); } const n = new Date(); ui.tm = null; return act(() => q(sb.from('registros').insert({ cliente_id: S.me, terapia: k, fecha: today(), hora: n.getHours() * 60 + n.getMinutes(), segundos: secs, temperatura: TEMPS[k] ? { ...tempOf(k) } : null })), logName(k) + ' guardada: ' + mmss(secs)); }
