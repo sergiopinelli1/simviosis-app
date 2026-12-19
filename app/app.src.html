@@ -253,7 +253,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.19.1';
+const BUILD = '1.19.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -750,7 +750,7 @@ function vCliente(id) {
   if (!isNew) {
     const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
     if (c.pending) h += `<div class="card"><span class="cap mute">Pidió el alta</span><div style="font-weight:600">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><button class="btn" data-approve="${c.id}">Aprobar y habilitar</button><p class="note">O elegí otro protocolo abajo.</p></div>`;
-    if (c.baja) h += `<div class="warn"><b>Dado de baja${c.bajaAt ? ' el ' + c.bajaAt.slice(0, 10).split('-').reverse().join('/') : ''}.</b> No puede sacar turnos ni usar la app como socio. Su ficha, sus datos y su historial quedan guardados.<button class="btn" data-reactivar="${c.id}">Reactivar</button></div><p class="note">Al reactivarlo vuelve con su protocolo anterior; registrale el pago si está vencido. O elegí otro abajo.</p>`;
+    if (c.baja) h += `<div class="warn"><b>Dado de baja${c.bajaAt ? ' el ' + c.bajaAt.slice(0, 10).split('-').reverse().join('/') : ''}.</b> No puede sacar turnos ni usar la app como socio. Su ficha, sus datos y su historial quedan guardados.<button class="btn" data-reactivar="${c.id}">Reactivar</button><button class="link" style="display:block;margin:12px auto 0;color:#E43A22" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo: se borra todo y no se puede deshacer' : 'Eliminar del todo (por ejemplo, una cuenta de prueba)'}</button></div><p class="note">Al reactivarlo vuelve con su protocolo anterior; registrale el pago si está vencido. O elegí otro abajo.</p>`;
     if (off && !c.pending && !c.baja) h += `<div class="warn"><b>Todavía no está habilitado.</b> Se registró desde la app pero nadie le dio el alta, por eso no se le pueden dar turnos.<button class="btn" data-enable="${c.id}">Habilitar para terapias sueltas</button></div><p class="note">O elegí un protocolo o membresía abajo.</p>`;
     const dmy = x => x.split('-').reverse().join('/');
     const dRow = (l, v) => `<div class="hrow" style="padding:7px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span class="cap mute" style="flex:none">${l}</span><span class="sm" style="text-align:right">${v ? esc(v) : '<span class="mute">—</span>'}</span></div>`;
@@ -1348,6 +1348,8 @@ document.addEventListener('click', e => {
   if (ds.enable) { const c = S.clients.find(x => x.id === ds.enable); return act(() => q(sb.from('clientes').update({ estado: 'activo', protocolo: null }).eq('id', c.id)), c.name + ' habilitado para terapias sueltas'); }
   if (ds.baja) { if (ui.confirmBaja !== ds.baja) { ui.confirmBaja = ds.baja; return render(true); } ui.confirmBaja = null; const id = ds.baja, c = S.clients.find(x => x.id === id), fut = S.bookings.filter(b => b.client === id && b.status === 'reservado' && b.date >= today());
     return act(async () => { await q(sb.from('clientes').update({ estado: 'baja', baja_at: new Date().toISOString() }).eq('id', id)); for (const b of fut) await q(sb.rpc('cancelar_turno', { p_id: b.id })); }, (c.full || c.name) + ' quedó dado de baja' + (fut.length ? ' y se cancelaron ' + fut.length + ' turno' + (fut.length > 1 ? 's' : '') : '')); }
+  if (ds.borrarcli) { if (ui.confirmBorrar !== ds.borrarcli) { ui.confirmBorrar = ds.borrarcli; return render(true); } const id = ds.borrarcli, c = S.clients.find(x => x.id === id); ui.confirmBorrar = null; ui.cli = null; scrollTo(0, 0);
+    return act(() => q(sb.rpc('borrar_cliente', { p_id: id })), (c.full || c.name) + ' eliminado del todo'); }
   if (ds.reactivar) { const c = S.clients.find(x => x.id === ds.reactivar); return act(() => q(sb.from('clientes').update({ estado: 'activo', baja_at: null }).eq('id', c.id)), (c.full || c.name) + ' reactivado'); }
   if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve), np = addMonth(today()), m1 = c.pending !== 'sueltas' ? precioAlta(c.pending) : null; return act(async () => { await q(sb.from('clientes').update(c.pending === 'sueltas' ? { estado: 'activo', protocolo: null } : { estado: 'activo', protocolo: c.pending, proximo_pago: np, inicio_membresia: today() }).eq('id', c.id)); if (m1 != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.pending, monto: m1 })); }, c.name + ' habilitado' + (c.pending !== 'sueltas' ? ' hasta el ' + nice(np) : '')); }
   if (ds.tadj) { const k = ui.lk || 'sauna', [id, d] = ds.tadj.split(':'), def = TEMPS[k].find(x => x[0] === id); S.temps = S.temps || {}; const tv = S.temps[k] = { ...tempOf(k) }; tv[id] = Math.min(def[4], Math.max(def[3], tv[id] + +d)); return render(true); }
