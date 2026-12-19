@@ -258,7 +258,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.23.7';
+const BUILD = '1.23.8';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -523,9 +523,9 @@ function vInicio() {
   if (nx) {
         h += `<div class="card"><div class="row sp"><b>${esc(nx.name)}</b><span class="st">${nice(nx.date)}</span></div><div class="mute sm">${E.hhmm(nx.start)} a ${E.hhmm(nx.end)}</div>${timeline(stepsOf(nx), nx.start)}</div>`;
   } else h += '<p class="mute">No tenés turnos reservados.</p>';
-  h += '<button class="btn" data-go="reservar">Reservar turno</button>';
+  h += '<button class="btn" data-go="reservar">Reservar turno</button>' + REGLAS_BTN;
   h += `<button class="opt metal" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
-  return h + REGLAS_BTN;
+  return h;
 }
 function vReservar() {
   const c = ui.flow?.hostFor ? S.clients.find(x => x.id === ui.flow.hostFor) : me();
