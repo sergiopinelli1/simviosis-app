@@ -58,6 +58,7 @@ update clientes set estado = 'activo', protocolo = null where email = 'bob@test.
 -- 4) Cupos: la cámara es de a uno; cada equipo se libera al terminar su tramo
 reset role; select como('bob@test.com'); set role authenticated;
 select reservar('t-hiper', (select lun from dia), 600);
+select falla($$ select reservar('t-luz', (select lun from dia), 620) $$, 'otra sesión'); -- no se superpone con la suya
 select falla($$ select reservar('lon-1', (select lun from dia), 576) $$, 'no es de tu protocolo'); -- bob no tiene ese protocolo
 select poner_motivo((select id from turnos where oferta_id = 't-hiper' limit 1), 'Post cirugía');
 select igual((select motivo from turnos where oferta_id = 't-hiper' limit 1), 'Post cirugía', 'motivo guardado');
@@ -83,7 +84,7 @@ select reservar('lon-2', (select lun from dia) + 1, 600);
 select falla($$ select reservar('lon-3', (select lun from dia) + 1, 900) $$, 'ese día'); -- una sesión del protocolo por día
 select falla($$ select reservar('lon-1', (select lun from dia) + 3, 900) $$, 'ya está reservado'); -- cada día del protocolo una vez por semana
 select falla($$ select mover_turno((select id from turnos where oferta_id = 'lon-2'), (select lun from dia), 900) $$, 'ese día');
-select reservar('lon-3', (select lun from dia) + 2, 900, null, '{2}'); -- sin la crio
+select reservar('lon-3', (select lun from dia) + 2, 1000, null, '{2}'); -- sin la crio
 select igual((select count(*)::int from libres where usado_en is null), 1, 'queda 1 libre');
 select falla($$ select reservar('lon-2', (select lun from dia) + 3, 600) $$, '3 sesiones');
 select falla($$ select reservar(null, (select lun from dia) + 7, 600, null, '{}', (select id from libres)) $$, 'misma semana');

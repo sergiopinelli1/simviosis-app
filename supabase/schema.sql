@@ -638,6 +638,11 @@ begin
     raise exception '% ya está reservado esa semana', v_bloque;
   end if;
   v_tramos := armar_tramos(v_pasos, p_inicio);
+  -- Sergio 19/12: una persona no puede tener dos sesiones superpuestas.
+  if exists (select 1 from turnos where cliente_id = cid and fecha = p_fecha and estado <> 'cancelado'
+             and inicio < (v_tramos->-1->>'end')::int and fin > p_inicio) then
+    raise exception 'Ya tenés otra sesión en ese horario';
+  end if;
   v_motivo := chequear(p_fecha, v_tramos);
   if v_motivo is not null then raise exception 'Ese horario ya no está disponible (%)', v_motivo; end if;
 
@@ -678,6 +683,10 @@ begin
   perform trabar_dia(least(p_fecha, t.fecha));
   perform trabar_dia(greatest(p_fecha, t.fecha));
   v_tramos := armar_tramos(t.pasos, p_inicio);
+  if exists (select 1 from turnos where cliente_id = t.cliente_id and id <> t.id and fecha = p_fecha and estado <> 'cancelado'
+             and inicio < (v_tramos->-1->>'end')::int and fin > p_inicio) then
+    raise exception 'Ya hay otra sesión suya en ese horario';
+  end if;
   v_motivo := chequear(p_fecha, v_tramos, t.id);
   if v_motivo is not null then raise exception 'No entra en ese horario (%)', v_motivo; end if;
   update turnos set fecha = p_fecha, inicio = p_inicio, fin = (v_tramos->-1->>'end')::int, tramos = v_tramos
