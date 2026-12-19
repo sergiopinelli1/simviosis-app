@@ -264,7 +264,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.31';
+const BUILD = '1.32';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -408,16 +408,22 @@ function slotPicker(date, steps, sel, ignoreId) {
   if (!E.hours(date)) return '<p class="mute">Domingo cerrado.</p>';
   if (E.closedDay(S, date)) return '<p class="mute">Ese día el centro está cerrado.</p>';
   const nb = date === today() ? nowMin() : null;
-  const list = E.slots(occState(), date, steps, { notBefore: nb, ignoreId });
+  /* Sergio 19/12: nunca dos sesiones propias superpuestas, y primero los horarios pegados a su sesión de ese día */
+  const who = (ui.flow && ui.flow.hostFor) || S.me, segs = E.segments(steps, 0), dur = segs[segs.length - 1].end;
+  const mine = who ? S.bookings.filter(b => b.client === who && b.date === date && b.status !== 'cancelado' && b.id !== ignoreId) : [];
+  const list = E.slots(occState(), date, steps, { notBefore: nb, ignoreId }).filter(t => !mine.some(b => t < b.end && t + dur > b.start));
   if (!list.length) return '<p class="mute">No quedan horarios para esa secuencia este día. Probá otro.</p>';
+  const peg = []; for (const b of mine.sort((a, z) => a.start - z.start)) for (const [t, l] of [[Math.max(...list.filter(x => x + dur <= b.start && x + dur >= b.start - 10)), 'antes'], [Math.min(...list.filter(x => x >= b.end && x <= b.end + 10)), 'después']]) if (Number.isFinite(t) && !peg.some(x => x.t === t)) peg.push({ t, l });
+  peg.sort((a, z) => a.t - z.t);
+  const pegH = peg.length ? `<h2 style="font-size:15px;margin:16px 0 8px">Pegado a tu sesión <span class="mute sm">de ese día</span></h2><div class="slots" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">` + peg.map(({ t, l }) => `<button data-slot="${t}" class="rec ${t === sel ? 'on' : ''}">${E.hhmm(t)} · justo ${l}</button>`).join('') + '</div>' : '';
   const groups = [['Mañana', 0, 720], ['Tarde', 720, 1080], ['Noche', 1080, 1440]];
   const rec = recomendados(date, steps, list, ignoreId);
   const recH = rec.length ? `<h2 style="font-size:15px;margin:16px 0 8px">Recomendados <span class="mute sm">${rec[0].pico ? 'los horarios más elegidos' : 'ya hay equipos en uso a esa hora'}</span></h2><div class="slots">` + rec.map(({ t }) => `<button data-slot="${t}" class="rec ${t === sel ? 'on' : ''}">${E.hhmm(t)}</button>`).join('') + '</div>' : '';
-  return recH + groups.map(([g, a, b]) => { const l = list.filter(t => t >= a && t < b); return l.length ? `<h2 style="font-size:15px;margin:16px 0 8px">${g} <span class="mute sm">${l.length} horarios</span></h2><div class="slots">` + l.map(t => `<button data-slot="${t}" class="${t === sel ? 'on' : ''}">${E.hhmm(t)}</button>`).join('') + '</div>' : ''; }).join('');
+  return pegH + recH + groups.map(([g, a, b]) => { const l = list.filter(t => t >= a && t < b); return l.length ? `<h2 style="font-size:15px;margin:16px 0 8px">${g} <span class="mute sm">${l.length} horarios</span></h2><div class="slots">` + l.map(t => `<button data-slot="${t}" class="${t === sel ? 'on' : ''}">${E.hhmm(t)}</button>`).join('') + '</div>' : ''; }).join('');
 }
 function timeline(steps, start) {
   const segs = E.segments(steps, start);
-  return '<div class="tl">' + segs.map((s, i) => `<div style="--c:${segColor(s)}"><b>${E.hhmm(s.start)}</b> · ${s.label} <span class="mute sm">${s.end - s.start} min · ${s.res.map(r => R[r].short).join(' + ')}${cicloTxt(steps[i]) ? ' · ' + cicloTxt(steps[i]) : ''}</span></div>`).join('') + `<div class="end"><b>${E.hhmm(segs[segs.length - 1].end)}</b> <span class="mute sm">terminás. Cada equipo se libera al terminar tu tramo.</span></div></div>`;
+  return '<div class="tl">' + segs.map((s, i) => `<div style="--c:${segColor(s)}"><b>${E.hhmm(s.start)}</b> · ${s.label} <span class="mute sm">${s.end - s.start} min · ${s.res.map(r => R[r].short).join(' + ')}${cicloTxt(steps[i]) ? ' · ' + cicloTxt(steps[i]) : ''}</span></div>`).join('') + `<div class="end"><b>${E.hhmm(segs[segs.length - 1].end)}</b> <span class="mute sm">terminás</span></div></div>`;
 }
 
 /* ---------- CLIENTE ---------- */
