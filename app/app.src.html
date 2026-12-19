@@ -271,7 +271,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.43';
+const BUILD = '1.44';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -575,8 +575,8 @@ function vInicio() {
   if (!S.hasHosts) h += `<div class="card"><span class="cap mute">Primera vez</span><div style="font-weight:600">¿Sos el dueño de Simviosis?</div><div class="mute xs">Activá el panel de host con esta cuenta. Solo funciona una vez: después los hosts se suman desde Equipo.</div><button class="btn" id="ownerGo">Activar panel de host</button></div>`;
   if (c.pending || c.guest) return h + REGLAS_BTN;
   { let skip = []; try { skip = JSON.parse(localStorage.getItem('simviosis-enc-skip') || '[]'); } catch (e) {}
-    const ult = S.bookings.filter(b => b.client === c.id && hecha(b) && b.date >= addDays(d, -3) && !encDe(b.id) && !skip.includes(b.id)).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
-    if (ult) h += `<div class="card" style="margin-top:16px"><span class="cap mute">Tu sesión del ${nice(ult.date)}</span><div style="font-weight:600">${esc(ult.name)}</div>${encHtml(ult)}</div>`; }
+    const ult = S.bookings.filter(b => b.client === c.id && encOk(b) && b.date >= addDays(d, -3) && !encDe(b.id) && !skip.includes(b.id)).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
+    if (ult) h += `<div class="card" style="margin-top:16px"><span class="cap mute">${ult.plan ? 'Tu mes con el protocolo' : 'Tu sesión del ' + nice(ult.date)}</span><div style="font-weight:600">${esc(ult.name)}</div>${encHtml(ult)}</div>`; }
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles ${per}</div></div></div>
@@ -704,11 +704,15 @@ const BENEF = [['energia', 'Más energía'], ['fatiga', 'Menos fatiga'], ['relaj
 const benTxt = k => (BENEF.find(x => x[0] === k) || [k, k])[1];
 const encDe = id => (S.encuestas || []).find(e => e.bk === id);
 const hecha = b => b.status === 'asistio' || (b.status === 'reservado' && (b.date < today() || (b.date === today() && b.end <= nowMin())));
+/* Sergio 19/12: sesiones del protocolo o membresía → una encuesta por mes (sus 30 días); sueltas y pass day → una por sesión */
+const encMes = b => { const c = S.clients.find(x => x.id === b.client); if (!c) return [b.date, addDays(b.date, 30)]; const i = c.nextPay ? periodoIni(c, b.date) : b.date.slice(0, 8) + '01'; return [i, addDays(i, 30)]; };
+const encOk = b => { if (!hecha(b)) return false; if (!b.plan || encDe(b.id)) return true; const [a, z] = encMes(b);
+  return !S.bookings.some(x => x.id !== b.id && x.plan && x.client === b.client && x.date >= a && x.date < z && encDe(x.id)); };
 function encHtml(b) {
   const e = encDe(b.id);
-  if (ui.enc && ui.enc.bk === b.id) return `<div style="margin-top:10px"><div class="sm" style="font-weight:600">¿Qué sentiste después? <span class="mute xs">Podés elegir varias. Lo del sueño o el rendimiento, contalo al día siguiente.</span></div><div class="goals">${BENEF.map(([k, l]) => `<button type="button" class="goal ${ui.enc.ben.includes(k) ? 'on' : ''}" data-ben="${k}">${l}</button>`).join('')}</div><div class="grid2" style="margin-top:8px"><button class="btn" style="margin:0" id="encSave" ${ui.enc.ben.length ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="encNo">Ahora no</button></div></div>`;
+  if (ui.enc && ui.enc.bk === b.id) return `<div style="margin-top:10px"><div class="sm" style="font-weight:600">${b.plan ? '¿Qué sentiste este mes con tu protocolo?' : '¿Qué sentiste después?'} <span class="mute xs">Podés elegir varias.${b.plan ? ' Una vez por mes.' : ' Lo del sueño o el rendimiento, contalo al día siguiente.'}</span></div><div class="goals">${BENEF.map(([k, l]) => `<button type="button" class="goal ${ui.enc.ben.includes(k) ? 'on' : ''}" data-ben="${k}">${l}</button>`).join('')}</div><div class="grid2" style="margin-top:8px"><button class="btn" style="margin:0" id="encSave" ${ui.enc.ben.length ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="encNo">Ahora no</button></div></div>`;
   if (e) return `<div class="mute xs" style="margin-top:6px">Sentiste: ${e.ben.map(benTxt).join(' · ')} <button class="link xs" data-encgo="${b.id}">Cambiar</button></div>`;
-  return `<button class="link sm" style="margin-top:6px" data-encgo="${b.id}">¿Cómo te sentiste? (opcional)</button>`;
+  return `<button class="link sm" style="margin-top:6px" data-encgo="${b.id}">${b.plan ? '¿Cómo te sentiste este mes? (opcional)' : '¿Cómo te sentiste? (opcional)'}</button>`;
 }
 function vTurnos() {
   if (ui.histOn) return vHistorial();
@@ -723,7 +727,7 @@ function vTurnos() {
     ${ok ? `<div class="grid2"><button class="btn ghost" style="margin:0" data-change="${b.id}">Cambiar</button><button class="btn ghost" style="margin:0" data-cancel="${b.id}">Cancelar</button></div>`
       : `<div class="warn">Faltan menos de ${E.RULES.minChangeHours} h: ya no se puede cambiar ni cancelar. Si no venís, la sesión se descuenta.</div>`}</div>`;
   }).join('') : '<p class="mute">No tenés sesiones reservadas.</p>');
-  h += '<h2>Últimos</h2>' + (past.length ? past.slice(0, 5).map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div>${hecha(b) ? encHtml(b) : ''}</div>`).join('') : '<p class="mute">Todavía nada.</p>');
+  h += '<h2>Últimos</h2>' + (past.length ? past.slice(0, 5).map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div>${encOk(b) ? encHtml(b) : ''}</div>`).join('') : '<p class="mute">Todavía nada.</p>');
   h += '<button class="link" id="histGo" style="display:block;margin:14px 0 0">Ver historial por mes</button>';
   h += `<p class="note">Podés cambiar o cancelar hasta ${E.RULES.minChangeHours} horas antes de la sesión.</p>`;
   h += '<button class="btn ghost" id="logout">Cerrar sesión</button>';
