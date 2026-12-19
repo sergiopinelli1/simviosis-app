@@ -216,4 +216,9 @@ select como('sergio@test.com'); set role authenticated;
 update textos set contenido = '# Nuevo' where id = 'antes_de_venir';
 reset role;
 select igual((select contenido from textos where id = 'antes_de_venir'), '# Nuevo'::text, 'host edita textos');
+-- contraste con ciclos: el total se calcula y el detalle se guarda
+select igual((normalizar_paso('{"k":"contraste","min":5,"ciclo":{"sauna":8,"crio":2,"n":3}}'::jsonb)->>'min')::int, 30, 'contraste 3 x (8+2)');
+select igual((normalizar_paso('{"k":"contraste","min":5,"ciclo":{"sauna":8,"crio":2,"n":3}}'::jsonb)->'ciclo'->>'n')::int, 3, 'ciclos guardados');
+select falla($$ select normalizar_paso('{"k":"contraste","min":5,"ciclo":{"sauna":80,"crio":2,"n":3}}'::jsonb) $$, 'Ciclos');
+select igual(normalizar_paso('{"k":"contraste","min":25}'::jsonb) ? 'ciclo', false, 'contraste sin ciclos');
 \echo TODAS LAS PRUEBAS PASARON
