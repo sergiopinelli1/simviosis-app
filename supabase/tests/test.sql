@@ -126,7 +126,7 @@ select igual((select inicio from turnos where oferta_id = 'lon-1'), 490, 'movido
 
 -- 10) Membresía vencida bloquea; registrar pago habilita
 reset role; select como('sergio@test.com'); set role authenticated;
-update clientes set proximo_pago = current_date - 1 where email = 'ana@test.com';
+update clientes set proximo_pago = ahora_ar()::date - 1 where email = 'ana@test.com'; -- fecha argentina: entre las 21 y las 24 h AR la fecha UTC ya es mañana
 reset role; select como('ana@test.com'); set role authenticated;
 select falla($$ select reservar('t-luz', (select lun from dia) + 8, 600) $$, 'vencida');
 reset role; select como('sergio@test.com'); set role authenticated;
