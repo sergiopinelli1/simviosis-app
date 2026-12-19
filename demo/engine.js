@@ -30,9 +30,9 @@
   // Pass day (Sergio 18/12): todas las terapias en una visita: luz, botas, sauna y crio (o contraste al final).
   // Con cámara, la cámara va primero. Minutos de circuito (supuesto): luz 24, botas 20, sauna 20, crio 5, contraste 25.
   const PASES = [
-    { id: 'pd-cam', name: 'Pass day con cámara', steps: [S.hiper(70), S.luz(24), S.botas(20), S.sauna(20), S.crio(5)] },
+    { id: 'pd-cam', name: 'Pass day con cámara', steps: [S.hiper(70), S.luz(24), S.botas(20), S.crio(5), S.sauna(20)] },
     { id: 'pd-cam-c', name: 'Pass day con cámara · final contraste', steps: [S.hiper(70), S.luz(24), S.botas(20), S.contraste(25)] },
-    { id: 'pd', name: 'Pass day sin cámara', steps: [S.luz(24), S.botas(20), S.sauna(20), S.crio(5)] },
+    { id: 'pd', name: 'Pass day sin cámara', steps: [S.luz(24), S.botas(20), S.crio(5), S.sauna(20)] },
     { id: 'pd-c', name: 'Pass day sin cámara · final contraste', steps: [S.luz(24), S.botas(20), S.contraste(25)] },
   ];
   // Varias terapias sueltas juntas, en el orden elegido: id "combo:hiper,luz".
