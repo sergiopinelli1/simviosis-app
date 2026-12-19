@@ -430,15 +430,15 @@ insert into public.ofertas (id, protocolo_id, nombre, bloque, pasos, orden) valu
   ('t-botas', null, 'Botas de compresión', null, '[{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 4),
   ('t-crio', null, 'Crioterapia', null, '[{"k":"crio","label":"Crioterapia","res":["crio"],"min":10}]'::jsonb, 5),
   ('t-contraste', null, 'Terapia de contraste', null, '[{"k":"contraste","label":"Contraste","res":["sauna","crio"],"min":25}]'::jsonb, 6),
-  ('lon-1', 'longevidad', 'Longevidad · Bloque 1', 'Bloque 1', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 7),
-  ('lon-2', 'longevidad', 'Longevidad · Bloque 2', 'Bloque 2', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 8),
-  ('lon-3', 'longevidad', 'Longevidad · Bloque 3', 'Bloque 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3}]'::jsonb, 9),
-  ('dep-1', 'deporte', 'Rendimiento deportivo · Bloque 1', 'Bloque 1', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 10),
-  ('dep-2', 'deporte', 'Rendimiento deportivo · Bloque 2', 'Bloque 2', '[{"k":"contraste","label":"Contraste","res":["sauna","crio"],"min":25},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":30}]'::jsonb, 11),
-  ('dep-3', 'deporte', 'Rendimiento deportivo · Bloque 3', 'Bloque 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 12),
-  ('est-1', 'estetica', 'Estética · Bloque 1', 'Bloque 1', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3}]'::jsonb, 13),
-  ('est-2', 'estetica', 'Estética · Bloque 2', 'Bloque 2', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 14),
-  ('est-3', 'estetica', 'Estética · Bloque 3', 'Bloque 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 15),
+  ('lon-1', 'longevidad', 'Longevidad · Día 1', 'Día 1', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 7),
+  ('lon-2', 'longevidad', 'Longevidad · Día 2', 'Día 2', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 8),
+  ('lon-3', 'longevidad', 'Longevidad · Día 3', 'Día 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3}]'::jsonb, 9),
+  ('dep-1', 'deporte', 'Rendimiento deportivo · Día 1', 'Día 1', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 10),
+  ('dep-2', 'deporte', 'Rendimiento deportivo · Día 2', 'Día 2', '[{"k":"contraste","label":"Contraste","res":["sauna","crio"],"min":25},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":30}]'::jsonb, 11),
+  ('dep-3', 'deporte', 'Rendimiento deportivo · Día 3', 'Día 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 12),
+  ('est-1', 'estetica', 'Estética · Día 1', 'Día 1', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3}]'::jsonb, 13),
+  ('est-2', 'estetica', 'Estética · Día 2', 'Día 2', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20}]'::jsonb, 14),
+  ('est-3', 'estetica', 'Estética · Día 3', 'Día 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3},{"k":"botas","label":"Botas de compresión","res":["botas"],"min":20},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 15),
   ('res-1', 'restored', 'Restored Athletic · Sesión', 'Sesión', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"crio","label":"Crioterapia","res":["crio"],"min":5},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 16),
   ('tis-1', 'tissue', 'Tissue Repair · Sesión', 'Sesión', '[{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":90},{"k":"luz","label":"Luz roja","res":["luz"],"min":24}]'::jsonb, 17);
 -- Membresías por terapia y protocolo base de deporte (17/12)
@@ -583,7 +583,7 @@ begin
     if l.id is null then raise exception 'Esa terapia libre ya no está disponible'; end if;
     if semana(p_fecha) <> l.semana then raise exception 'La terapia libre se usa en la misma semana'; end if;
     v_pasos := jsonb_build_array(l.paso); v_plan := false;
-    v_nombre := (l.paso->>'label') || ' · libre de tu bloque';
+    v_nombre := (l.paso->>'label') || ' · libre de tu día';
   elsif p_oferta ~ '^extra-[0-9]+$' then
     -- Sesión libre semanal incluida en el protocolo: una por semana cada una, no se acumula.
     if c.protocolo is null then raise exception 'No tenés sesiones libres incluidas'; end if;
@@ -618,15 +618,15 @@ begin
       select * into o from ofertas where id = p_oferta;
       if o.id is null then raise exception 'Terapia inexistente'; end if;
       v_plan := o.protocolo_id is not null;
-      if v_plan and o.protocolo_id is distinct from c.protocolo then raise exception 'Ese bloque no es de tu protocolo'; end if;
+      if v_plan and o.protocolo_id is distinct from c.protocolo then raise exception 'Ese día no es de tu protocolo'; end if;
       v_src := o.pasos; v_bloque := o.bloque;
     end if;
     select coalesce(jsonb_agg(x order by i), '[]'::jsonb) into v_pasos
       from jsonb_array_elements(v_src) with ordinality e(x, i) where not ((i - 1)::int = any(p_omitir));
     select coalesce(jsonb_agg(x order by i), '[]'::jsonb) into v_omitidos
       from jsonb_array_elements(v_src) with ordinality e(x, i) where (i - 1)::int = any(p_omitir);
-    if jsonb_array_length(v_pasos) = 0 then raise exception 'Elegí al menos una terapia del bloque'; end if;
-    if jsonb_array_length(v_omitidos) > 0 and not v_plan then raise exception 'Solo se pueden destildar terapias de un bloque'; end if;
+    if jsonb_array_length(v_pasos) = 0 then raise exception 'Elegí al menos una terapia'; end if;
+    if jsonb_array_length(v_omitidos) > 0 and not v_plan then raise exception 'Solo se pueden destildar terapias de un día del protocolo'; end if;
     v_nombre := case when v_plan then (select p.nombre from protocolos p where id = c.protocolo) || ' · ' || v_bloque else coalesce(o.nombre, v_nombre) end;
   end if;
 
@@ -743,9 +743,9 @@ create policy "salir de espera" on public.espera for delete using (cliente_id = 
 -- Membresía Bienestar
 insert into public.protocolos (id, nombre, nombre_largo, orden, por_semana) values ('bienestar', 'Bienestar', 'Membresía Bienestar', 6, 3) on conflict (id) do nothing;
 insert into public.ofertas (id, protocolo_id, nombre, bloque, pasos, orden) values
-  ('bie-1', 'bienestar', 'Bienestar · Bloque 1', 'Bloque 1', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 40),
-  ('bie-2', 'bienestar', 'Bienestar · Bloque 2', 'Bloque 2', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 41),
-  ('bie-3', 'bienestar', 'Bienestar · Bloque 3', 'Bloque 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3}]'::jsonb, 42)
+  ('bie-1', 'bienestar', 'Bienestar · Día 1', 'Día 1', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"hiper","label":"Cámara hiperbárica","res":["hiper"],"min":70},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 40),
+  ('bie-2', 'bienestar', 'Bienestar · Día 2', 'Día 2', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]'::jsonb, 41),
+  ('bie-3', 'bienestar', 'Bienestar · Día 3', 'Día 3', '[{"k":"luz","label":"Luz roja","res":["luz"],"min":24},{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20},{"k":"crio","label":"Crioterapia","res":["crio"],"min":3}]'::jsonb, 42)
 on conflict (id) do nothing;
 update public.protocolos set extras = normalizar_pasos('[{"k":"sauna","min":20}]'::jsonb, 10) where id = 'bienestar';
 

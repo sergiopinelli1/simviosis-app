@@ -49,26 +49,26 @@
       { id: 'dpb-2', name: 'Día 2', steps: [S.sauna(20), S.crio(5), S.botas(20)] },
       { id: 'dpb-3', name: 'Día 3', steps: [S.luz(24), S.sauna(20), S.botas(20)] } ] },
     longevidad: { name: 'Longevidad', blocks: [
-      { id: 'lon-1', name: 'Bloque 1', steps: [S.luz(24), S.hiper(70), S.sauna(20)] },
-      { id: 'lon-2', name: 'Bloque 2', steps: [S.luz(24), S.sauna(20)] },
-      { id: 'lon-3', name: 'Bloque 3', steps: [S.luz(24), S.hiper(70), S.crio(3)] } ] },
+      { id: 'lon-1', name: 'Día 1', steps: [S.luz(24), S.hiper(70), S.sauna(20)] },
+      { id: 'lon-2', name: 'Día 2', steps: [S.luz(24), S.sauna(20)] },
+      { id: 'lon-3', name: 'Día 3', steps: [S.luz(24), S.hiper(70), S.crio(3)] } ] },
     deporte: { name: 'Rendimiento deportivo', blocks: [
-      { id: 'dep-1', name: 'Bloque 1', steps: [S.hiper(70), S.crio(5), S.luz(24)] },
-      { id: 'dep-2', name: 'Bloque 2', steps: [S.contraste(25), S.botas(30)] },
-      { id: 'dep-3', name: 'Bloque 3', steps: [S.luz(24), S.crio(5), S.botas(20)] } ] },
+      { id: 'dep-1', name: 'Día 1', steps: [S.hiper(70), S.crio(5), S.luz(24)] },
+      { id: 'dep-2', name: 'Día 2', steps: [S.contraste(25), S.botas(30)] },
+      { id: 'dep-3', name: 'Día 3', steps: [S.luz(24), S.crio(5), S.botas(20)] } ] },
     estetica: { name: 'Estética', blocks: [
-      { id: 'est-1', name: 'Bloque 1', steps: [S.luz(24), S.crio(3)] },
-      { id: 'est-2', name: 'Bloque 2', steps: [S.luz(24), S.sauna(20), S.botas(20)] },
-      { id: 'est-3', name: 'Bloque 3', steps: [S.luz(24), S.crio(3), S.botas(20), S.sauna(20)] } ] },
+      { id: 'est-1', name: 'Día 1', steps: [S.luz(24), S.crio(3)] },
+      { id: 'est-2', name: 'Día 2', steps: [S.luz(24), S.sauna(20), S.botas(20)] },
+      { id: 'est-3', name: 'Día 3', steps: [S.luz(24), S.crio(3), S.botas(20), S.sauna(20)] } ] },
     restored: { name: 'Restored Athletic', blocks: [
       { id: 'res-1', name: 'Sesión', steps: [S.hiper(70), S.crio(5), S.luz(24)] } ] },
     tissue: { name: 'Tissue Repair', blocks: [
       { id: 'tis-1', name: 'Sesión', steps: [S.hiper(90), S.luz(24)] } ] },
     // Web, página de longevidad: "Membresía mensual bienestar" (3 visitas por semana + 1 sauna libre).
     bienestar: { name: 'Bienestar', blocks: [
-      { id: 'bie-1', name: 'Bloque 1', steps: [S.luz(24), S.hiper(70), S.sauna(20)] },
-      { id: 'bie-2', name: 'Bloque 2', steps: [S.luz(24), S.sauna(20)] },
-      { id: 'bie-3', name: 'Bloque 3', steps: [S.luz(24), S.sauna(20), S.crio(3)] } ] },
+      { id: 'bie-1', name: 'Día 1', steps: [S.luz(24), S.hiper(70), S.sauna(20)] },
+      { id: 'bie-2', name: 'Día 2', steps: [S.luz(24), S.sauna(20)] },
+      { id: 'bie-3', name: 'Día 3', steps: [S.luz(24), S.sauna(20), S.crio(3)] } ] },
   };
   // Membresías de una sola terapia: cámara 1, 2 o 3 veces por semana; el resto 3 o 5.
   const MEMB = [['hiper', 'Cámara hiperbárica', [1, 2, 3]], ['luz', 'Luz roja', [3, 5]], ['sauna', 'Sauna seco', [3, 5]],
