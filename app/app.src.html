@@ -77,6 +77,11 @@ h2{font-size:20px;font-weight:600;margin:28px 0 10px}
 .days button{flex:none;scroll-snap-align:start;width:58px;border:1.5px solid var(--line);background:var(--bg);border-radius:18px;padding:8px 0;text-align:center;line-height:1.2}
 .days button b{display:block;font-size:20px;font-weight:600}
 .days button small{font-size:12px;color:var(--mute)}
+.days button.lleno:not(.on){border-style:dashed;background:var(--soft)}
+.days button.lleno:not(.on) b{color:var(--mute)}
+.days button.lleno small{color:#E43A22;font-weight:600}
+.btn.stick{position:sticky;bottom:96px;z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.desk .btn.stick{bottom:16px}
 .days button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.days button.on small{color:inherit;opacity:.7}
 .days button:disabled{opacity:.35}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px}
@@ -258,7 +263,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.24.1';
+const BUILD = '1.25';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -349,6 +354,18 @@ const myCredits = id => { const c = S.clients.find(x => x.id === id), wk = E.wee
     .filter(x => !S.bookings.some(b => b.client === id && b.offerId === 'extra-' + x.extra && b.status !== 'cancelado' && E.weekKey(b.date) === wk));
   return inc.concat(S.credits.filter(c => c.client === id && !c.used && c.week >= wk)); };
 const creditBy = id => myCredits(flowCli() ? flowCli().id : S.me).find(x => x.id === id);
+/* Sergio 19/12: "Repetir mi último turno": mismo bloque o terapia, mismo día de la semana y hora, la próxima vez que toque */
+function repetible(c) {
+  if (!c || c.baja || overdue(c) || c.pending || c.guest) return null;
+  const b = S.bookings.filter(x => x.client === c.id && x.status !== 'cancelado' && x.offerId && !String(x.offerId).startsWith('extra-') && (x.plan ? planBlocks(c).some(o => o.id === x.offerId) : !!E.findOffer(x.offerId)))
+    .sort((a, z) => (z.date + E.hhmm(z.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
+  if (!b) return null;
+  const o = offerFor(c, b.offerId); if (!o) return null;
+  let d = addDays(b.date, 7); while (d < today() || (d === today() && b.start <= nowMin())) d = addDays(d, 7);
+  if (d > addDays(today(), DIAS_AGENDA - 1) || !isOpen(d)) return null;
+  const libre = E.slots(occState(), d, o.steps, { notBefore: d === today() ? nowMin() : null }).includes(b.start);
+  return { offer: b.offerId, plan: !!b.plan, name: o.name, date: d, slot: libre ? b.start : null, start: b.start };
+}
 function flowOffer(f) {
   if (f.moveId) { const b = S.bookings.find(x => x.id === f.moveId); return { id: b.offerId, name: b.name, steps: stepsOf(b) }; }
   if (f.credit) { const c = creditBy(f.credit); if (!c) return null; return { id: 'cr', name: c.step.label + (c.extra != null ? ' · libre de la semana' : ' · libre de tu bloque'), steps: [c.step] }; }
@@ -356,8 +373,8 @@ function flowOffer(f) {
   const skip = f.skip || [];
   return { ...o, steps: o.steps.filter((_, i) => !skip.includes(i)), skipped: o.steps.filter((_, i) => skip.includes(i)) };
 }
-function dayStrip(sel, attr, ok) {
-  return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}" ${(attr === 'bday' && ui.blk && ui.blk.mode === 'abrir') || (E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d))) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${MON[x.getMonth()]}</small></button>`; }).join('') + '</div>' + (desk() ? '<div class="dnav"><button data-dscroll="-1" aria-label="Días anteriores">‹</button><button data-dscroll="1" aria-label="Días siguientes">›</button></div>' : '');
+function dayStrip(sel, attr, ok, lleno) {
+  return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d), full = lleno && isOpen(d) && lleno(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}${full ? ' lleno' : ''}" ${(attr === 'bday' && ui.blk && ui.blk.mode === 'abrir') || (E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d))) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${full ? 'lleno' : MON[x.getMonth()]}</small></button>`; }).join('') + '</div>' + (desk() ? '<div class="dnav"><button data-dscroll="-1" aria-label="Días anteriores">‹</button><button data-dscroll="1" aria-label="Días siguientes">›</button></div>' : '');
 }
 function slotPicker(date, steps, sel, ignoreId) {
   if (!E.hours(date)) return '<p class="mute">Domingo cerrado.</p>';
@@ -523,6 +540,8 @@ function vInicio() {
   if (nx) {
         h += `<div class="card"><div class="row sp"><b>${esc(nx.name)}</b><span class="st">${nice(nx.date)}</span></div><div class="mute sm">${E.hhmm(nx.start)} a ${E.hhmm(nx.end)}</div>${timeline(stepsOf(nx), nx.start)}</div>`;
   } else h += '<p class="mute">No tenés turnos reservados.</p>';
+  const rp = repetible(c);
+  if (rp) h += `<button class="opt" id="repetir" style="margin-top:14px"><div class="row sp"><b>Repetir mi último turno</b><span class="cap">${rp.slot != null ? 'Reservar' : 'Elegir hora'}</span></div><div class="mute xs">${esc(rp.name)} · ${nice(rp.date)} ${E.hhmm(rp.start)}${rp.slot != null ? '' : ' (ese horario está ocupado)'}</div></button>`;
   h += '<button class="btn" data-go="reservar">Reservar turno</button>' + REGLAS_BTN;
   h += `<button class="opt metal" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
   return h;
@@ -582,7 +601,8 @@ function vReservar() {
   if (off) {
     const planOver = f.tab === 'plan' && !editing && !f.credit && E.weekUsed(S, c.id, f.date) >= wkOf(c);
     const cw = f.credit && (creditBy(f.credit) || {}).week;
-    h += '<h2>¿Qué día?</h2>' + dayStrip(f.date, 'day', cw ? d => E.weekKey(d) === cw : null);
+    const sinLugar = d => !E.slots(occState(), d, off.steps, { notBefore: d === today() ? nowMin() : null, ignoreId: f.moveId }).length; /* Sergio 19/12: marcar días sin lugar */
+    h += '<h2>¿Qué día?</h2>' + dayStrip(f.date, 'day', cw ? d => E.weekKey(d) === cw : null, sinLugar);
     if (planOver) h += `<div class="warn">Ya usaste las ${wkOf(c)} sesiones de la semana del ${nice(E.weekKey(f.date))}. Elegí un día de la semana siguiente o una terapia suelta.</div>`;
     else {
       h += slotPicker(f.date, off.steps, f.slot, f.moveId);
@@ -590,7 +610,7 @@ function vReservar() {
         const inW = S.wait.some(w => w.client === S.me && w.date === f.date && w.offer === f.offer);
         h += inW ? '<div class="card"><b>Estás en lista de espera para este día.</b><div class="mute xs">Si alguien cancela, te aparece en Inicio para reservar.</div></div>' : '<button class="btn line" id="waitGo">Anotarme en lista de espera</button><p class="note">Si se libera un lugar ese día para esto, lo vas a ver en Inicio.</p>';
       }
-      if (f.slot != null) h += `<h2>Tu recorrido</h2>${timeline(off.steps, f.slot)}<button class="btn" id="confirm">${editing ? 'Mover a ' : 'Confirmar '} ${nice(f.date)} ${E.hhmm(f.slot)}</button>`;
+      if (f.slot != null) h += `<h2>Tu recorrido</h2>${timeline(off.steps, f.slot)}<button class="btn stick" id="confirm">${editing ? 'Mover a ' : 'Confirmar '} ${nice(f.date)} ${E.hhmm(f.slot)}</button>`;
     }
   }
   if (f.hostFor || editing || f.credit) h += '<button class="btn ghost" id="cancelFlow">Volver</button>';
@@ -1523,6 +1543,9 @@ document.addEventListener('click', e => {
   if (ds.rmhost) return act(() => q(sb.from('hosts').delete().eq('email', ds.rmhost)), 'Acceso quitado');
   if (ds.tab) { f.tab = ds.tab; f.offer = null; f.slot = null; return render(true); }
   if (ds.tog) { const i = +ds.tog, sk = f.skip || (f.skip = []); if (sk.includes(i)) sk.splice(sk.indexOf(i), 1); else if (sk.length < offerFor(flowCli(), f.offer).steps.length - 1) sk.push(i); else toast('Dejá al menos una terapia'); f.slot = null; return render(true); }
+  if (t.id === 'repetir') { const rp = repetible(me()); if (!rp) return render(true); const o = rp.offer;
+    ui.flow = { tab: rp.plan ? 'plan' : 'sueltas', offer: o, date: rp.date, slot: rp.slot, skip: [], pick: o.startsWith('t-') ? [o.slice(2)] : o.startsWith('combo:') ? o.slice(6).split(',') : [] };
+    ui.view = 'reservar'; render(); setTimeout(() => (document.getElementById('confirm') || document.querySelector('.days'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); return; }
   if (t.id === 'ear' || ds.ear) { ui.ear = true; return render(true); }
   if (ds.usecr) { const c = myCredits(S.me).find(x => x.id === ds.usecr); const d = openDays(14).find(x => isOpen(x) && E.weekKey(x) === c.week); ui.ear = false; ui.flow = { credit: c.id, date: d, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.tpick) { const p = f.pick || (f.pick = []), i = p.indexOf(ds.tpick); if (i >= 0) p.splice(i, 1); else { const otra = { hiper: 'hiperlarga', hiperlarga: 'hiper' }[ds.tpick], j = p.indexOf(otra); if (j >= 0) p.splice(j, 1); p.push(ds.tpick); p.sort((a, b) => ORDEN_TERAPIAS.indexOf(a.replace('hiperlarga', 'hiper')) - ORDEN_TERAPIAS.indexOf(b.replace('hiperlarga', 'hiper'))); } f.offer = p.length ? (p.length > 1 ? 'combo:' + p.join(',') : 't-' + p[0]) : null; f.slot = null; f.skip = []; return render(true); }
