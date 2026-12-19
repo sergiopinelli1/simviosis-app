@@ -271,7 +271,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.39';
+const BUILD = '1.40';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1231,13 +1231,16 @@ function vRegistro() {
   if (TEMPS[k]) { const tv = tempOf(k); h += '<div class="temps">' + TEMPS[k].map(([id, l, , lo, hi]) => `<div class="tstep"><span class="cap mute">${l}</span><div class="row"><button data-tadj="${id}:-1" aria-label="Bajar">−</button><b>${tv[id]}°C</b><button data-tadj="${id}:1" aria-label="Subir">+</button></div></div>`).join('') + '</div>'; }
   h += !m ? `<button class="btn" id="tmGo">${modo === 'temp' ? 'Empezar ' + tmMinOf(k) + ' min' : 'Empezar'}</button>`
     : `<div class="grid2"><button class="btn ghost" style="margin:0" id="tmPause" ${m.done ? 'disabled' : ''}>${m.run ? 'Pausar' : 'Seguir'}</button><button class="btn" style="margin:0" id="tmSave">Terminar y guardar</button></div><button class="link" style="display:block;margin:12px auto 0" id="tmDrop">Descartar</button>`;
-  const mine = S.log.filter(x => x.client === S.me).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
+  /* Sergio 19/12: también las sesiones hechas en Simviosis (asistió o ya pasadas), una fila por terapia, marcadas "En Simviosis" */
+  const dH = today(), nH = nowMin(), local = (ui.allMine || S.bookings.filter(b => b.client === S.me)).filter(b => b.status === 'asistio' || (b.status === 'reservado' && (b.date < dH || (b.date === dH && b.end <= nH))))
+    .flatMap(b => (b.segs || []).filter(sg => LOGT.some(x => x[0] === sg.k)).map(sg => { const mn = sg.end - sg.start; return { id: b.id + ':' + sg.start, k: sg.k, date: b.date, at: sg.start, secs: (sg.k === 'crio' && mn === 5 ? 3 : mn) * 60, local: true }; }));
+  const mine = S.log.filter(x => x.client === S.me).concat(local).sort((a, b) => (b.date + String(b.at).padStart(5, '0')).localeCompare(a.date + String(a.at).padStart(5, '0')));
   const wk = E.weekKey(today()), week = mine.filter(x => E.weekKey(x.date) === wk);
   const tot = LOGT.map(([id]) => [id, week.filter(x => x.k === id).reduce((a, x) => a + x.secs, 0)]).filter(x => x[1]);
   const max = Math.max(1, ...tot.map(x => x[1]));
   h += '<h2 class="cap">Esta semana</h2>' + (tot.length ? tot.map(([id, v]) => `<div class="wbar"><span>${logName(id)}</span><div><i style="width:${v * 100 / max}%;background:${logColor(id)}"></i></div><b>${Math.round(v / 60)} min</b></div>`).join('') : '<p class="mute">Todavía nada esta semana.</p>');
   // Historial por mes (Sergio 18/12): el mes actual abierto; cada mes anterior plegado como "Registro MM/AAAA" con su resumen.
-  const fila = x => `<div class="bk hrow"><div class="row"><span class="hd" style="background:${logColor(x.k)}"></span><div><b>${logName(x.k)}</b><div class="mute xs">${nice(x.date)} · ${E.hhmm(x.at)}${x.temp ? ' · ' + tempTxt(x) : ''}</div></div></div><div class="row"><b>${mmss(x.secs)}</b><button class="link" data-dellog="${x.id}" aria-label="Borrar">✕</button></div></div>`;
+  const fila = x => `<div class="bk hrow"><div class="row"><span class="hd" style="background:${logColor(x.k)}"></span><div><b>${logName(x.k)}</b><div class="mute xs">${nice(x.date)} · ${x.local ? E.hhmm(x.at) + ' · En Simviosis' : E.hhmm(x.at) + (x.temp ? ' · ' + tempTxt(x) : '')}</div></div></div><div class="row"><b>${mmss(x.secs)}</b>${x.local ? '' : `<button class="link" data-dellog="${x.id}" aria-label="Borrar">✕</button>`}</div></div>`;
   const mesAct = today().slice(0, 7), meses = [...new Set(mine.map(x => x.date.slice(0, 7)))];
   const resumen = l => LOGT.map(([id]) => [id, l.filter(x => x.k === id).reduce((a, x) => a + x.secs, 0)]).filter(x => x[1]).map(([id, v]) => `${logName(id)} ${Math.round(v / 60)} min`).join(' · ');
   h += '<h2 class="cap">Historial</h2>' + (mine.length ? meses.map(m => { const l = mine.filter(x => x.date.slice(0, 7) === m), tit = `Registro ${m.slice(5)}/${m.slice(0, 4)}`;
