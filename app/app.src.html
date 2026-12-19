@@ -87,6 +87,7 @@ h2{font-size:20px;font-weight:600;margin:28px 0 10px}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px}
 .slots button{border:1.5px solid var(--line);background:var(--bg);border-radius:14px;min-height:44px;font-weight:600;font-size:15px}
 .slots button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.slots button.rec:not(.on){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .tl{margin-top:12px;border-left:2px solid var(--line);margin-left:6px;padding-left:18px}
 .tl div{position:relative;padding:4px 0 10px}
 .tl div::before{content:"";position:absolute;left:-25px;top:9px;width:12px;height:12px;border-radius:50%;background:var(--c)}
@@ -263,7 +264,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.25';
+const BUILD = '1.26';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -376,6 +377,24 @@ function flowOffer(f) {
 function dayStrip(sel, attr, ok, lleno) {
   return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d), full = lleno && isOpen(d) && lleno(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}${full ? ' lleno' : ''}" ${(attr === 'bday' && ui.blk && ui.blk.mode === 'abrir') || (E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d))) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${full ? 'lleno' : MON[x.getMonth()]}</small></button>`; }).join('') + '</div>' + (desk() ? '<div class="dnav"><button data-dscroll="-1" aria-label="Días anteriores">‹</button><button data-dscroll="1" aria-label="Días siguientes">›</button></div>' : '');
 }
+/* Sergio 19/12: recomendar horarios para ahorrar energía. Primero los que se pegan (≤20 min) a turnos del mismo equipo ese día,
+   sin llenar un equipo de más de un lugar. Si el día está vacío, las franjas pico que marca el host (textos 'franjas_pico'). Nada se bloquea. */
+const PICO_DEF = '9-12, 17-20';
+const franjasPico = () => String((S.textos || {}).franjas_pico || PICO_DEF).split(/[,;\n]+/).map(x => x.trim().match(/^(\d{1,2})(?::(\d\d))?\s*(?:-|a)\s*(\d{1,2})(?::(\d\d))?$/)).filter(Boolean).map(m => [+m[1] * 60 + +(m[2] || 0), +m[3] * 60 + +(m[4] || 0)]).filter(([a, b]) => b > a);
+function recomendados(date, steps, list, ignoreId) {
+  const st = occState(), dia = st.bookings.filter(b => b.date === date && b.status !== 'cancelado' && b.id !== ignoreId);
+  if (!dia.length) { const fr = franjasPico(); return list.filter(t => t % 30 === 0 && fr.some(([a, b]) => t >= a && t < b)).reduce((o, t) => (!o.length || t - o[o.length - 1] >= 60 ? o.concat(t) : o), []).slice(0, 4).map(t => ({ t, pico: true })); }
+  const sc = list.map(t => { let near = 0, gap = 1e9;
+    for (const sg of E.segments(steps, t)) { let cerca = false;
+      for (const r of sg.res) {
+        if (E.RES[r].cap > 1 && E.maxLoad(st, date, r, sg.start, sg.end, ignoreId) + 1 >= E.RES[r].cap) return null;
+        for (const b of dia) for (const x of b.segs) if (x.res.includes(r)) { const g = Math.max(0, x.start - sg.end, sg.start - x.end); if (g <= 20) { cerca = true; gap = Math.min(gap, g); } }
+      }
+      if (cerca) near++; }
+    return near ? { t, near, gap } : null; }).filter(Boolean);
+  const out = []; for (const x of sc.sort((a, b) => b.near - a.near || a.gap - b.gap || a.t - b.t)) if (out.length < 4 && out.every(t => Math.abs(t - x.t) >= 20)) out.push(x.t);
+  return out.sort((a, b) => a - b).map(t => ({ t }));
+}
 function slotPicker(date, steps, sel, ignoreId) {
   if (!E.hours(date)) return '<p class="mute">Domingo cerrado.</p>';
   if (E.closedDay(S, date)) return '<p class="mute">Ese día el centro está cerrado.</p>';
@@ -383,7 +402,9 @@ function slotPicker(date, steps, sel, ignoreId) {
   const list = E.slots(occState(), date, steps, { notBefore: nb, ignoreId });
   if (!list.length) return '<p class="mute">No quedan horarios para esa secuencia este día. Probá otro.</p>';
   const groups = [['Mañana', 0, 720], ['Tarde', 720, 1080], ['Noche', 1080, 1440]];
-  return groups.map(([g, a, b]) => { const l = list.filter(t => t >= a && t < b); return l.length ? `<h2 style="font-size:15px;margin:16px 0 8px">${g} <span class="mute sm">${l.length} horarios</span></h2><div class="slots">` + l.map(t => `<button data-slot="${t}" class="${t === sel ? 'on' : ''}">${E.hhmm(t)}</button>`).join('') + '</div>' : ''; }).join('');
+  const rec = recomendados(date, steps, list, ignoreId);
+  const recH = rec.length ? `<h2 style="font-size:15px;margin:16px 0 8px">Recomendados <span class="mute sm">${rec[0].pico ? 'los horarios más elegidos' : 'ya hay equipos en uso a esa hora'}</span></h2><div class="slots">` + rec.map(({ t }) => `<button data-slot="${t}" class="rec ${t === sel ? 'on' : ''}">${E.hhmm(t)}</button>`).join('') + '</div>' : '';
+  return recH + groups.map(([g, a, b]) => { const l = list.filter(t => t >= a && t < b); return l.length ? `<h2 style="font-size:15px;margin:16px 0 8px">${g} <span class="mute sm">${l.length} horarios</span></h2><div class="slots">` + l.map(t => `<button data-slot="${t}" class="${t === sel ? 'on' : ''}">${E.hhmm(t)}</button>`).join('') + '</div>' : ''; }).join('');
 }
 function timeline(steps, start) {
   const segs = E.segments(steps, start);
@@ -1044,6 +1065,7 @@ function sheetEar(cr) {
 function vEquipo() {
   if (ui.reglas) return vReglas();
   let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar turnos y bloquear horarios.</p>' + REGLAS_BTN.replace('<span class="cap">Leer</span>', '<span class="cap">Editar</span>').replace('Reglas e higiene, qué traer y servicio de toallón.', 'El texto de reglas e higiene que ven los clientes en su Inicio.');
+  h += `<div class="card"><span class="cap mute">Horarios recomendados</span><div class="mute xs" style="margin:2px 0 8px">Para ahorrar energía la app recomienda primero los horarios pegados a turnos que ya usan el mismo equipo, sin llenarlo. Si el día está vacío, recomienda tus franjas pico:</div><div class="row" style="gap:8px"><label class="f" style="flex:1;margin:0"><input id="picoTxt" value="${esc((S.textos || {}).franjas_pico || PICO_DEF)}" placeholder="9-12, 17-20"></label><button class="btn" id="picoSave" style="width:auto;margin:0;padding:0 18px;min-height:44px">Guardar</button></div></div>`;
   const ph = localStorage.getItem('simviosis-push-host') === '1';
   h += `<div class="card"><div class="row sp"><div><span class="cap mute">Avisos en este dispositivo</span><div style="font-weight:600">Aviso de cada reserva</div><div class="mute xs">${ph ? 'Activado: te llega una notificación cuando un cliente reserva.' : 'Desactivado.'}</div></div><button class="btn ${ph ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ph ? 'pushHostOff' : 'pushHostGo'}">${ph ? 'Desactivar' : 'Activar'}</button></div></div>`;
   h += S.team.map((m, i) => `<div class="bk row sp"><div><b>${esc(m.name || m.email)}</b><div class="mute sm">${esc(m.email)}</div></div>${m.owner ? '<span class="st">Dueño</span>' : `<button class="link" data-rmhost="${esc(m.email)}">Quitar</button>`}</div>`).join('');
@@ -1593,6 +1615,8 @@ document.addEventListener('click', e => {
   if (t.id === 'pushOff') return pushOff();
   if (t.id === 'pushNo') { localStorage.setItem('simviosis-push-no', '1'); return render(); }
   if (t.id === 'reglasGo') { ui.reglas = true; render(); scrollTo(0, 0); return; }
+  if (t.id === 'picoSave') { const v = ($('#picoTxt').value || '').trim(); const old = S.textos; S.textos = { ...(S.textos || {}), franjas_pico: v }; const ok = franjasPico().length; S.textos = old; if (!ok) return toast('Escribilo así: 9-12, 17-20');
+    return act(async () => { await q(sb.from('textos').upsert({ id: 'franjas_pico', contenido: v, actualizado_at: new Date().toISOString() })); S.textos = { ...(S.textos || {}), franjas_pico: v }; }, 'Franjas pico guardadas'); }
   if (t.id === 'reglasSave') { const v = ui.reglasDraft; if (v == null) return; return act(async () => { await q(sb.from('textos').upsert({ id: 'antes_de_venir', contenido: v, actualizado_at: new Date().toISOString() })); ui.reglasDraft = null; }, 'Guardado: los clientes ya ven el texto nuevo'); }
   if (t.id === 'reglasUndo') { ui.reglasDraft = null; return render(true); }
   if (t.id === 'reglasBack') { ui.reglasDraft = null; ui.reglas = false; render(); scrollTo(0, 0); return; }
