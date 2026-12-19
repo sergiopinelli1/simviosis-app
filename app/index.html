@@ -456,7 +456,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.36';
+const BUILD = '1.36.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1148,14 +1148,14 @@ function vCliente(id) {
     const dmy = x => x.split('-').reverse().join('/');
     const dRow = (l, v) => `<div class="hrow" style="padding:7px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span class="cap mute" style="flex:none">${l}</span><span class="sm" style="text-align:right">${v ? esc(v) : '<span class="mute">—</span>'}</span></div>`;
     const conocio = c.found ? (c.found === 'otro' ? 'Otro' + (c.foundOther ? ': ' + c.foundOther : '') : (CONOCIO.find(o => o[0] === c.found) || [c.found, c.found])[1]) : '';
-    h += `<div class="card"><span class="cap mute">Sus datos</span>${c.uid && !c.complete ? '<div class="mute xs">Todavía no completó todos sus datos en la app.</div>' : ''}`
+    if (ui.hostDatos && ui.hostDatos.id === c.id) h += `<div class="card"><div class="row sp"><span class="cap mute">Sus datos</span><span class="cap" style="color:var(--ink)">Editando</span></div>${pfFields(ui.hostDatos, true)}<div class="grid2"><button class="btn" style="margin:0" id="hdSave">Guardar</button><button class="btn ghost" style="margin:0" id="hdNo">Cancelar</button></div></div>`;
+    else h += `<div class="card"><div class="row sp"><span class="cap mute">Sus datos</span><button class="btn line" style="width:auto;margin:0;padding:0 16px;min-height:36px" data-edatos="${c.id}">Editar</button></div>${c.uid && !c.complete ? '<div class="mute xs">Todavía no completó todos sus datos en la app.</div>' : ''}`
       + dRow('Mail', c.email) + dRow('Celular', c.phoneFull) + dRow('Sexo', c.sex ? (c.sex === 'mujer' ? 'Mujer' : 'Hombre') : '')
       + dRow('Nacimiento', c.birth ? dmy(c.birth) + (c.age !== '' ? ' · ' + c.age + ' años' : '') : c.age !== '' ? c.age + ' años' : '')
       + dRow('Objetivo', (c.goals || []).map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', '))
       + dRow('Nos conoció', conocio) + dRow('Términos', c.terms ? 'Aceptados el ' + dmy(c.terms.slice(0, 10)) : '') + dRow('Promociones', c.promos == null ? '' : c.promos ? 'Acepta recibirlas' : 'No quiere recibirlas')
-      + (abs ? dRow('Ausencias', abs + ' sesi' + (abs > 1 ? 'ones' : 'ón')) : '') + (ui.hostDatos && ui.hostDatos.id === c.id ? '' : `<button class="btn line" style="margin-top:12px" data-edatos="${c.id}">Editar sus datos</button>`) + '</div>';
+      + (abs ? dRow('Ausencias', abs + ' sesi' + (abs > 1 ? 'ones' : 'ón')) : '') + '</div>';
     h += consCard(c);
-    if (ui.hostDatos && ui.hostDatos.id === c.id) h += `<div class="card"><span class="cap mute">Editar datos de ${esc(c.full || c.name)}</span>${pfFields(ui.hostDatos, true)}<div class="grid2"><button class="btn" style="margin:0" id="hdSave">Guardar</button><button class="btn ghost" style="margin:0" id="hdNo">Cancelar</button></div></div>`;
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
       h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
