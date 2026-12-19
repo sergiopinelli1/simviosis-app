@@ -258,7 +258,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.23.8';
+const BUILD = '1.24';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -568,6 +568,8 @@ function vReservar() {
       h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + E.PASES.map(card).join('');
     }
     h += offers.map(o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + s.min + '′').join(' → ')}</div></button>`).join('');
+    if (f.tab === 'plan' && c.plan && !f.hostFor) { const crs = myCredits(S.me); /* Sergio 19/12: las libres también en Mi circuito */
+      if (crs.length) h += `<h2 class="cap">Tus sesiones libres de esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo y las que no hiciste de tu bloque. No descuentan sesiones y vencen el domingo.</p><div class="card">` + crs.map(x => `<div class="hrow" style="padding:8px 0;gap:10px"><div class="row" style="gap:10px"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${x.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[x.step.res[0]].color}"></span><div><b>${x.step.label}</b><div class="mute xs">${x.step.min} min · ${x.extra != null ? 'incluida en tu protocolo' : 'de tu bloque'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${x.id}">Reservar</button></div>`).join('') + '</div>'; }
   } else {
     h += `<div class="card"><b>${esc(editing.name)}</b> <span class="mute sm">· ${cname(editing.client)}</span><div class="mute sm">Ahora: ${nice(editing.date)} ${E.hhmm(editing.start)}</div></div>`;
   }
