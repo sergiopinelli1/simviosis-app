@@ -271,7 +271,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.40';
+const BUILD = '1.41';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -385,7 +385,7 @@ function repetible(c) {
 }
 function flowOffer(f) {
   if (f.moveId) { const b = S.bookings.find(x => x.id === f.moveId); return { id: b.offerId, name: b.name, steps: stepsOf(b) }; }
-  if (f.credit) { const c = creditBy(f.credit); if (!c) return null; return { id: 'cr', name: c.step.label + (c.extra != null ? ' · libre de la semana' : ' · libre de tu bloque'), steps: [c.step] }; }
+  if (f.credit) { const c = creditBy(f.credit); if (!c) return null; return { id: 'cr', name: c.step.label + (c.extra != null ? ' · libre de la semana' : ' · libre de tu día'), steps: [c.step] }; }
   const o = f.offer && offerFor(flowCli(), f.offer); if (!o) return null;
   const skip = f.skip || [];
   return { ...o, steps: o.steps.filter((_, i) => !skip.includes(i)), skipped: o.steps.filter((_, i) => skip.includes(i)) };
@@ -587,7 +587,7 @@ function vInicio() {
     const mx = Math.max(...bl.map(b => b.steps.length)), w = mx * 12 + (mx - 1) * 10;
     return bl.map(b => `<div class="row" style="padding:6px 0;gap:12px;align-items:center"><div style="flex:1;min-width:0"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', `class="steps" style="margin:0;width:${w}px;flex:none;justify-content:flex-start"`).replace(/class="l"/g, 'class="l" style="flex:none;width:10px;min-width:10px"')}</div>`).join(''); })() + '</div>'; }
   const cr = myCredits(c.id);
-  if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Vienen con tu protocolo o las guardaste de un bloque. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
+  if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Vienen con tu protocolo o las guardaste de un día de tu protocolo. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
   const ws = S.wait.filter(w => w.client === c.id);
   if (ws.length) h += '<h2 class="cap">Lista de espera</h2>' + ws.map(w => { const ok = waitFree(w); return `<div class="card"><div class="row sp"><b>${esc(w.name)}</b><span class="st ${ok ? 'asistio' : ''}">${ok ? '¡Hay lugar!' : 'Esperando'}</span></div><div class="mute sm">${nice(w.date)}</div>${ok ? `<button class="btn" data-wfree="${w.id}">Reservar ahora</button>` : ''}<button class="link" style="display:block;margin-top:10px" data-wdel="${w.id}">Salir de la lista</button></div>`; }).join('');
   h += pushCard();
@@ -625,7 +625,7 @@ function vReservar() {
   if (f.hostFor) h += `<label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === f.hostFor ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>`;
   if (f.credit) {
     const cc = creditBy(f.credit);
-    h += `<div class="card"><span class="cap mute">${cc.extra != null ? 'Sesión libre incluida en tu protocolo' : 'Terapia libre de tu bloque'}</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${verMin(cc.step)} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
+    h += `<div class="card"><span class="cap mute">${cc.extra != null ? 'Sesión libre incluida en tu protocolo' : 'Terapia libre de tu día'}</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${verMin(cc.step)} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
   } else if (!editing) {
     h += '<div class="tabs">' + (c.plan ? `<button data-tab="plan" class="${f.tab === 'plan' ? 'on' : ''}">${E.CIRCUITOS[c.plan].single ? 'Mi membresía' : 'Mi circuito'}</button>` : '') + `<button data-tab="sueltas" class="${f.tab === 'sueltas' ? 'on' : ''}">Terapia suelta</button></div>`;
     const offers = f.tab === 'plan' && c.plan ? planBlocks(c) : [];
@@ -644,7 +644,7 @@ function vReservar() {
     }
     h += offers.map(o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + verMin(s) + '′').join(' → ')}</div></button>`).join('');
     if (f.tab === 'plan' && c.plan && !f.hostFor) { const crs = myCredits(S.me); /* Sergio 19/12: las libres también en Mi circuito */
-      if (crs.length) h += `<h2 class="cap">Tus sesiones libres de esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo y las que no hiciste de tu bloque. No descuentan sesiones y vencen el domingo.</p><div class="card">` + crs.map(x => `<div class="hrow" style="padding:8px 0;gap:10px"><div class="row" style="gap:10px"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${x.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[x.step.res[0]].color}"></span><div><b>${x.step.label}</b><div class="mute xs">${verMin(x.step)} min · ${x.extra != null ? 'incluida en tu protocolo' : 'de tu bloque'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${x.id}">Reservar</button></div>`).join('') + '</div>'; }
+      if (crs.length) h += `<h2 class="cap">Tus sesiones libres de esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo y las que no hiciste de tu día. No descuentan sesiones y vencen el domingo.</p><div class="card">` + crs.map(x => `<div class="hrow" style="padding:8px 0;gap:10px"><div class="row" style="gap:10px"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${x.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[x.step.res[0]].color}"></span><div><b>${x.step.label}</b><div class="mute xs">${verMin(x.step)} min · ${x.extra != null ? 'incluida en tu protocolo' : 'de tu día'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${x.id}">Reservar</button></div>`).join('') + '</div>'; }
   } else {
     h += `<div class="card"><b>${esc(editing.name)}</b> <span class="mute sm">· ${cname(editing.client)}</span><div class="mute sm">Ahora: ${nice(editing.date)} ${E.hhmm(editing.start)}</div></div>`;
   }
@@ -1109,8 +1109,8 @@ function sheetBk(id) {
 }
 
 function sheetEar(cr) {
-  return `<div class="grab"></div><span class="cap mute">Tus terapias libres</span><h2 style="margin:4px 0 6px">Te quedan ${cr.length} esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo cada semana y las que no hiciste de tu bloque. No descuentan sesiones y vencen el domingo: no se acumulan.</p>`
-    + cr.map(c => `<div class="bk row sp"><div class="row"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${c.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[c.step.res[0]].color}"></span><div><b>${c.step.label}</b><div class="mute xs">${verMin(c.step)} min · ${c.extra != null ? 'incluida en tu protocolo' : 'de tu bloque'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${c.id}">Reservar</button></div>`).join('');
+  return `<div class="grab"></div><span class="cap mute">Tus terapias libres</span><h2 style="margin:4px 0 6px">Te quedan ${cr.length} esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo cada semana y las que no hiciste de tu día. No descuentan sesiones y vencen el domingo: no se acumulan.</p>`
+    + cr.map(c => `<div class="bk row sp"><div class="row"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${c.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[c.step.res[0]].color}"></span><div><b>${c.step.label}</b><div class="mute xs">${verMin(c.step)} min · ${c.extra != null ? 'incluida en tu protocolo' : 'de tu día'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${c.id}">Reservar</button></div>`).join('');
 }
 function vEquipo() {
   if (ui.reglas) return vReglas();
@@ -1254,7 +1254,7 @@ setInterval(() => { const m = ui.tm; if (!m || !m.run) return; const sec = tmSec
 const PLAN_DESC = { longevidad: 'Optimización celular a largo plazo', deporte: 'Recuperación muscular más rápida', 'deporte-base': 'La base de todos los protocolos: sauna, frío, luz y compresión', bienestar: 'Luz roja, calor, oxígeno y frío para sentirte mejor', estetica: 'Piel, inflamación y colágeno', restored: 'Recuperación para deportistas', tissue: 'Reparación de tejidos' };
 function planCards(sel, locked) {
   const lk = locked ? '<span class="cap">🔒 Socios</span>' : '';
-  return CIRC().map(([k, c]) => `<button class="opt ${sel === k ? 'on' : ''} ${locked ? 'lockd' : ''}" data-pick="${k}"><div class="row sp"><b>${PLAN_NAMES[k]}</b>${lk || `<span class="mute xs">${c.blocks.length > 1 ? c.blocks.length + ' bloques · ' : ''}${c.weekly}x semana</span>`}</div><div class="mute xs">${PLAN_DESC[k] || ''}</div>${stepsDots(c.blocks[0].steps)}</button>`).join('')
+  return CIRC().map(([k, c]) => `<button class="opt ${sel === k ? 'on' : ''} ${locked ? 'lockd' : ''}" data-pick="${k}"><div class="row sp"><b>${PLAN_NAMES[k]}</b>${lk || `<span class="mute xs">${c.blocks.length > 1 ? c.blocks.length + ' días · ' : ''}${c.weekly}x semana</span>`}</div><div class="mute xs">${PLAN_DESC[k] || ''}</div>${stepsDots(c.blocks[0].steps)}</button>`).join('')
     + '<h2 class="cap">Membresía por terapia</h2>' + MEMBS().map(([n, l]) => `<div class="opt ${l.some(([k]) => k === sel) ? 'on' : ''} ${locked ? 'lockd' : ''}"><div class="row sp"><b>${n}</b>${lk}</div>${stepsDots(l[0][1].blocks[0].steps)}<div class="freq">${l.map(([k, c]) => `<button data-pick="${k}" class="${sel === k ? 'on' : ''}">${c.weekly}x semana</button>`).join('')}</div></div>`).join('');
 }
 function vElegir() {
