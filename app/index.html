@@ -453,7 +453,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.27.1';
+const BUILD = '1.28';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -615,7 +615,7 @@ function doseData() {
 }
 // Reglas e higiene del lugar (Sergio 18/12): texto que el host edita (tabla textos) y los clientes ven en su Inicio.
 const REGLAS_BTN = `<button class="opt" id="reglasGo" style="margin-top:14px"><div class="row sp"><b>Detalles al venir</b><span class="cap">Leer</span></div><div class="mute xs">Reglas e higiene, qué traer y servicio de toallón.</div></button>`;
-const ANTES_DEF = 'Guatemala 5779, Palermo. Se ingresa únicamente con reserva y turno.\n\n# Higiene\nLas terapias se hacen sin maquillaje ni cremas corporales: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.\nPodés ducharte en el lugar (la ducha está incluida en todos los servicios) o traer productos desmaquillantes.\n\n# Qué traer\nTraje de baño, bikini o conjunto deportivo.\nUn par de ojotas.\n\n# Servicio de toallón\nLas sesiones sueltas y el pass day incluyen toalla o bata.\nLas membresías y protocolos no la incluyen: podés traer la tuya o sumar el toallón.\nToallón por día: $3.500.\nToallón por mes: $40.000 (se abona por mes e incluye todas tus sesiones).\n\n# Cámara hiperbárica\nPodés entrar vestido, sin calzado y sin objetos punzantes: collares, anillos, relojes, hebillas.\nPodés entrar con el celular, otros dispositivos o un libro.\n\n# Importante\nLa primera vez firmás un consentimiento con declaración jurada de que tenés apto médico o electrocardiograma con indicación médica cardiovascular.\nCada terapia tiene un tiempo definido para que haga efecto. En los protocolos no se hacen todas las terapias el mismo día: el estímulo se distribuye en la semana.\nNuestro equipo configura y maneja los equipos. Cuando te familiarices con las terapias, decidís si lo configurás vos o si te seguimos asistiendo.';
+const ANTES_DEF = 'Guatemala 5779, Palermo. Se ingresa únicamente con sesión reservada.\n\n# Higiene\nLas terapias se hacen sin maquillaje ni cremas corporales: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.\nPodés ducharte en el lugar (la ducha está incluida en todos los servicios) o traer productos desmaquillantes.\n\n# Qué traer\nTraje de baño, bikini o conjunto deportivo.\nUn par de ojotas.\n\n# Servicio de toallón\nLas sesiones sueltas y el pass day incluyen toalla o bata.\nLas membresías y protocolos no la incluyen: podés traer la tuya o sumar el toallón.\nToallón por día: $3.500.\nToallón por mes: $40.000 (se abona por mes e incluye todas tus sesiones).\n\n# Cámara hiperbárica\nPodés entrar vestido, sin calzado y sin objetos punzantes: collares, anillos, relojes, hebillas.\nPodés entrar con el celular, otros dispositivos o un libro.\n\n# Importante\nLa primera vez firmás un consentimiento con declaración jurada de que tenés apto médico o electrocardiograma con indicación médica cardiovascular.\nCada terapia tiene un tiempo definido para que haga efecto. En los protocolos no se hacen todas las terapias el mismo día: el estímulo se distribuye en la semana.\nNuestro equipo configura y maneja los equipos. Cuando te familiarices con las terapias, decidís si lo configurás vos o si te seguimos asistiendo.';
 // Formato simple: "# Título" arma una sección; cada otra línea es un punto; lo que va antes del primer título es la bajada.
 function textoHtml(txt) {
   let h = '', intro = [], sec = null; const cierra = () => { if (sec) h += `<h2 class="cap">${esc(sec.t)}</h2><div class="card"><ul class="rul">${sec.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`; };
@@ -639,7 +639,7 @@ function vEvolucion() {
   const ev = doseData(), wk0 = E.weekKey(today()), N = 8, weeks = [];
   for (let i = N - 1; i >= 0; i--) weeks.push(addDays(wk0, -7 * i));
   const mon = today().slice(0, 7), mEv = ev.filter(x => x.date.slice(0, 7) === mon);
-  let h = '<h1>tu evolución</h1><p class="mute sm" style="margin:0">Minutos de cada terapia por semana, de tus turnos y de lo que registrás.</p>';
+  let h = '<h1>tu evolución</h1><p class="mute sm" style="margin:0">Minutos de cada terapia por semana, de tus sesiones y de lo que registrás.</p>';
   if (!ui.allMine) h += '<p class="mute">Cargando…</p>';
   h += `<div class="plan"><div class="k cap">Este mes</div><div class="big">${mEv.reduce((a, x) => a + x.min, 0)}<span style="font-size:18px;opacity:.6"> min</span></div><div class="k">${new Set(mEv.map(x => x.date)).size} días con terapias en ${MESES[+mon.slice(5) - 1]}</div></div>`;
   const rows = EVK.filter(([k]) => ev.some(x => x.k === k));
@@ -709,8 +709,8 @@ function pushCard() {
   const p = ui.push; if (!p || p === 'on' || p === 'no' || localStorage.getItem('simviosis-push-no')) return '';
   const txt = p === 'install' ? 'Para recibirlo en iPhone, agregá la app a la pantalla de inicio: tocá Compartir y después “Agregar a inicio”. Abrila desde ahí y activalo.'
     : p === 'denied' ? 'Los avisos están bloqueados para esta app. Activalos en los ajustes de notificaciones del celular.'
-    : 'Te avisamos el día anterior, a las 18 hs, cuando tenés turno al otro día.';
-  return `<div class="card" style="margin-top:14px"><span class="cap mute">Avisos</span><div style="font-weight:600">Recordatorio de tus turnos</div><div class="mute xs">${txt}</div>${p === 'off' ? '<button class="btn" id="pushGo">Activar avisos</button>' : ''}<button class="link" style="display:block;margin-top:10px" id="pushNo">Ahora no</button></div>`;
+    : 'Te avisamos el día anterior, a las 18 hs, cuando tenés sesión al otro día.';
+  return `<div class="card" style="margin-top:14px"><span class="cap mute">Avisos</span><div style="font-weight:600">Recordatorio de tus sesiones</div><div class="mute xs">${txt}</div>${p === 'off' ? '<button class="btn" id="pushGo">Activar avisos</button>' : ''}<button class="link" style="display:block;margin-top:10px" id="pushNo">Ahora no</button></div>`;
 }
 function vInicio() {
   if (ui.evo) return vEvolucion();
@@ -722,7 +722,7 @@ function vInicio() {
   const pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
   let h = `<div class="row sp"><h1>hola, <span class="acc">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos">${esc(c.name[0])}</button></div><p class="mute sm" style="margin:0">${nice(d)}</p>`;
   if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>`;
-  if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder sacar turnos.</div>`;
+  if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder reservar sesiones.</div>`;
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
   else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés.</div><button class="btn" style="background:#fff;color:#000" data-go="registro">Ir al registro</button></div>
     <h2 class="cap">Hacete socio</h2>${planCards(ui.pick, false)}<button class="btn" id="pickGo" ${ui.pick && ui.pick !== 'sueltas' ? '' : 'disabled'}>Pedir el alta</button>`;
@@ -746,29 +746,29 @@ function vInicio() {
   const ws = S.wait.filter(w => w.client === c.id);
   if (ws.length) h += '<h2 class="cap">Lista de espera</h2>' + ws.map(w => { const ok = waitFree(w); return `<div class="card"><div class="row sp"><b>${esc(w.name)}</b><span class="st ${ok ? 'asistio' : ''}">${ok ? '¡Hay lugar!' : 'Esperando'}</span></div><div class="mute sm">${nice(w.date)}</div>${ok ? `<button class="btn" data-wfree="${w.id}">Reservar ahora</button>` : ''}<button class="link" style="display:block;margin-top:10px" data-wdel="${w.id}">Salir de la lista</button></div>`; }).join('');
   h += pushCard();
-  h += '<h2 class="cap">Próximo turno</h2>';
+  h += '<h2 class="cap">Próxima sesión</h2>';
   if (nx) {
         h += `<div class="card"><div class="row sp"><b>${esc(nx.name)}</b><span class="st">${nice(nx.date)}</span></div><div class="mute sm">${E.hhmm(nx.start)} a ${E.hhmm(nx.end)}</div>${timeline(stepsOf(nx), nx.start)}</div>`;
-  } else h += '<p class="mute">No tenés turnos reservados.</p>';
+  } else h += '<p class="mute">No tenés sesiones reservadas.</p>';
   const rp = repetible(c);
-  if (rp) h += `<button class="opt" id="repetir" style="margin-top:14px"><div class="row sp"><b>Repetir mi último turno</b><span class="cap">${rp.slot != null ? 'Reservar' : 'Elegir hora'}</span></div><div class="mute xs">${esc(rp.name)} · ${nice(rp.date)} ${E.hhmm(rp.start)}${rp.slot != null ? '' : ' (ese horario está ocupado)'}</div></button>`;
-  h += '<button class="btn" data-go="reservar">Reservar turno</button>' + REGLAS_BTN;
+  if (rp) h += `<button class="opt" id="repetir" style="margin-top:14px"><div class="row sp"><b>Repetir mi última sesión</b><span class="cap">${rp.slot != null ? 'Reservar' : 'Elegir hora'}</span></div><div class="mute xs">${esc(rp.name)} · ${nice(rp.date)} ${E.hhmm(rp.start)}${rp.slot != null ? '' : ' (ese horario está ocupado)'}</div></button>`;
+  h += '<button class="btn" data-go="reservar">Reservar sesión</button>' + REGLAS_BTN;
   h += `<button class="opt metal" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
   return h;
 }
 function vReservar() {
   const c = ui.flow?.hostFor ? S.clients.find(x => x.id === ui.flow.hostFor) : me();
-  if (c && c.baja && !ui.flow?.hostFor) return '<h1>reservá tu turno</h1><div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Para volver a reservar, hablá con recepción.</div>';
+  if (c && c.baja && !ui.flow?.hostFor) return '<h1>reservá tu sesión</h1><div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Para volver a reservar, hablá con recepción.</div>';
   if (overdue(c) && !ui.flow?.moveId) {
-    const lock = `<div class="warn" style="margin-top:16px"><b>${ui.flow?.hostFor ? esc(c.name) + ' tiene la membresía vencida' : 'Tu membresía está vencida'} desde el ${nice(c.nextPay)}.</b> ${ui.flow?.hostFor ? 'Habilitalo desde Clientes para poder darle turnos.' : 'No podés reservar hasta que renueves el pago en recepción.'}</div>`;
-    if (!ui.flow?.hostFor) return '<h1>reservá tu turno</h1>' + lock;
-    return `<h1>nuevo turno</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>` + lock + '<button class="btn ghost" id="cancelFlow">Volver</button>';
+    const lock = `<div class="warn" style="margin-top:16px"><b>${ui.flow?.hostFor ? esc(c.name) + ' tiene la membresía vencida' : 'Tu membresía está vencida'} desde el ${nice(c.nextPay)}.</b> ${ui.flow?.hostFor ? 'Habilitalo desde Clientes para poder darle sesiones.' : 'No podés reservar hasta que renueves el pago en recepción.'}</div>`;
+    if (!ui.flow?.hostFor) return '<h1>reservá tu sesión</h1>' + lock;
+    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>` + lock + '<button class="btn ghost" id="cancelFlow">Volver</button>';
   }
   if (ui.flow?.hostFor && c.estado !== 'activo' && !ui.flow.moveId) {
-    return `<h1>nuevo turno</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label><div class="warn"><b>${esc(c.name)} todavía no está habilitado${c.guest ? ' (es invitado)' : ''}.</b> Habilitalo desde su ficha en Clientes para poder darle turnos.</div><button class="btn" data-cli="${c.id}" data-fromflow="1">Ir a su ficha</button><button class="btn ghost" id="cancelFlow">Volver</button>`;
+    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label><div class="warn"><b>${esc(c.name)} todavía no está habilitado${c.guest ? ' (es invitado)' : ''}.</b> Habilitalo desde su ficha en Clientes para poder darle sesiones.</div><button class="btn" data-cli="${c.id}" data-fromflow="1">Ir a su ficha</button><button class="btn ghost" id="cancelFlow">Volver</button>`;
   }
   if (!ui.flow?.hostFor && (c.guest || c.pending)) {
-    return '<h1>reservá tu turno</h1>' + (c.pending
+    return '<h1>reservá tu sesión</h1>' + (c.pending
       ? `<div class="warn" style="margin-top:16px"><b>Tu alta está pendiente.</b> Pediste ${c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]}. Apenas recepción te habilite vas a poder reservar.</div>`
       : `<div class="card"><span class="cap mute">Sos invitado</span><div style="font-weight:600;margin-top:2px">Reservar es para socios de Simviosis</div><div class="mute xs">Elegí un protocolo y te contactamos para darte el alta.</div></div>`)
       + '<h2 class="cap">Protocolos</h2>' + planCards(null, true) + (c.guest ? '<button class="btn" data-go="inicio">Quiero ser socio</button>' : '');
@@ -776,7 +776,7 @@ function vReservar() {
   const f = ui.flow || (ui.flow = { tab: c.plan ? 'plan' : 'sueltas', offer: null, date: null, slot: null });
   if (!f.date) f.date = openDays(14).find(isOpen);
   const editing = f.moveId ? S.bookings.find(b => b.id === f.moveId) : null;
-  let h = `<h1>${editing ? 'cambiar turno' : f.hostFor ? 'nuevo turno' : 'reservá tu turno'}</h1>`;
+  let h = `<h1>${editing ? 'cambiar sesión' : f.hostFor ? 'nueva sesión' : 'reservá tu sesión'}</h1>`;
   if (f.hostFor) h += `<label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === f.hostFor ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>`;
   if (f.credit) {
     const cc = creditBy(f.credit);
@@ -847,16 +847,16 @@ function vTurnos() {
   const mine = S.bookings.filter(b => b.client === c.id).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
   const up = mine.filter(b => b.status === 'reservado' && (b.date > d || (b.date === d && b.start > nowMin()))).reverse();
   const past = mine.filter(b => !up.includes(b));
-  let h = '<h1>mis turnos</h1>';
+  let h = '<h1>mis sesiones</h1>';
   h += '<h2>Próximos</h2>' + (up.length ? up.map(b => {
     const ok = E.canChange(b, now);
     return `<div class="card"><div class="row sp"><b>${esc(b.name)}</b><span class="st">${b.plan ? 'del plan' : 'suelta'}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)}</div>${chips(b.segs)}
     ${ok ? `<div class="grid2"><button class="btn ghost" style="margin:0" data-change="${b.id}">Cambiar</button><button class="btn ghost" style="margin:0" data-cancel="${b.id}">Cancelar</button></div>`
       : `<div class="warn">Faltan menos de ${E.RULES.minChangeHours} h: ya no se puede cambiar ni cancelar. Si no venís, la sesión se descuenta.</div>`}</div>`;
-  }).join('') : '<p class="mute">No tenés turnos reservados.</p>');
+  }).join('') : '<p class="mute">No tenés sesiones reservadas.</p>');
   h += '<h2>Últimos</h2>' + (past.length ? past.slice(0, 5).map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div></div>`).join('') : '<p class="mute">Todavía nada.</p>');
   h += '<button class="link" id="histGo" style="display:block;margin:14px 0 0">Ver historial por mes</button>';
-  h += `<p class="note">Podés cambiar o cancelar hasta ${E.RULES.minChangeHours} horas antes del turno.</p>`;
+  h += `<p class="note">Podés cambiar o cancelar hasta ${E.RULES.minChangeHours} horas antes de la sesión.</p>`;
   h += '<button class="btn ghost" id="logout">Cerrar sesión</button>';
   return h;
 }
@@ -879,7 +879,7 @@ function lanes(date) {
 }
 function vAgenda() {
   const d = ui.hostDay, h0 = E.span(d), hr = E.hours(d);
-  let h = `<div class="row sp"><h1>agenda</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newBk">+ Turno</button></div>`;
+  let h = `<div class="row sp"><h1>agenda</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newBk">+ Sesión</button></div>`;
   if (!localStorage.getItem('simviosis-push-host') && 'serviceWorker' in navigator && 'PushManager' in window) h += `<div class="card"><div class="row sp"><div><b>Avisarme cada reserva</b><div class="mute xs">Te llega una notificación con el detalle cuando un cliente reserva.</div></div><button class="btn" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="pushHostGo">Activar</button></div></div>`;
   h += dayStrip(d, 'hday');
   if (!h0) return h + '<p class="mute">Domingo cerrado.</p>';
@@ -888,7 +888,7 @@ function vAgenda() {
   const openMin = hr.reduce((a, [x, y]) => a + y - x, 0);
   const day = S.bookings.filter(b => b.date === d && b.status !== 'cancelado').sort((a, b) => a.start - b.start);
   const hiperMin = day.reduce((a, b) => a + b.segs.filter(s => s.res.includes('hiper')).reduce((x, s) => x + s.end - s.start, 0), 0);
-  h += `<div class="figs"><div><b>${day.length}</b><span class="xs mute">turnos</span></div><div><b>${new Set(day.map(b => b.client)).size}</b><span class="xs mute">clientes</span></div><div><b>${Math.round(hiperMin * 100 / openMin)}%</b><span class="xs mute">cámara ocupada</span></div></div>`;
+  h += `<div class="figs"><div><b>${day.length}</b><span class="xs mute">sesiones</span></div><div><b>${new Set(day.map(b => b.client)).size}</b><span class="xs mute">clientes</span></div><div><b>${Math.round(hiperMin * 100 / openMin)}%</b><span class="xs mute">cámara ocupada</span></div></div>`;
   const W = (h0[1] - OPEN) * PX;
   const blocks = S.blocks.filter(k => k.date === d);
   h += '<div class="gridwrap"><div class="agenda" style="width:' + (86 + W) + 'px">';
@@ -901,8 +901,8 @@ function vAgenda() {
     h += '</div></div>';
   }
   if (d === today() && nowMin() > OPEN && nowMin() < h0[1]) h += `<div class="ag-now" style="left:${86 + (nowMin() - OPEN) * PX}px"></div>`;
-  h += '</div></div><p class="note">Deslizá la grilla para ver todo el día. Tocá un turno para moverlo, marcarlo o eliminarlo. Gris = centro cerrado (corte del mediodía). Rayado = horario bloqueado.</p>';
-  h += '<h2>Turnos del día</h2>' + (day.length ? day.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${E.hhmm(b.start)}</b> ${esc(cname(b.client))}</span><span class="st ${b.status}">${b.status}</span></div><div class="mute sm">${esc(b.name)} · hasta ${E.hhmm(b.end)}</div>${stepsDots(b.segs)}</button>`).join('') : '<p class="mute">Sin turnos.</p>');
+  h += '</div></div><p class="note">Deslizá la grilla para ver todo el día. Tocá una sesión para moverla, marcarla o eliminarla. Gris = centro cerrado (corte del mediodía). Rayado = horario bloqueado.</p>';
+  h += '<h2>Sesiones del día</h2>' + (day.length ? day.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${E.hhmm(b.start)}</b> ${esc(cname(b.client))}</span><span class="st ${b.status}">${b.status}</span></div><div class="mute sm">${esc(b.name)} · hasta ${E.hhmm(b.end)}</div>${stepsDots(b.segs)}</button>`).join('') : '<p class="mute">Sin sesiones.</p>');
   return h;
 }
 function vBloqueos() {
@@ -916,7 +916,7 @@ function vBloqueos() {
   if (mode === 'dia') {
     const cf = S.bookings.filter(b => b.date === f.date && b.status === 'reservado');
     h += `<label class="f">Motivo<input id="bwhy" value="${esc(f.why)}" placeholder="Feriado, cierre por mantenimiento, evento…"></label>`;
-    if (cf.length) h += `<div class="warn">Ese día hay ${cf.length} turno${cf.length > 1 ? 's' : ''} reservado${cf.length > 1 ? 's' : ''} (${cf.map(b => esc(cname(b.client)) + ' ' + E.hhmm(b.start)).join(', ')}). Cerrar el día no los borra: movelos o eliminalos desde la agenda.</div>`;
+    if (cf.length) h += `<div class="warn">Ese día hay ${cf.length} sesi${cf.length > 1 ? 'ones' : 'ón'} reservada${cf.length > 1 ? 's' : ''} (${cf.map(b => esc(cname(b.client)) + ' ' + E.hhmm(b.start)).join(', ')}). Cerrar el día no los borra: movelos o eliminalos desde la agenda.</div>`;
     const cerrado = S.blocks.find(k => k.date === f.date && k.allDay);
     h += cerrado ? `<button class="btn line" data-unblk="${cerrado.id}">Desbloquear el ${nice(f.date)} (volver a abrir)</button>` : `<button class="btn" id="addDay">Cerrar el ${nice(f.date)}</button>`;
     return h + blockList();
@@ -925,7 +925,7 @@ function vBloqueos() {
   <div class="grid2" style="margin-top:0"><label class="f">Desde<select id="bstart">${times.map(t => `<option value="${t}" ${t === f.start ? 'selected' : ''}>${E.hhmm(t)}</option>`).join('')}</select></label>
   <label class="f">Hasta<select id="bend">${times.map(t => `<option value="${t}" ${t === f.end ? 'selected' : ''}>${E.hhmm(t)}</option>`).join('')}</select></label></div>
   <label class="f">Motivo (opcional)<input id="bwhy" value="${esc(f.why)}" placeholder="Mantenimiento, evento, feriado…"></label>`;
-  if (conflicts.length) h += `<div class="warn">Ya hay ${conflicts.length} turno${conflicts.length > 1 ? 's' : ''} en ese horario (${conflicts.map(b => esc(cname(b.client)) + ' ' + E.hhmm(b.start)).join(', ')}). El bloqueo no los borra: movelos o eliminalos desde la agenda.</div>`;
+  if (conflicts.length) h += `<div class="warn">Ya hay ${conflicts.length} sesi${conflicts.length > 1 ? 'ones' : 'ón'} en ese horario (${conflicts.map(b => esc(cname(b.client)) + ' ' + E.hhmm(b.start)).join(', ')}). El bloqueo no los borra: movelos o eliminalos desde la agenda.</div>`;
   const mismos = S.blocks.filter(k => k.date === f.date && !k.allDay && (f.res === 'all' || k.res === 'all' || k.res === f.res) && k.start < f.end && k.end > f.start);
   if (mismos.length) h += `<div class="warn">Ya hay ${mismos.length > 1 ? 'bloqueos' : 'un bloqueo'} en ese horario: ${mismos.map(k => `${E.hhmm(k.start)} a ${E.hhmm(k.end)} (${k.res === 'all' ? 'todo el centro' : R[k.res].name}) <button class="link" style="color:#E43A22;font-weight:600" data-unblk="${k.id}">Desbloquear</button>`).join(' · ')}</div>`;
   h += `<button class="btn" id="addBlk" ${f.end > f.start ? '' : 'disabled'}>Bloquear ${nice(f.date)} de ${E.hhmm(f.start)} a ${E.hhmm(f.end)}</button>`;
@@ -989,7 +989,7 @@ async function descargarTodo() {
     const conNombre = rows => rows.map(r => { const x = 'cliente_id' in r ? { cliente: nom.get(r.cliente_id) || '', ...r } : { ...r }; if (typeof r.inicio === 'number') { x.hora_inicio = hhmm(r.inicio); x.hora_fin = hhmm(r.fin); } return x; });
     const f = today(), files = TABLAS_COPIA.map(([t]) => [t + '.csv', aCsv(conNombre(datos[t]))]);
     files.push(['copia-completa.json', JSON.stringify({ fecha: new Date().toISOString(), version: BUILD, datos }, null, 1)]);
-    files.push(['LEEME.txt', 'Copia completa de Simviosis del ' + f.split('-').reverse().join('/') + '.\r\nCada archivo .csv es una tabla y se abre con Excel o Numbers: clientes, turnos, pagos, registros (cronómetro), libres, espera, bloqueos, protocolos, ofertas, precios, textos, hosts y recursos.\r\ncopia-completa.json tiene todo junto, para poder restaurar la base si hiciera falta.\r\n\r\nFormato de las planillas: separador punto y coma (;), UTF-8, fechas AAAA-MM-DD, horas en minutos desde las 0 h (inicio/fin) y también como HH:MM (hora_inicio/hora_fin). La columna cliente_id une cada tabla con el id de clientes.csv.\r\n']);
+    files.push(['LEEME.txt', 'Copia completa de Simviosis del ' + f.split('-').reverse().join('/') + '.\r\nCada archivo .csv es una tabla y se abre con Excel o Numbers: clientes, sesiones, pagos, registros (cronómetro), libres, espera, bloqueos, protocolos, ofertas, precios, textos, hosts y recursos.\r\ncopia-completa.json tiene todo junto, para poder restaurar la base si hiciera falta.\r\n\r\nFormato de las planillas: separador punto y coma (;), UTF-8, fechas AAAA-MM-DD, horas en minutos desde las 0 h (inicio/fin) y también como HH:MM (hora_inicio/hora_fin). La columna cliente_id une cada tabla con el id de clientes.csv.\r\n']);
     const a = document.createElement('a'); a.href = URL.createObjectURL(hacerZip(files)); a.download = 'simviosis-copia-' + f + '.zip'; document.body.appendChild(a); a.click(); a.remove();
     toast('Copia descargada');
   } catch (e) { toast('No se pudo armar la copia. Probá de nuevo.'); } finally { ui.bajando = false; }
@@ -1052,7 +1052,7 @@ function descargarNumeros() {
 function descargarClientes() {
   const lab = (arr, v) => (arr.find(o => o[0] === v) || [v, v || ''])[1];
   const estado = c => c.baja ? 'Dado de baja' : overdue(c) ? 'Vencida' : c.guest ? 'Invitado' : c.pending ? 'Pendiente' : c.onb ? 'Nuevo sin habilitar' : c.plan ? 'Activo' : 'Sin protocolo';
-  const head = ['Nombre', 'Mail', 'Celular', 'Sexo', 'Nacimiento', 'Edad', 'Objetivos', 'Cómo nos conoció', 'Estado', 'Protocolo', 'Inicio membresía', 'Vence', 'Baja', 'Turnos (últimos 60 días)', 'Asistió', 'No vino', 'Acepta promociones', 'ID'];
+  const head = ['Nombre', 'Mail', 'Celular', 'Sexo', 'Nacimiento', 'Edad', 'Objetivos', 'Cómo nos conoció', 'Estado', 'Protocolo', 'Inicio membresía', 'Vence', 'Baja', 'Sesiones (últimos 60 días)', 'Asistió', 'No vino', 'Acepta promociones', 'ID'];
   const rows = S.clients.map(c => { const bk = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado'), pl = c.plan || c.rawPlan;
     return [c.full || c.name, c.email || '', c.phoneFull || '', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '', c.birth || '', c.age ?? '', (c.goals || []).map(g => lab(OBJETIVOS, g)).join(', '), c.found === 'otro' ? 'Otro: ' + (c.foundOther || '') : lab(CONOCIO, c.found), estado(c), pl ? (PLAN_NAMES[pl] || pl) : '', c.start || '', c.nextPay || c.rawPay || '', c.bajaAt ? c.bajaAt.slice(0, 10) : '', bk.length, bk.filter(b => b.status === 'asistio').length, bk.filter(b => b.status === 'ausente').length, c.promos == null ? '' : c.promos ? 'Sí' : 'No', c.id]; });
   const csv = '\ufeff' + [head, ...rows].map(r => r.map(v => { v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';')).join('\r\n');
@@ -1091,8 +1091,8 @@ function vClientes() {
     return `<button class="bk ${c.baja || ov ? 'dim' : ''}" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${c.baja ? '<span class="st">Dado de baja</span>' : ov ? '<span class="st ausente">Vencida</span>' : c.plan ? `<span class="sm">${used}/${wkOf(c)} esta semana</span>` : c.pending ? '<span class="st pend">Pendiente</span>' : c.guest ? '<span class="st">Invitado</span>' : `<span class="st">${c.onb ? 'Nuevo · Sin habilitar' : 'Sin protocolo'}</span>`}</div><div class="mute sm">${c.baja ? (c.rawPlan ? (PLAN_NAMES[c.rawPlan] || c.rawPlan) + ' · ' : '') + (c.bajaAt ? 'de baja desde el ' + dmy(c.bajaAt) : 'dado de baja') : c.plan ? PLAN_NAMES[c.plan] + ' · ' + (ov ? 'venció el ' + dmy(c.nextPay) : 'vence el ' + nice(c.nextPay)) : c.pending ? 'Pidió ' + (c.pending === 'sueltas' ? 'terapias sueltas' : PLAN_NAMES[c.pending]) : c.guest ? 'Solo registro de terapias' : (c.onb ? 'Se registró desde la app: tocá para habilitarlo' : 'Solo terapias sueltas')}</div></button>`;
   }).join('');
   const bajas = list.filter(c => c.baja);
-  if (bajas.length) h += `<h2 class="cap">Dados de baja</h2><div class="card">${bajas.map(c => `<div class="hrow" style="padding:8px 0;gap:10px"><button class="link sm" data-cli="${c.id}" style="text-align:left">${esc(c.full || c.name || c.email)}</button><button class="link xs" style="color:#E43A22;white-space:nowrap" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo para borrar' : 'Eliminar del todo'}</button></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Eliminar borra la ficha, sus turnos, registros y pagos, y libera su mail. No se puede deshacer: usalo para cuentas de prueba.</p></div>`;
-  h += `<button class="btn line" id="csvCli">Descargar clientes (planilla para Excel)</button><p class="note">Todos los clientes con sus datos, estado, protocolo, fechas y turnos. Nada se borra: los dados de baja y vencidos también salen.</p><button class="btn line" id="csvTodo" style="margin-top:14px">Descargar todo (copia completa)</button><p class="note">Un .zip con todo: clientes, turnos, pagos, registros de terapias, protocolos, precios y demás, una planilla por cada cosa. Conviene bajarla una vez por semana y guardarla.</p>`;
+  if (bajas.length) h += `<h2 class="cap">Dados de baja</h2><div class="card">${bajas.map(c => `<div class="hrow" style="padding:8px 0;gap:10px"><button class="link sm" data-cli="${c.id}" style="text-align:left">${esc(c.full || c.name || c.email)}</button><button class="link xs" style="color:#E43A22;white-space:nowrap" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo para borrar' : 'Eliminar del todo'}</button></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Eliminar borra la ficha, sus sesiones, registros y pagos, y libera su mail. No se puede deshacer: usalo para cuentas de prueba.</p></div>`;
+  h += `<button class="btn line" id="csvCli">Descargar clientes (planilla para Excel)</button><p class="note">Todos los clientes con sus datos, estado, protocolo, fechas y sesiones. Nada se borra: los dados de baja y vencidos también salen.</p><button class="btn line" id="csvTodo" style="margin-top:14px">Descargar todo (copia completa)</button><p class="note">Un .zip con todo: clientes, sesiones, pagos, registros de terapias, protocolos, precios y demás, una planilla por cada cosa. Conviene bajarla una vez por semana y guardarla.</p>`;
   return h;
 }
 function vCliente(id) {
@@ -1106,8 +1106,8 @@ function vCliente(id) {
   if (!isNew) {
     const abs = S.bookings.filter(b => b.client === c.id && b.status === 'ausente').length;
     if (c.pending) h += `<div class="card"><span class="cap mute">Pidió el alta</span><div style="font-weight:600">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><button class="btn" data-approve="${c.id}">Aprobar y habilitar</button><p class="note">O elegí otro protocolo abajo.</p></div>`;
-    if (c.baja) h += `<div class="warn"><b>Dado de baja${c.bajaAt ? ' el ' + c.bajaAt.slice(0, 10).split('-').reverse().join('/') : ''}.</b> No puede sacar turnos ni usar la app como socio. Su ficha, sus datos y su historial quedan guardados.<button class="btn" data-reactivar="${c.id}">Reactivar</button><button class="link" style="display:block;margin:12px auto 0;color:#E43A22" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo: se borra todo y no se puede deshacer' : 'Eliminar del todo (por ejemplo, una cuenta de prueba)'}</button></div><p class="note">Al reactivarlo vuelve con su protocolo anterior; registrale el pago si está vencido. O elegí otro abajo.</p>`;
-    if (off && !c.pending && !c.baja) h += `<div class="warn"><b>Todavía no está habilitado.</b> Se registró desde la app pero nadie le dio el alta, por eso no se le pueden dar turnos.<button class="btn" data-enable="${c.id}">Habilitar para terapias sueltas</button></div><p class="note">O elegí un protocolo o membresía abajo.</p>`;
+    if (c.baja) h += `<div class="warn"><b>Dado de baja${c.bajaAt ? ' el ' + c.bajaAt.slice(0, 10).split('-').reverse().join('/') : ''}.</b> No puede reservar sesiones ni usar la app como socio. Su ficha, sus datos y su historial quedan guardados.<button class="btn" data-reactivar="${c.id}">Reactivar</button><button class="link" style="display:block;margin:12px auto 0;color:#E43A22" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo: se borra todo y no se puede deshacer' : 'Eliminar del todo (por ejemplo, una cuenta de prueba)'}</button></div><p class="note">Al reactivarlo vuelve con su protocolo anterior; registrale el pago si está vencido. O elegí otro abajo.</p>`;
+    if (off && !c.pending && !c.baja) h += `<div class="warn"><b>Todavía no está habilitado.</b> Se registró desde la app pero nadie le dio el alta, por eso no se le pueden dar sesiones.<button class="btn" data-enable="${c.id}">Habilitar para terapias sueltas</button></div><p class="note">O elegí un protocolo o membresía abajo.</p>`;
     const dmy = x => x.split('-').reverse().join('/');
     const dRow = (l, v) => `<div class="hrow" style="padding:7px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span class="cap mute" style="flex:none">${l}</span><span class="sm" style="text-align:right">${v ? esc(v) : '<span class="mute">—</span>'}</span></div>`;
     const conocio = c.found ? (c.found === 'otro' ? 'Otro' + (c.foundOther ? ': ' + c.foundOther : '') : (CONOCIO.find(o => o[0] === c.found) || [c.found, c.found])[1]) : '';
@@ -1116,7 +1116,7 @@ function vCliente(id) {
       + dRow('Nacimiento', c.birth ? dmy(c.birth) + (c.age !== '' ? ' · ' + c.age + ' años' : '') : c.age !== '' ? c.age + ' años' : '')
       + dRow('Objetivo', (c.goals || []).map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', '))
       + dRow('Nos conoció', conocio) + dRow('Términos', c.terms ? 'Aceptados el ' + dmy(c.terms.slice(0, 10)) : '') + dRow('Promociones', c.promos == null ? '' : c.promos ? 'Acepta recibirlas' : 'No quiere recibirlas')
-      + (abs ? dRow('Ausencias', abs + ' turno' + (abs > 1 ? 's' : '')) : '') + '</div>';
+      + (abs ? dRow('Ausencias', abs + ' sesi' + (abs > 1 ? 'ones' : 'ón')) : '') + '</div>';
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
       h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
@@ -1131,7 +1131,7 @@ function vCliente(id) {
       if (pg.length) h += `<h2 class="cap">Pagos registrados</h2><div class="card">${pg.slice(0, 12).map(x => `<div class="hrow" style="padding:6px 0"><span class="sm">${nice(x.date)} <span class="mute xs">· ${PLAN_NAMES[x.plan] || x.plan || ''}</span></span><span class="row"><b>${plata(x.monto)}</b><button class="link" style="margin-left:12px" data-delpago="${x.id}" aria-label="Borrar pago">✕</button></span></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Si cargaste uno por error, tocá ✕ dos veces.</p></div>`;
     }
   } else {
-    h += '<p class="mute sm" style="margin:0">No hace falta que use la app: queda en la base y le das los turnos vos. Si ponés su mail y algún día entra a la app con ese mail, ya ve su protocolo y sus turnos.</p>';
+    h += '<p class="mute sm" style="margin:0">No hace falta que use la app: queda en la base y le das las sesiones vos. Si ponés su mail y algún día entra a la app con ese mail, ya ve su protocolo y sus sesiones.</p>';
     h += `<label class="f">Nombre completo *<input data-cd="full" value="${esc(c.full)}"></label><label class="f">Mail (opcional)<input data-cd="email" type="email" value="${esc(c.email)}"></label><label class="f">Celular<input data-cd="phone" type="tel" value="${esc(c.phone)}"></label>`;
   }
   h += `<label class="f">Protocolo<select id="cplan">${opts}</select></label>`;
@@ -1144,13 +1144,13 @@ function vCliente(id) {
   if (isNew && c.plan) h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || today()}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label></div>`;
   if (!isNew) {
     const bs = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado').sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
-    h += '<h2 class="cap">Turnos</h2>' + (bs.length ? bs.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>`).join('') : '<p class="mute">Sin turnos.</p>');
-    if (!off) h += '<button class="btn" id="newBkFor">+ Darle un turno</button>';
-    if (c.estado === 'activo' && !ov) h += '<button class="btn line" id="bulkGo">Agendar varias semanas</button><p class="note">Para el cliente que quiere dejar fijos todos los turnos del mes de una vez.</p>';
+    h += '<h2 class="cap">Sesiones</h2>' + (bs.length ? bs.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>`).join('') : '<p class="mute">Sin sesiones.</p>');
+    if (!off) h += '<button class="btn" id="newBkFor">+ Darle una sesión</button>';
+    if (c.estado === 'activo' && !ov) h += '<button class="btn line" id="bulkGo">Agendar varias semanas</button><p class="note">Para el cliente que quiere dejar fijas todas las sesiones del mes de una vez.</p>';
   }
   h += isNew ? '<button class="btn" id="saveCli">Dar de alta</button>' : '';
   h += '<button class="btn ghost" id="backCli">Volver</button>';
-  if (!isNew && !c.baja) h += `<button class="link" style="display:block;margin:18px auto 0;color:#E43A22" data-baja="${c.id}">${ui.confirmBaja === c.id ? 'Tocá de nuevo para darlo de baja (se cancelan sus turnos futuros)' : 'Dar de baja'}</button>`;
+  if (!isNew && !c.baja) h += `<button class="link" style="display:block;margin:18px auto 0;color:#E43A22" data-baja="${c.id}">${ui.confirmBaja === c.id ? 'Tocá de nuevo para darlo de baja (se cancelan sus sesiones futuras)' : 'Dar de baja'}</button>`;
   return h;
 }
 /* ---------- Agendar varias semanas (host) ---------- */
@@ -1199,7 +1199,7 @@ function vAgendar() {
   const pv = b.prev = bulkPlan(b), ok = pv.filter(x => !x.why);
   h += `<h2 class="cap">Vista previa · ${ok.length} de ${pv.length} entran</h2>` + (pv.length ? pv.map(x => `<div class="blok ${x.why ? 'no' : ''}"><span><b>${nice(x.date)}</b> ${E.hhmm(x.at)} · ${esc(x.name)}</span><span>${x.why ? esc(x.why) : '✓'}</span></div>`).join('') : '<p class="mute">No hay fechas en ese rango.</p>');
   if (pv.length > ok.length) h += '<p class="note">Los que no entran no se cargan. Podés cambiar la hora de ese día o darlos de a uno después.</p>';
-  h += `<button class="btn" id="blGo" ${ok.length ? '' : 'disabled'}>Agendar ${ok.length} turno${ok.length === 1 ? '' : 's'}</button><button class="btn ghost" id="blBack">Volver</button>`;
+  h += `<button class="btn" id="blGo" ${ok.length ? '' : 'disabled'}>Agendar ${ok.length} sesi${ok.length === 1 ? 'ón' : 'ones'}</button><button class="btn ghost" id="blBack">Volver</button>`;
   return h;
 }
 /* ---------- Protocolo personal (host) ---------- */
@@ -1213,7 +1213,7 @@ const cicloRow = (st, path) => { const c = st.ciclo; if (!c) return st.k === 'co
 const stepRow = (st, path) => `<div class="edrow ${st.ciclo ? 'conc' : ''}"><select data-ed="${path}:k">${KS.map(([k, l]) => `<option value="${k}" ${st.k === k ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="mins"><button data-edadj="${path}:-1" aria-label="Menos">−</button><b>${st.min}′</b><button data-edadj="${path}:1" aria-label="Más">+</button></div><button class="x" data-eddel="${path}" aria-label="Quitar">×</button></div>` + cicloRow(st, path);
 function vEditor() {
   const e = ui.edit, c = e.prot ? null : S.clients.find(x => x.id === e.cli);
-  let h = e.prot ? `<h1>${esc(PLAN_NAMES[e.prot].toLowerCase())}</h1><p class="mute sm" style="margin:0">Protocolo estándar. Si lo cambiás, lo ven todos los clientes con este protocolo (menos los que tienen uno personalizado). Los turnos ya sacados no cambian.</p>`
+  let h = e.prot ? `<h1>${esc(PLAN_NAMES[e.prot].toLowerCase())}</h1><p class="mute sm" style="margin:0">Protocolo estándar. Si lo cambiás, lo ven todos los clientes con este protocolo (menos los que tienen uno personalizado). Las sesiones ya reservadas no cambian.</p>`
     : `<h1>protocolo de <span class="acc">${esc(c.name.toLowerCase())}</span></h1><p class="mute sm" style="margin:0">Partís de ${esc(PLAN_NAMES[c.plan])}. Cambiá días, terapias y minutos a su medida. ${esc(c.name)} lo ve en la app y reserva con esto.</p>`;
   h += `<div class="card row sp"><div><span class="cap mute">Veces por semana</span><div class="mute xs">Sesiones del plan que puede usar cada semana</div></div><div class="mins"><button data-edwk="-1" aria-label="Menos">−</button><b>${e.perWeek}</b><button data-edwk="1" aria-label="Más">+</button></div></div>`;
   h += e.blocks.map((b, i) => `<div class="card"><div class="row sp"><input class="edname" data-edname="${i}" value="${esc(b.name)}" aria-label="Nombre del día"><button class="link" data-edrmday="${i}" ${e.blocks.length < 2 ? 'disabled' : ''}>Quitar día</button></div>`
@@ -1242,8 +1242,8 @@ function sheetBk(id) {
   <div class="grid2"><button class="btn ${b.status === 'asistio' ? '' : 'ghost'}" style="margin:0" data-mark="asistio">${b.status === 'asistio' ? '✓ ' : ''}Asistió</button><button class="btn ${b.status === 'ausente' ? 'danger' : 'ghost'}" style="margin:0" data-mark="ausente">${b.status === 'ausente' ? '✓ ' : ''}No vino</button></div>
   ${b.status === 'asistio' || b.status === 'ausente' ? '<button class="link" style="display:block;margin:10px auto 0" data-mark="reservado">Me equivoqué: desmarcar</button>' : ''}
   <p class="note">"No vino" mantiene la sesión descontada${b.plan ? ' de su semana' : ''}.</p>
-  <button class="btn" id="moveBk">Mover turno</button>
-  <button class="btn danger" id="delBk">${ui.confirmDel ? 'Tocá de nuevo para eliminar' : 'Eliminar turno'}</button>
+  <button class="btn" id="moveBk">Mover sesión</button>
+  <button class="btn danger" id="delBk">${ui.confirmDel ? 'Tocá de nuevo para eliminar' : 'Eliminar sesión'}</button>
   <p class="note">Eliminar libera el horario y devuelve la sesión al cliente.</p>`;
 }
 
@@ -1253,8 +1253,8 @@ function sheetEar(cr) {
 }
 function vEquipo() {
   if (ui.reglas) return vReglas();
-  let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar turnos y bloquear horarios.</p>' + REGLAS_BTN.replace('<span class="cap">Leer</span>', '<span class="cap">Editar</span>').replace('Reglas e higiene, qué traer y servicio de toallón.', 'El texto de reglas e higiene que ven los clientes en su Inicio.');
-  h += `<div class="card"><span class="cap mute">Horarios recomendados</span><div class="mute xs" style="margin:2px 0 8px">Para ahorrar energía la app recomienda primero los horarios pegados a turnos que ya usan el mismo equipo, sin llenarlo. Si el día está vacío, recomienda tus franjas pico:</div><div class="row" style="gap:8px"><label class="f" style="flex:1;margin:0"><input id="picoTxt" value="${esc((S.textos || {}).franjas_pico || PICO_DEF)}" placeholder="9-12, 17-20"></label><button class="btn" id="picoSave" style="width:auto;margin:0;padding:0 18px;min-height:44px">Guardar</button></div></div>`;
+  let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar sesiones y bloquear horarios.</p>' + REGLAS_BTN.replace('<span class="cap">Leer</span>', '<span class="cap">Editar</span>').replace('Reglas e higiene, qué traer y servicio de toallón.', 'El texto de reglas e higiene que ven los clientes en su Inicio.');
+  h += `<div class="card"><span class="cap mute">Horarios recomendados</span><div class="mute xs" style="margin:2px 0 8px">Para ahorrar energía la app recomienda primero los horarios pegados a sesiones que ya usan el mismo equipo, sin llenarlo. Si el día está vacío, recomienda tus franjas pico:</div><div class="row" style="gap:8px"><label class="f" style="flex:1;margin:0"><input id="picoTxt" value="${esc((S.textos || {}).franjas_pico || PICO_DEF)}" placeholder="9-12, 17-20"></label><button class="btn" id="picoSave" style="width:auto;margin:0;padding:0 18px;min-height:44px">Guardar</button></div></div>`;
   const ph = localStorage.getItem('simviosis-push-host') === '1';
   h += `<div class="card"><div class="row sp"><div><span class="cap mute">Avisos en este dispositivo</span><div style="font-weight:600">Aviso de cada reserva</div><div class="mute xs">${ph ? 'Activado: te llega una notificación cuando un cliente reserva.' : 'Desactivado.'}</div></div><button class="btn ${ph ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ph ? 'pushHostOff' : 'pushHostGo'}">${ph ? 'Desactivar' : 'Activar'}</button></div></div>`;
   h += S.team.map((m, i) => `<div class="bk row sp"><div><b>${esc(m.name || m.email)}</b><div class="mute sm">${esc(m.email)}</div></div>${m.owner ? '<span class="st">Dueño</span>' : `<button class="link" data-rmhost="${esc(m.email)}">Quitar</button>`}</div>`).join('');
@@ -1264,7 +1264,7 @@ function vEquipo() {
 }
 function sheetProfile() {
   const c = me();
-  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${pfFields(c, true)}<button class="btn" id="closeSheet">Guardar</button>${ui.push === 'on' || ui.push === 'off' ? `<div class="row sp" style="margin-top:18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div><b class="sm">Recordatorio de turnos</b><div class="mute xs">${ui.push === 'on' ? 'Activado: te avisamos el día anterior a las 18 hs.' : 'Desactivado.'}</div></div><button class="btn ${ui.push === 'on' ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ui.push === 'on' ? 'pushOff' : 'pushGo'}">${ui.push === 'on' ? 'Desactivar' : 'Activar'}</button></div>` : ''}<button class="btn ghost" id="logout">Cerrar sesión</button>
+  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${pfFields(c, true)}<button class="btn" id="closeSheet">Guardar</button>${ui.push === 'on' || ui.push === 'off' ? `<div class="row sp" style="margin-top:18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div><b class="sm">Recordatorio de sesiones</b><div class="mute xs">${ui.push === 'on' ? 'Activado: te avisamos el día anterior a las 18 hs.' : 'Desactivado.'}</div></div><button class="btn ${ui.push === 'on' ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ui.push === 'on' ? 'pushOff' : 'pushGo'}">${ui.push === 'on' ? 'Desactivar' : 'Activar'}</button></div>` : ''}<button class="btn ghost" id="logout">Cerrar sesión</button>
   <p class="legal"><a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></p>
   <button class="link" style="display:block;margin:14px auto 0;color:#E43A22" id="delAcc">${ui.confirmAcc ? 'Tocá de nuevo para borrar tu cuenta y tus datos' : 'Borrar mi cuenta'}</button>`;
 }
@@ -1331,8 +1331,8 @@ function pfFields(c, show) {
 }
 function vDatos() {
   const c = me();
-  return `<div class="auth">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 1 de ${c.onb ? 2 : 1}</span><h1 class="ah" style="margin-top:6px">completá tus datos</h1><p class="mute sm">Los necesitamos para tus turnos. Todos son obligatorios.</p>${pfFields(c, ui.tried)}
-  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Acepto los <a href="legal/terminos.html" target="_blank">Términos</a> y la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a>, y que Simviosis use mis datos y mi registro de terapias para gestionar mis turnos y los conserve aunque deje de ser socio.</span></label>
+  return `<div class="auth">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 1 de ${c.onb ? 2 : 1}</span><h1 class="ah" style="margin-top:6px">completá tus datos</h1><p class="mute sm">Los necesitamos para tus sesiones. Todos son obligatorios.</p>${pfFields(c, ui.tried)}
+  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Acepto los <a href="legal/terminos.html" target="_blank">Términos</a> y la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a>, y que Simviosis use mis datos y mi registro de terapias para gestionar mis sesiones y los conserve aunque deje de ser socio.</span></label>
   <label class="chk"><input type="checkbox" id="promos" ${ui.promos !== false ? 'checked' : ''}><span>Quiero recibir novedades y promociones de Simviosis por mail o WhatsApp.</span></label>
   <button class="btn" id="pfDone">Empezar</button><button class="btn ghost" id="logout">Salir</button></div>`;
 }
@@ -1521,7 +1521,7 @@ function cruceHtml(seg, filas) {
   const d = (x, f) => x == null ? '<span class="mute">–</span>' : f(x);
   return `<span class="cap mute" style="display:block;margin-top:16px">Cómo le va a cada grupo</span><div class="xtab"><table><tr><th>Grupo</th><th>Clientes</th><th>Socios hoy</th><th>Se hacen socios</th><th>Uso</th><th>Antigüedad</th><th>Se van</th><th>No vino</th></tr>`
     + rows.map(r => `<tr><td>${esc(r.k)}</td><td>${r.n}</td><td>${r.act}</td><td>${pct(r.conv)}</td><td>${d(r.uso, pct)}</td><td>${d(r.ant, x => f1(x) + ' m')}</td><td>${d(r.baja, pct)}</td><td>${d(r.aus, pct)}</td></tr>`).join('')
-    + `</table></div><div class="xlist">${rows.map(r => `<div class="ins"><div class="row sp"><b>${esc(r.k)}</b><span class="mute xs">${r.n} cliente${r.n > 1 ? 's' : ''} · ${r.act} socio${r.act === 1 ? '' : 's'} hoy</span></div><div>${[['Se hacen socios', pct(r.conv)], ['Uso', r.uso == null ? null : pct(r.uso)], ['Antigüedad', r.ant == null ? null : f1(r.ant) + ' m'], ['Se van', r.baja == null ? null : pct(r.baja)], ['No vino', r.aus == null ? null : pct(r.aus)]].filter(x => x[1] != null).map(([l, v]) => `<span class="tag">${l} <b style="color:#000">${v}</b></span>`).join('')}</div></div>`).join('')}</div><p class="mute xs" style="margin:8px 0 0">Incluye a los dados de baja. <b>Se hacen socios</b>: de todos los del grupo, cuántos tuvieron membresía. <b>Uso</b>: sesiones usadas sobre las que pagan (4 semanas). <b>Antigüedad</b>: meses promedio de los socios activos. <b>Se van</b>: de los que fueron socios, cuántos vencieron sin renovar o se dieron de baja. <b>No vino</b>: turnos a los que faltaron (4 semanas).</p>`;
+    + `</table></div><div class="xlist">${rows.map(r => `<div class="ins"><div class="row sp"><b>${esc(r.k)}</b><span class="mute xs">${r.n} cliente${r.n > 1 ? 's' : ''} · ${r.act} socio${r.act === 1 ? '' : 's'} hoy</span></div><div>${[['Se hacen socios', pct(r.conv)], ['Uso', r.uso == null ? null : pct(r.uso)], ['Antigüedad', r.ant == null ? null : f1(r.ant) + ' m'], ['Se van', r.baja == null ? null : pct(r.baja)], ['No vino', r.aus == null ? null : pct(r.aus)]].filter(x => x[1] != null).map(([l, v]) => `<span class="tag">${l} <b style="color:#000">${v}</b></span>`).join('')}</div></div>`).join('')}</div><p class="mute xs" style="margin:8px 0 0">Incluye a los dados de baja. <b>Se hacen socios</b>: de todos los del grupo, cuántos tuvieron membresía. <b>Uso</b>: sesiones usadas sobre las que pagan (4 semanas). <b>Antigüedad</b>: meses promedio de los socios activos. <b>Se van</b>: de los que fueron socios, cuántos vencieron sin renovar o se dieron de baja. <b>No vino</b>: sesiones a las que faltaron (4 semanas).</p>`;
 }
 function embudoHtml() {
   const t = clientesReales(), hoy = today(), d30 = addDays(hoy, -29);
@@ -1542,9 +1542,9 @@ function riesgo(filas) {
     const ult = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado' && b.status !== 'ausente' && b.date <= hoy).map(b => b.date).sort().pop();
     const ref = ult || c.start; if (ref && ref < addDays(hoy, -14)) why.push(ult ? `no viene desde el ${nice(ult)}` : ref < addDays(hoy, -55) ? 'no viene hace más de 2 meses' : 'no vino desde que empezó');
     const fut = S.bookings.some(b => b.client === c.id && b.status !== 'cancelado' && b.date >= hoy);
-    if (c.nextPay && c.nextPay <= addDays(hoy, 7) && (why.length || !fut)) why.push(`vence el ${nice(c.nextPay)}${fut ? '' : ' y no tiene turnos'}`);
+    if (c.nextPay && c.nextPay <= addDays(hoy, 7) && (why.length || !fut)) why.push(`vence el ${nice(c.nextPay)}${fut ? '' : ' y no tiene sesiones'}`);
     const tb = S.bookings.filter(b => b.client === c.id && b.date >= addDays(hoy, -27) && b.date <= hoy && b.status !== 'cancelado'), aus = tb.filter(b => b.status === 'ausente').length;
-    if (aus >= 2 && aus / tb.length >= 0.3) why.push(`faltó ${aus} de ${tb.length} turnos`);
+    if (aus >= 2 && aus / tb.length >= 0.3) why.push(`faltó ${aus} de ${tb.length} sesiones`);
     return { c, why };
   }).filter(x => x.why.length).sort((a, b) => b.why.length - a.why.length);
 }
@@ -1620,7 +1620,7 @@ function facturacionHtml(n) {
   const filas = [['Membresías (pagos registrados)', m30], ['Terapias sueltas', sv.t], ['Pass day', pd.t]], mx = Math.max(1, ...filas.map(f => f[1]));
   h += `<div class="card"><span class="cap mute">Ingresos últimos 30 días</span><div style="font-size:28px;font-weight:600">${plata(tot30)}</div>${tot60 ? `<div class="mute xs">${tot30 >= tot60 ? '▲' : '▼'} ${pct(Math.abs(tot30 / tot60 - 1))} contra los 30 días anteriores (${plata(tot60)})</div>` : ''}`
     + filas.map(([l, v]) => `<div style="padding:6px 0"><div class="row sp sm"><span>${l}</span><b>${plata(v)} <span class="mute xs">${tot30 ? pct(v / tot30) : ''}</span></b></div><div class="meter"><i style="width:${v * 100 / mx}%;background:#000"></i></div></div>`).join('')
-    + `<p class="mute xs" style="margin-bottom:0">Membresías: lo que registraste al cobrar (alta o "Registrar pago"). Sueltas y pass day: turnos a los que vinieron, con el precio de cada uno${sv.sin + pd.sin ? `; ${sv.sin + pd.sin} sin precio cargado no se suman` : ''}.</p></div>`;
+    + `<p class="mute xs" style="margin-bottom:0">Membresías: lo que registraste al cobrar (alta o "Registrar pago"). Sueltas y pass day: sesiones a las que vinieron, con el precio de cada uno${sv.sin + pd.sin ? `; ${sv.sin + pd.sin} sin precio cargado no se suman` : ''}.</p></div>`;
   // Por protocolo.
   const pp = {}; for (const c of act) { const k = c.plan; pp[k] = pp[k] || { n: 0, t: 0 }; pp[k].n++; pp[k].t += precio(k) || 0; }
   const rows = Object.entries(pp).sort((a, b) => b[1].t - a[1].t);
@@ -1639,8 +1639,8 @@ function facturacionHtml(n) {
 function vNumeros() {
   if (ui.precios) return vPrecios();
   const n = numeros(), cl = S.clients;
-  let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada turno.</p><div class="row" style="gap:16px;margin-top:6px;flex-wrap:wrap"><button class="link sm" id="numCsv">Descargar planilla (CSV)</button><button class="link sm" id="numDl">Descargar para imprimir</button></div>`;
-  const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl.filter(c => c.pending || c.onb).length], ['Turnos próx. 7 días', n.prox]];
+  let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada sesión.</p><div class="row" style="gap:16px;margin-top:6px;flex-wrap:wrap"><button class="link sm" id="numCsv">Descargar planilla (CSV)</button><button class="link sm" id="numDl">Descargar para imprimir</button></div>`;
+  const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl.filter(c => c.pending || c.onb).length], ['Sesiones próx. 7 días', n.prox]];
   h += `<div class="ntiles">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div>`;
   // Crecimiento del mes: altas = membresías que empezaron este mes; bajas = vencieron este mes y no renovaron.
   const mes = today().slice(0, 7), altas = cl.filter(c => c.plan && (c.start || '').slice(0, 7) === mes).length, bajas = cl.filter(c => (overdue(c) && c.nextPay.slice(0, 7) === mes) || (c.baja && (c.bajaAt || '').slice(0, 7) === mes)).length, neto = altas - bajas;
@@ -1652,7 +1652,7 @@ function vNumeros() {
   h = h.replace('<h2 class="cap">Este mes', clavesHtml(n) + '<h2 class="cap">Este mes');
   h += facturacionHtml(n) + proyeccionHtml(n) + riesgoHtml(n);
   const fin = () => perfilHtml() + segHtml(n.filas) + embudoHtml();
-  if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con los turnos de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay turnos pasados, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay turnos pasados para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>' + fin();
+  if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con las sesiones de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay sesiones pasadas, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay sesiones pasadas para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>' + fin();
   h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
   const G = [['siempre', 'Vienen siempre', '75 % o más de sus sesiones', '#000'], ['aveces', 'A veces', 'entre 25 y 75 %', '#8a8a90'], ['nunca', 'Casi nunca', 'menos del 25 %', '#d4d4d8']], tot = n.medibles.length;
   h += `<h2 class="cap">¿Cuántos vienen?</h2><div class="card">`;
@@ -1662,13 +1662,13 @@ function vNumeros() {
     if (n.grupos.nunca.length) h += `<p class="mute xs" style="margin:10px 0 4px">Casi no vienen (conviene escribirles antes de que se den de baja):</p>` + n.grupos.nunca.map(f => `<button class="link" style="display:block;padding:4px 0" data-cli="${f.c.id}">${esc(f.c.full || f.c.name)} · ${f.usadas} de ${Math.round(f.incl)}</button>`).join('');
   } else h += '<span class="mute sm">Los socios con menos de una semana de membresía todavía no se cuentan.</span>';
   const nv = n.filas.filter(f => f.nuevo).length; if (nv && tot) h += `<p class="mute xs" style="margin-bottom:0">${nv} socio${nv > 1 ? 's' : ''} con menos de una semana no se cuenta${nv > 1 ? 'n' : ''}.</p>`;
-  h += `<p class="mute xs" style="margin-bottom:0">No vino: ${n.aus} de ${n.vino + n.aus} turnos (${pct(n.aus / Math.max(1, n.vino + n.aus))}).</p></div>`;
+  h += `<p class="mute xs" style="margin-bottom:0">No vino: ${n.aus} de ${n.vino + n.aus} sesiones (${pct(n.aus / Math.max(1, n.vino + n.aus))}).</p></div>`;
   h += `<h2 class="cap">Ocupación de cada equipo</h2><div class="card">` + n.equipos.map(e => `<div style="padding:6px 0"><div class="row sp sm"><span>${e.r.short} <span class="mute xs">· ${e.r.cap} lugar${e.r.cap > 1 ? 'es' : ''}</span></span><b>${pct(e.pct)}</b></div><div class="meter"><i style="width:${Math.min(100, e.pct * 100)}%;background:${e.r.color}"></i></div></div>`).join('')
     + `<p class="mute xs" style="margin-bottom:0">Minutos usados sobre los minutos abiertos de cada equipo, sin contar días cerrados.</p></div>`;
   const fac = n.usadas ? n.incl / n.usadas : 0;
   h += `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card">`
-    + (n.total < 20 ? `<div class="mute sm">Hoy los socios usan ${pct(n.usadas / Math.max(1, n.incl))} de lo que pagan, pero con ${n.total} turno${n.total > 1 ? 's' : ''} todavía es poco para sacar conclusiones.</div>` : fac > 1 ? `<div style="font-size:28px;font-weight:600">${fac.toFixed(1).replace('.', ',')}x</div><div class="mute sm">Como en un gimnasio: los socios usan ${pct(n.usadas / n.incl)} de lo que pagan, así que cada lugar de la agenda alcanza para vender ${fac.toFixed(1).replace('.', ',')} membresías sin que se llene.</div>` : `<div class="mute sm">Hoy los socios usan todas las sesiones que pagan: no hay margen para sobrevender.</div>`)
-    + (n.extra == null ? `<p class="mute sm" style="margin-top:14px">Para estimar cuántos socios más entran hacen falta unos 20 turnos en las últimas 4 semanas (hoy hay ${n.total}). Con pocos datos el número engaña.</p>` : '')
+    + (n.total < 20 ? `<div class="mute sm">Hoy los socios usan ${pct(n.usadas / Math.max(1, n.incl))} de lo que pagan, pero con ${n.total} sesi${n.total > 1 ? 'ones' : 'ón'} todavía es poco para sacar conclusiones.</div>` : fac > 1 ? `<div style="font-size:28px;font-weight:600">${fac.toFixed(1).replace('.', ',')}x</div><div class="mute sm">Como en un gimnasio: los socios usan ${pct(n.usadas / n.incl)} de lo que pagan, así que cada lugar de la agenda alcanza para vender ${fac.toFixed(1).replace('.', ',')} membresías sin que se llene.</div>` : `<div class="mute sm">Hoy los socios usan todas las sesiones que pagan: no hay margen para sobrevender.</div>`)
+    + (n.extra == null ? `<p class="mute sm" style="margin-top:14px">Para estimar cuántos socios más entran hacen falta unas 20 sesiones en las últimas 4 semanas (hoy hay ${n.total}). Con pocos datos el número engaña.</p>` : '')
     + (n.extra === 0 ? `<div style="font-size:22px;font-weight:600;margin-top:14px">${n.cuello.k === 'hiper' ? 'La cámara' : n.cuello.r.short} ya está al ${pct(n.cuello.pct)}</div><div class="mute sm">Es el límite hoy: para sumar socios hace falta abrir más horarios de ${n.cuello.k === 'hiper' ? 'cámara' : n.cuello.r.short.toLowerCase()} o vender membresías que no la usen.</div>` : '')
     + (n.extra ? `<div style="font-size:28px;font-weight:600;margin-top:14px">+${n.extra} socios</div><div class="mute sm">Con el uso de hoy, entran unos ${n.extra} socios más antes de que ${n.cuello.k === 'hiper' ? 'la cámara' : n.cuello.r.short.toLowerCase()} (el equipo más cargado, hoy al ${pct(n.cuello.pct)}) llegue al ${pct(NUM_META)}.</div>` : '')
     + `<p class="mute xs" style="margin-bottom:0">Es una estimación: supone que los socios nuevos usan su membresía igual que los actuales. Dejamos 20 % libre para picos y sueltas.</p></div>`;
@@ -1679,7 +1679,7 @@ function vNumeros() {
   return h + fin();
 }
 /* ---------- render ---------- */
-const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Turnos'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
+const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Sesiones'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
 const VIEWS = { registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, numeros: vNumeros, equipo: vEquipo };
 const vCargando = () => `<div class="auth">${LOGO}<p class="mute" style="text-align:center;margin-top:40px">Cargando…</p></div>`;
 const vSinFicha = () => `<div class="auth">${LOGO}<h1 class="ah">no encontramos tu ficha</h1><p class="mute">Cerrá sesión y volvé a entrar. Si sigue pasando, avisá en recepción.</p><button class="btn" id="logout">Cerrar sesión</button></div>`;
@@ -1724,7 +1724,7 @@ document.addEventListener('click', e => {
   if (t.id === 'ownerGo') return act(async () => { const ok = await q(sb.rpc('soy_el_dueno')); if (!ok) throw new Error('Ya hay un dueño configurado'); S.isHost = false; }, 'Listo: ya tenés el panel de host');
   if (ds.enable) { const c = S.clients.find(x => x.id === ds.enable); return act(() => q(sb.from('clientes').update({ estado: 'activo', protocolo: null }).eq('id', c.id)), c.name + ' habilitado para terapias sueltas'); }
   if (ds.baja) { if (ui.confirmBaja !== ds.baja) { ui.confirmBaja = ds.baja; return render(true); } ui.confirmBaja = null; const id = ds.baja, c = S.clients.find(x => x.id === id), fut = S.bookings.filter(b => b.client === id && b.status === 'reservado' && b.date >= today());
-    return act(async () => { await q(sb.from('clientes').update({ estado: 'baja', baja_at: new Date().toISOString() }).eq('id', id)); for (const b of fut) await q(sb.rpc('cancelar_turno', { p_id: b.id })); }, (c.full || c.name) + ' quedó dado de baja' + (fut.length ? ' y se cancelaron ' + fut.length + ' turno' + (fut.length > 1 ? 's' : '') : '')); }
+    return act(async () => { await q(sb.from('clientes').update({ estado: 'baja', baja_at: new Date().toISOString() }).eq('id', id)); for (const b of fut) await q(sb.rpc('cancelar_turno', { p_id: b.id })); }, (c.full || c.name) + ' quedó dado de baja' + (fut.length ? ' y se cancelaron ' + fut.length + ' sesi' + (fut.length > 1 ? 'ones' : 'ón') : '')); }
   if (ds.borrarcli) { if (ui.confirmBorrar !== ds.borrarcli) { ui.confirmBorrar = ds.borrarcli; return render(true); } const id = ds.borrarcli, c = S.clients.find(x => x.id === id); ui.confirmBorrar = null; ui.cli = null; scrollTo(0, 0);
     return act(() => q(sb.rpc('borrar_cliente', { p_id: id })), (c.full || c.name) + ' eliminado del todo'); }
   if (ds.reactivar) { const c = S.clients.find(x => x.id === ds.reactivar); return act(() => q(sb.from('clientes').update({ estado: 'activo', baja_at: null }).eq('id', c.id)), (c.full || c.name) + ' reactivado'); }
@@ -1787,7 +1787,7 @@ document.addEventListener('click', e => {
     const off = flowOffer(f), who = f.hostFor || S.me;
     if (!f.moveId && overdue(S.clients.find(x => x.id === who))) return toast('Membresía vencida: no se puede reservar');
     const finish = () => { const back = f.host ? 'agenda' : 'turnos'; if (f.host) ui.hostDay = f.date; ui.flow = null; ui.view = back; scrollTo(0, 0); };
-    if (f.moveId) return act(async () => { await q(sb.rpc('mover_turno', { p_id: f.moveId, p_fecha: f.date, p_inicio: f.slot })); finish(); }, 'Turno movido a ' + nice(f.date) + ' ' + E.hhmm(f.slot));
+    if (f.moveId) return act(async () => { await q(sb.rpc('mover_turno', { p_id: f.moveId, p_fecha: f.date, p_inicio: f.slot })); finish(); }, 'Sesión movida a ' + nice(f.date) + ' ' + E.hhmm(f.slot));
     if (f.credit) { const cc = creditBy(f.credit); return act(async () => { await q(sb.rpc('reservar', cc.extra != null ? { p_oferta: 'extra-' + cc.extra, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null } : { p_oferta: null, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_libre: cc.id })); finish(); }, 'Listo: usaste tu ' + cc.step.label.toLowerCase() + ' libre'); }
     const plan = f.tab === 'plan', nsk = plan ? (off.skipped || []).length : 0;
     return act(async () => { await q(sb.rpc('reservar', { p_oferta: f.offer, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_omitir: plan ? (f.skip || []) : [] }));
@@ -1796,11 +1796,11 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'cancelFlow') { const back = f.host ? 'agenda' : 'turnos'; ui.flow = null; ui.view = back; return render(); }
   if (ds.change) { const b = S.bookings.find(x => x.id === ds.change); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, tab: b.plan ? 'plan' : 'sueltas' }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
-  if (ds.cancel) { const b = S.bookings.find(x => x.id === ds.cancel); if (!E.canChange(b, new Date())) return toast('Ya no se puede cancelar'); return act(() => q(sb.rpc('cancelar_turno', { p_id: b.id })), 'Turno cancelado' + (b.plan ? ', la sesión vuelve a tu semana' : '')); }
+  if (ds.cancel) { const b = S.bookings.find(x => x.id === ds.cancel); if (!E.canChange(b, new Date())) return toast('Ya no se puede cancelar'); return act(() => q(sb.rpc('cancelar_turno', { p_id: b.id })), 'Sesión cancelada' + (b.plan ? ', la sesión vuelve a tu semana' : '')); }
   if (ds.hday) { ui.hostDay = ds.hday; return render(); }
   if (ds.bk) { ui.sheet = ds.bk; ui.confirmDel = false; return render(true); }
   if (ds.mark) return act(() => q(sb.rpc('marcar_turno', { p_id: ui.sheet, p_estado: ds.mark })), ds.mark === 'ausente' ? 'Marcado ausente: la sesión queda descontada' : ds.mark === 'asistio' ? 'Asistencia registrada' : 'Marca quitada');
-  if (t.id === 'delBk') { if (!ui.confirmDel) { ui.confirmDel = true; return render(true); } const id = ui.sheet; ui.sheet = null; ui.confirmDel = false; return act(() => q(sb.rpc('eliminar_turno', { p_id: id })), 'Turno eliminado, el horario quedó libre'); }
+  if (t.id === 'delBk') { if (!ui.confirmDel) { ui.confirmDel = true; return render(true); } const id = ui.sheet; ui.sheet = null; ui.confirmDel = false; return act(() => q(sb.rpc('eliminar_turno', { p_id: id })), 'Sesión eliminada, el horario quedó libre'); }
   if (t.id === 'moveBk') { const b = S.bookings.find(x => x.id === ui.sheet); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, host: true }; ui.sheet = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (t.id === 'newBkFor') { const c = S.clients.find(x => x.id === ui.cli); ui.flow = { hostFor: c.id, host: true, tab: c.plan ? 'plan' : 'sueltas', offer: null, date: null, slot: null }; ui.cli = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (t.id === 'newBk') { if (!S.clients.length) return toast('Primero da de alta un cliente'); ui.flow = { hostFor: S.clients[0].id, host: true, tab: S.clients[0].plan ? 'plan' : 'sueltas', offer: null, date: isOpen(ui.hostDay) ? ui.hostDay : null, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
@@ -1808,7 +1808,7 @@ document.addEventListener('click', e => {
   if (t.id === 'addBlk') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: k.res, inicio: k.start, fin: k.end, motivo: why || null })), 'Horario bloqueado'); }
   if (t.id === 'addOpen') { const k = ui.blk, a = k.ab, why = k.why; k.why = ''; return act(() => q(sb.from('aperturas').insert({ fecha: a.date, inicio: a.start, fin: a.end, motivo: why || null })), 'Horario abierto: ya se puede reservar'); }
   if (ds.unopen) { const a = (S.opens || []).find(x => x.id === ds.unopen), n = a ? S.bookings.filter(b => b.date === a.date && b.status === 'reservado' && b.start < a.end && b.end > a.start).length : 0;
-    if (ui.confirmUnopen !== ds.unopen) { ui.confirmUnopen = ds.unopen; return toast(n ? `Hay ${n} turno${n > 1 ? 's' : ''} en ese horario y no se borran. Tocá de nuevo para cerrar` : 'Tocá de nuevo para cerrarlo'); }
+    if (ui.confirmUnopen !== ds.unopen) { ui.confirmUnopen = ds.unopen; return toast(n ? `Hay ${n} sesi${n > 1 ? 'ones' : 'ón'} en ese horario y no se borran. Tocá de nuevo para cerrar` : 'Tocá de nuevo para cerrarlo'); }
     ui.confirmUnopen = null; return act(() => q(sb.from('aperturas').delete().eq('id', ds.unopen)), 'Horario cerrado de nuevo'); }
   if (ds.unblk) return act(() => q(sb.from('bloqueos').delete().eq('id', ds.unblk)), 'Desbloqueado: ya se puede reservar');
   if (ds.cli) { if (ds.fromflow) { ui.flow = null; ui.view = 'clientes'; } ui.cli = ds.cli; render(); scrollTo(0, 0); loadHist(ds.cli); return; }
@@ -1859,7 +1859,7 @@ document.addEventListener('click', e => {
   if (t.id === 'blGo') { const b = ui.bulk, list = (b.prev || []).filter(x => !x.why), fails = [];
     return act(async () => { for (const x of list) { try { await q(sb.rpc('reservar', { p_oferta: x.offer, p_fecha: x.date, p_inicio: x.at, p_cliente: b.cli })); } catch (e) { fails.push(nice(x.date) + ': ' + errMsg(e)); } }
       ui.bulk = null; if (fails.length) setTimeout(() => toast('No entraron ' + fails.length + ': ' + fails.join(' · ')), 2700); },
-      () => 'Listo: ' + (list.length - fails.length) + ' turnos agendados'); }
+      () => 'Listo: ' + (list.length - fails.length) + ' sesiones agendadas'); }
   if (t.id === 'newCli') { ui.cli = 'new'; ui.draft = null; render(); scrollTo(0, 0); return; }
   if (t.id === 'backCli') { ui.cli = null; ui.draft = null; return render(); }
   if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); const em = dr.email.trim().toLowerCase(); if (em && !/^\S+@\S+\.\S+$/.test(em)) return toast('Escribí un mail válido'); if (em && S.clients.some(x => (x.email || '').toLowerCase() === em)) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; const m1 = dr.plan && !dr.guest ? precioAlta(dr.plan) : null; return act(async () => { const [nc] = await q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: em || null, celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null }).select('id')); if (m1 != null && nc) await q(sb.from('pagos').insert({ cliente_id: nc.id, protocolo: dr.plan, monto: m1 })); }, 'Alta lista: ' + dr.full); }

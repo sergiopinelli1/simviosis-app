@@ -1,7 +1,7 @@
 {
   "name": "Simviosis",
   "short_name": "Simviosis",
-  "description": "Turnos, protocolos y registro de terapias de Simviosis.",
+  "description": "Sesiones, protocolos y registro de terapias de Simviosis.",
   "lang": "es-AR",
   "start_url": "./",
   "scope": "./",

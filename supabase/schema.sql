@@ -785,7 +785,7 @@ alter table public.textos enable row level security;
 create policy "textos visibles" on public.textos for select using (auth.uid() is not null);
 create policy "host carga textos" on public.textos for insert with check (es_host());
 create policy "host edita textos" on public.textos for update using (es_host()) with check (es_host());
-insert into public.textos (id, contenido) values ('antes_de_venir', $t$Guatemala 5779, Palermo. Se ingresa únicamente con reserva y turno.
+insert into public.textos (id, contenido) values ('antes_de_venir', $t$Guatemala 5779, Palermo. Se ingresa únicamente con sesión reservada.
 
 # Higiene
 Las terapias se hacen sin maquillaje ni cremas corporales: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.

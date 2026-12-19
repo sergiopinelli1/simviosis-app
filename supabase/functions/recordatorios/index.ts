@@ -86,8 +86,8 @@ Deno.serve(async (req) => {
     const mias = (subs || []).filter((s) => s.cliente_id === t.cliente_id);
     if (!mias.length) { r.sin_avisos++; continue; }
     const payload = JSON.stringify({
-      title: "Mañana tenés turno en Simviosis",
-      body: `${dia} a las ${hora(t.inicio)} hs · ${t.nombre}. Si no podés venir, cancelalo desde la app.`,
+      title: "Mañana tenés sesión en Simviosis",
+      body: `${dia} a las ${hora(t.inicio)} hs · ${t.nombre}. Si no podés venir, cancelala desde la app.`,
       tag: `turno-${t.id}`,
       url: "./",
     });
