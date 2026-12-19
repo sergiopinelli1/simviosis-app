@@ -558,6 +558,8 @@ language sql stable as $$
               else p_vence + 30 * floor((p_fecha - p_vence)::numeric / 30)::int end
 $$;
 
+-- Sergio 19/12: clientes sin cargo (dueño, canje u otro): no se les vence la membresía y no cuentan en Números.
+alter table public.clientes add column if not exists sin_cargo text check (sin_cargo in ('dueno', 'canje', 'empleado', 'otro'));
 create or replace function public.reservar(
   p_oferta text, p_fecha date, p_inicio int,
   p_cliente uuid default null, p_omitir int[] default '{}', p_libre uuid default null
@@ -573,7 +575,7 @@ begin
   select * into c from clientes where id = cid;
   if c.id is null then raise exception 'No encontramos la ficha del cliente'; end if;
   if c.estado <> 'activo' then raise exception 'La cuenta todavía no está habilitada para reservar'; end if;
-  if c.protocolo is not null and c.proximo_pago is not null and c.proximo_pago < ahora_ar()::date then
+  if c.sin_cargo is null and c.protocolo is not null and c.proximo_pago is not null and c.proximo_pago < ahora_ar()::date then
     raise exception 'Membresía vencida: hay que registrar el pago para volver a reservar';
   end if;
   if not v_host and minutos_hasta(p_fecha, p_inicio) < 0 then raise exception 'Ese horario ya pasó'; end if;

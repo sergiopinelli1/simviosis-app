@@ -142,6 +142,15 @@ select registrar_pago((select id from clientes where email = 'ana@test.com'), cu
 reset role; select como('ana@test.com'); set role authenticated;
 select reservar('t-luz', (select lun from dia) + 8, 600);
 
+-- Sin cargo (Sergio 19/12): membresía vencida igual puede reservar
+reset role; select como('sergio@test.com'); set role authenticated;
+update clientes set protocolo = 'm-hiper-1', proximo_pago = ahora_ar()::date - 3, sin_cargo = 'canje' where email = 'c3@test.com';
+select reservar('m-hiper-1-s', (select lun from dia) + 22, 1100, (select id from clientes where email = 'c3@test.com'));
+update clientes set sin_cargo = null where email = 'c3@test.com';
+select falla($$ select reservar('m-hiper-1-s', (select lun from dia) + 23, 1100, (select id from clientes where email = 'c3@test.com')) $$, 'vencida');
+reset role; delete from turnos where cliente_id = (select id from clientes where email = 'c3@test.com');
+update clientes set protocolo = null, proximo_pago = null where email = 'c3@test.com';
+
 -- 12) Membresías por terapia: el límite semanal sale del protocolo; el host agenda por el cliente
 reset role; select como('sergio@test.com'); set role authenticated;
 update clientes set protocolo = 'm-hiper-1', proximo_pago = current_date + 30 where email = 'c1@test.com';
