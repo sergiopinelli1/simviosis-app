@@ -178,7 +178,7 @@ input.bad{border-color:#E43A22!important}
 nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbadge{position:static;margin-left:6px}
 .segrow summary{list-style:none;cursor:pointer;padding:6px 0}.segrow summary::-webkit-details-marker{display:none}.goal.sm2{padding:6px 12px;font-size:13px}
 .bk.dim{opacity:.5}
-.pin{width:104px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;text-align:right;background:#fff}.pin.cap{font-size:10px;text-align:right;padding:0 10px}.regmes{border-bottom:1px solid var(--line)}.regmes summary{list-style:none;cursor:pointer;padding:12px 0}.regmes summary::-webkit-details-marker{display:none}.regmes[open] summary span.mute{opacity:.6}.rul{margin:0;padding-left:18px}.rul li{padding:4px 0;font-size:14px;line-height:1.45}.xlist{margin-top:4px}.xtab{display:none}body.desk .xtab{display:block}body.desk .xlist{display:none}.xtab{overflow-x:auto;margin:8px -4px 0}.xtab table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.xtab th,.xtab td{text-align:right;padding:6px 6px;border-bottom:1px solid var(--line)}.xtab th:first-child,.xtab td:first-child{text-align:left;white-space:normal;min-width:110px}.xtab th{font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.ins{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.ins:last-child{border-bottom:0}.tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:var(--soft);border-radius:8px;padding:2px 7px;margin:2px 4px 0 0}
+.pin{width:104px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;text-align:right;background:#fff}.pin.cap{font-size:10px;text-align:right;padding:0 10px}.regmes{border-bottom:1px solid var(--line)}.regmes summary{list-style:none;cursor:pointer;padding:12px 0}.regmes summary::-webkit-details-marker{display:none}.regmes[open] summary span.mute{opacity:.6}.cicl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:-2px 0 10px;padding:10px 12px;background:#fff;border-radius:14px}.ccl{display:flex;flex-direction:column;gap:2px}.ccl .cap{font-size:10px}.edrow.conc .mins{opacity:.45}.rul{margin:0;padding-left:18px}.rul li{padding:4px 0;font-size:14px;line-height:1.45}.xlist{margin-top:4px}.xtab{display:none}body.desk .xtab{display:block}body.desk .xlist{display:none}.xtab{overflow-x:auto;margin:8px -4px 0}.xtab table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.xtab th,.xtab td{text-align:right;padding:6px 6px;border-bottom:1px solid var(--line)}.xtab th:first-child,.xtab td:first-child{text-align:left;white-space:normal;min-width:110px}.xtab th{font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.ins{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.ins:last-child{border-bottom:0}.tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;background:var(--soft);border-radius:8px;padding:2px 7px;margin:2px 4px 0 0}
 .tblv{margin-top:14px}.tblv table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tblv th,.tblv td{text-align:left;padding:4px;border-bottom:1px solid var(--line)}
 .blrow{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:end;margin-top:10px}.blrow .f{margin:0}.blrow .wide{grid-column:1 / 3}.blrow .x{height:44px;border:0;background:var(--soft);border-radius:50%;font-size:18px}
 .blok{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.blok.no{color:#E43A22}.st.pend{background:#1756E6;color:#fff}
@@ -416,6 +416,9 @@ const nice = s => { const d = E.parse(s); return `${DOW[d.getDay()]} ${d.getDate
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const segColor = sg => sg.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[sg.res[0]].color;
 const stepsDots = steps => '<div class="steps">' + steps.map((s, i) => (i ? '<span class="l"></span>' : '') + `<span class="n" style="background:${s.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[s.res[0]].color}" title="${s.label}"></span>`).join('') + '</div>';
+// Contraste con ciclos (Sergio 19/12): { sauna, crio, n } → total = n × (sauna + crio).
+const cicloTxt = st => st && st.k === 'contraste' && st.ciclo ? `${st.ciclo.n} ciclo${st.ciclo.n > 1 ? 's' : ''} de sauna ${st.ciclo.sauna}′ + crio ${st.ciclo.crio}′` : '';
+const stepTxt = st => st.label + ' ' + st.min + '′' + (cicloTxt(st) ? ` (${cicloTxt(st)})` : '');
 const chips = steps => '<div class="chipline">' + steps.map(s => `<span class="chip"><i style="background:${s.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[s.res[0]].color}"></i>${s.label} ${s.min ?? (s.end - s.start)}′</span>`).join('') + '</div>';
 const total = steps => steps.reduce((a, s) => a + s.min, 0);
 const PLAN_NAMES = Object.fromEntries(Object.entries(E.CIRCUITOS).map(([k, c]) => [k, c.long]));
@@ -434,7 +437,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.18.2';
+const BUILD = '1.19';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -543,7 +546,7 @@ function slotPicker(date, steps, sel, ignoreId) {
 }
 function timeline(steps, start) {
   const segs = E.segments(steps, start);
-  return '<div class="tl">' + segs.map(s => `<div style="--c:${segColor(s)}"><b>${E.hhmm(s.start)}</b> · ${s.label} <span class="mute sm">${s.end - s.start} min · ${s.res.map(r => R[r].short).join(' + ')}</span></div>`).join('') + `<div class="end"><b>${E.hhmm(segs[segs.length - 1].end)}</b> <span class="mute sm">terminás. Cada equipo se libera al terminar tu tramo.</span></div></div>`;
+  return '<div class="tl">' + segs.map((s, i) => `<div style="--c:${segColor(s)}"><b>${E.hhmm(s.start)}</b> · ${s.label} <span class="mute sm">${s.end - s.start} min · ${s.res.map(r => R[r].short).join(' + ')}${cicloTxt(steps[i]) ? ' · ' + cicloTxt(steps[i]) : ''}</span></div>`).join('') + `<div class="end"><b>${E.hhmm(segs[segs.length - 1].end)}</b> <span class="mute sm">terminás. Cada equipo se libera al terminar tu tramo.</span></div></div>`;
 }
 
 /* ---------- CLIENTE ---------- */
@@ -685,7 +688,7 @@ function vInicio() {
     h += `<div class="plan"><div class="k">Sin membresía</div><div style="font-size:20px;font-weight:600;margin-top:2px">Terapias sueltas</div><div class="k" style="margin-top:10px">Reservás cada sesión. Con una membresía tenés sesiones fijas por semana, de un circuito o de una sola terapia.</div></div>
       <button class="opt" data-go="registro" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
   }
-  if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + bl.map(b => `<div class="row sp" style="padding:6px 0"><div><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(st => st.label + ' ' + st.min + '′').join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', 'class="steps" style="margin:0;width:64px"')}</div>`).join('') + '</div>'; }
+  if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + bl.map(b => `<div class="row sp" style="padding:6px 0"><div><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', 'class="steps" style="margin:0;width:64px"')}</div>`).join('') + '</div>'; }
   h += `<button class="opt" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
   const cr = myCredits(c.id);
   if (cr.length) h += `<button class="opt" data-ear="1" style="margin-top:14px"><div class="row sp"><b>Tenés ${cr.length} terapia${cr.length > 1 ? 's' : ''} libre${cr.length > 1 ? 's' : ''}</b><span class="cap">Usar</span></div><div class="mute xs">Vienen con tu protocolo o las guardaste de un bloque. Usalas antes del domingo.</div>${stepsDots(cr.map(x => x.step))}</button>`;
@@ -963,7 +966,7 @@ function vCliente(id) {
   if (!isNew && c.plan) {
     const bl = planBlocks(c), ex = extrasOf(c);
     h += `<div class="card"><div class="row sp"><span class="cap mute">${c.custom || c.perWeek || c.extras ? 'Protocolo personal' : 'Protocolo estándar'} · ${wkOf(c)} por semana</span><button class="link" id="editProt">Personalizar</button></div>`
-      + bl.map(b => `<div style="margin-top:10px"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(st => st.label + ' ' + st.min + '′').join(' → ')}</div></div>`).join('')
+      + bl.map(b => `<div style="margin-top:10px"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>`).join('')
       + (ex.length ? `<div class="mute xs" style="margin-top:10px">Libres por semana: ${ex.map(st => st.label + ' ' + st.min + '′').join(', ')}</div>` : '') + '</div>';
   }
   if (isNew && c.plan) h += `<div class="grid2"><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || today()}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay || addMonth(today())}"></label></div>`;
@@ -1030,7 +1033,12 @@ function vAgendar() {
 /* ---------- Protocolo personal (host) ---------- */
 const KS = [['luz', 'Luz roja'], ['hiper', 'Cámara hiperbárica'], ['sauna', 'Sauna seco'], ['crio', 'Crioterapia'], ['botas', 'Compresión'], ['contraste', 'Contraste']];
 const mkStep = (k, min) => E.STEP[k](Math.max(1, Math.min(180, Math.round(+min) || 1)));
-const stepRow = (st, path) => `<div class="edrow"><select data-ed="${path}:k">${KS.map(([k, l]) => `<option value="${k}" ${st.k === k ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="mins"><button data-edadj="${path}:-1" aria-label="Menos">−</button><b>${st.min}′</b><button data-edadj="${path}:1" aria-label="Más">+</button></div><button class="x" data-eddel="${path}" aria-label="Quitar">×</button></div>`;
+const CICLO_LIM = { sauna: [1, 30], crio: [1, 15], n: [1, 10] };
+const conCiclo = (st, cl) => { const c = { ...cl }; for (const f in CICLO_LIM) c[f] = Math.max(CICLO_LIM[f][0], Math.min(CICLO_LIM[f][1], c[f])); return { ...mkStep('contraste', c.n * (c.sauna + c.crio)), ciclo: c }; };
+const cicloRow = (st, path) => { const c = st.ciclo; if (!c) return st.k === 'contraste' ? `<button class="link xs" data-edciclo="${path}" style="margin:0 0 8px">Detallar sauna, crio y ciclos</button>` : '';
+  const adj = (f, l, u) => `<div class="ccl"><span class="cap mute">${l}</span><div class="mins"><button data-edcadj="${path}:${f}:-1" aria-label="Menos">−</button><b>${c[f]}${u}</b><button data-edcadj="${path}:${f}:1" aria-label="Más">+</button></div></div>`;
+  return `<div class="cicl">${adj('sauna', 'Sauna', '′')}${adj('crio', 'Crio', '′')}${adj('n', 'Ciclos', '')}<button class="link xs" data-edciclo="${path}:off">Sin detalle</button></div>`; };
+const stepRow = (st, path) => `<div class="edrow ${st.ciclo ? 'conc' : ''}"><select data-ed="${path}:k">${KS.map(([k, l]) => `<option value="${k}" ${st.k === k ? 'selected' : ''}>${l}</option>`).join('')}</select><div class="mins"><button data-edadj="${path}:-1" aria-label="Menos">−</button><b>${st.min}′</b><button data-edadj="${path}:1" aria-label="Más">+</button></div><button class="x" data-eddel="${path}" aria-label="Quitar">×</button></div>` + cicloRow(st, path);
 function vEditor() {
   const e = ui.edit, c = e.prot ? null : S.clients.find(x => x.id === e.cli);
   let h = e.prot ? `<h1>${esc(PLAN_NAMES[e.prot].toLowerCase())}</h1><p class="mute sm" style="margin:0">Protocolo estándar. Si lo cambiás, lo ven todos los clientes con este protocolo (menos los que tienen uno personalizado). Los turnos ya sacados no cambian.</p>`
@@ -1621,7 +1629,9 @@ document.addEventListener('click', e => {
   if (t.id === 'protBack') { ui.protList = false; return render(); }
   if (ds.editstd) { const k = ds.editstd, cc = E.CIRCUITOS[k]; ui.edit = { prot: k, perWeek: cc.weekly, blocks: cc.blocks.map(b => ({ name: b.name, steps: b.steps.map(st => mkStep(st.k, st.min)) })), extras: (cc.extras || []).map(st => mkStep(st.k, st.min)) }; render(); scrollTo(0, 0); return; }
   if (ds.edwk) { const e = ui.edit; e.perWeek = Math.max(1, Math.min(7, e.perWeek + +ds.edwk)); return render(true); }
-  if (ds.edadj) { const [path, d] = ds.edadj.split(':'), l = edList(path), j = edIdx(path), st = l[j], step = st.min < 10 ? 1 : 5; l[j] = mkStep(st.k, +d > 0 ? (st.min < 10 ? st.min + 1 : st.min + 5) : (st.min <= 10 ? st.min - 1 : st.min - 5)); return render(true); }
+  if (ds.edciclo) { const [path, off] = ds.edciclo.split(':'), l = edList(path), j = edIdx(path); l[j] = off ? mkStep('contraste', l[j].min) : conCiclo(l[j], { sauna: 10, crio: 2, n: 2 }); return render(true); }
+  if (ds.edcadj) { const [path, f, d] = ds.edcadj.split(':'), l = edList(path), j = edIdx(path), c = { ...l[j].ciclo }; c[f] += +d; l[j] = conCiclo(l[j], c); return render(true); }
+  if (ds.edadj) { const [path, d] = ds.edadj.split(':'), l = edList(path), j = edIdx(path), st = l[j]; if (st.ciclo) return toast('Cambiá los minutos de sauna, crio o los ciclos'); const step = st.min < 10 ? 1 : 5; l[j] = mkStep(st.k, +d > 0 ? (st.min < 10 ? st.min + 1 : st.min + 5) : (st.min <= 10 ? st.min - 1 : st.min - 5)); return render(true); }
   if (ds.eddel) { const l = edList(ds.eddel), j = edIdx(ds.eddel); if (ds.eddel !== 'x' && !ds.eddel.startsWith('x.') && l.length < 2) return toast('Cada día necesita al menos una terapia'); l.splice(j, 1); return render(true); }
   if (ds.edadd) { edList(ds.edadd).push(mkStep('sauna', 20)); return render(true); }
   if (ds.edrmday) { ui.edit.blocks.splice(+ds.edrmday, 1); return render(true); }
