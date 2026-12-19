@@ -434,7 +434,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.17.2';
+const BUILD = '1.18';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -473,11 +473,12 @@ async function load() {
     q(sb.from('espera').select('*').gte('fecha', t).order('fecha')).catch(() => []) ]);
   const mine = cl.find(c => c.user_id === user.id);
   const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*').like('id', 'toallon-%')).catch(() => []), []];
+  const tx = await q(sb.from('textos').select('id, contenido')).catch(() => []);
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
   const firstHost = isHost && !S.isHost;
   Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, hasHosts, loaded: true,
-    me: mine ? mine.id : null, clients: cl.map(mapCli), bookings: bk.map(mapBk),
+    me: mine ? mine.id : null, clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
     prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
@@ -558,16 +559,27 @@ function doseData() {
   for (const x of S.log.filter(x => x.client === c.id)) ev.push({ k: x.k, date: x.date, min: Math.round(x.secs / 60) });
   return ev;
 }
-// Reglas e higiene del lugar (Sergio 18/12). El único precio que ve el cliente es el del toallón.
+// Reglas e higiene del lugar (Sergio 18/12): texto que el host edita (tabla textos) y los clientes ven en su Inicio.
 const REGLAS_BTN = `<button class="opt" id="reglasGo" style="margin-top:14px"><div class="row sp"><b>Antes de venir</b><span class="cap">Leer</span></div><div class="mute xs">Reglas e higiene, qué traer y servicio de toallón.</div></button>`;
+const ANTES_DEF = 'Guatemala 5779, Palermo. Se ingresa únicamente con reserva y turno.\n\n# Higiene\nLas terapias se hacen sin maquillaje ni cremas corporales: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.\nPodés ducharte en el lugar (la ducha está incluida en todos los servicios) o traer productos desmaquillantes.\n\n# Qué traer\nTraje de baño, bikini o conjunto deportivo.\nUn par de ojotas.\n\n# Servicio de toallón\nLas sesiones sueltas y el pass day incluyen toalla o bata.\nLas membresías y protocolos no la incluyen: podés traer la tuya o sumar el toallón.\nToallón por día: $3.500.\nToallón por mes: $40.000 (se abona por mes e incluye todas tus sesiones).\n\n# Cámara hiperbárica\nPodés entrar vestido, sin calzado y sin objetos punzantes: collares, anillos, relojes, hebillas.\nPodés entrar con el celular, otros dispositivos o un libro.\n\n# Importante\nLa primera vez firmás un consentimiento con declaración jurada de que tenés apto médico o electrocardiograma con indicación médica cardiovascular.\nCada terapia tiene un tiempo definido para que haga efecto. En los protocolos no se hacen todas las terapias el mismo día: el estímulo se distribuye en la semana.\nNuestro equipo configura y maneja los equipos. Cuando te familiarices con las terapias, decidís si lo configurás vos o si te seguimos asistiendo.';
+// Formato simple: "# Título" arma una sección; cada otra línea es un punto; lo que va antes del primer título es la bajada.
+function textoHtml(txt) {
+  let h = '', intro = [], sec = null; const cierra = () => { if (sec) h += `<h2 class="cap">${esc(sec.t)}</h2><div class="card"><ul class="rul">${sec.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`; };
+  for (const raw of String(txt || '').split('\n')) { const l = raw.trim(); if (!l) continue;
+    if (l.startsWith('#')) { cierra(); sec = { t: l.replace(/^#+\s*/, ''), l: [] }; } else if (sec) sec.l.push(l.replace(/^[-•*]\s*/, '')); else intro.push(l); }
+  cierra();
+  return (intro.length ? `<p class="mute sm" style="margin-top:0">${intro.map(esc).join('<br>')}</p>` : '') + h;
+}
 function vReglas() {
-  const td = precio('toallon-dia') ?? 3500, tm = precio('toallon-mes') ?? 40000, li = l => `<ul class="rul">${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
-  return `<button class="link" id="reglasBack">← ${S.role === 'host' ? 'Equipo' : 'Inicio'}</button><h1>antes de venir</h1><p class="mute sm" style="margin-top:0">Guatemala 5779, Palermo. Se ingresa únicamente con reserva y turno.</p>
-    <h2 class="cap">Higiene</h2><div class="card">${li(['Las terapias se hacen <b>sin maquillaje ni cremas corporales</b>: en algunas por higiene y en otras por la efectividad de la terapia y el cuidado del cuerpo.', 'Podés ducharte en el lugar (la ducha está incluida en todos los servicios) o traer productos desmaquillantes.'])}</div>
-    <h2 class="cap">Qué traer</h2><div class="card">${li(['Traje de baño, bikini o conjunto deportivo.', 'Un par de ojotas.'])}</div>
-    <h2 class="cap">Servicio de toallón</h2><div class="card">${li(['Las sesiones sueltas y el pass day incluyen toalla o bata.', 'Las membresías y protocolos no la incluyen: podés traer la tuya o sumar el toallón.'])}<div class="ntiles" style="margin-top:6px"><div class="ntile"><span class="cap mute">Por día</span><b style="font-size:22px">${plata(td)}</b></div><div class="ntile"><span class="cap mute">Por mes</span><b style="font-size:22px">${plata(tm)}</b><span class="mute xs">se abona por mes e incluye todas tus sesiones</span></div></div></div>
-    <h2 class="cap">Cámara hiperbárica</h2><div class="card">${li(['Podés entrar vestido, <b>sin calzado</b> y sin objetos punzantes: collares, anillos, relojes, hebillas.', 'Podés entrar con el celular, otros dispositivos o un libro.'])}</div>
-    <h2 class="cap">Importante</h2><div class="card">${li(['La primera vez firmás un consentimiento con declaración jurada de que tenés apto médico o electrocardiograma con indicación médica cardiovascular.', 'Cada terapia tiene un tiempo definido para que haga efecto. En los protocolos no se hacen todas las terapias el mismo día: el estímulo se distribuye en la semana.', 'Nuestro equipo configura y maneja los equipos. Cuando te familiarices con las terapias, decidís si lo configurás vos o si te seguimos asistiendo.'])}</div>`;
+  const txt = (S.textos || {}).antes_de_venir ?? ANTES_DEF, host = S.role === 'host';
+  let h = `<button class="link" id="reglasBack">← ${host ? 'Equipo' : 'Inicio'}</button><h1>antes de venir</h1>`;
+  if (!host) return h + textoHtml(txt);
+  const dr = ui.reglasDraft ?? txt;
+  h += `<p class="mute sm" style="margin-top:0">Esto ven los clientes con el botón "Antes de venir" de su Inicio. Escribí cada punto en una línea. Para un título nuevo, empezá la línea con <b>#</b> (por ejemplo: # Qué traer).</p>
+    <textarea id="reglasTxt" rows="18" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:12px;font:inherit;font-size:14px;line-height:1.45">${esc(dr)}</textarea>
+    <button class="btn" id="reglasSave" ${dr === txt ? 'disabled' : ''}>Guardar</button>${dr !== txt ? '<button class="btn line" id="reglasUndo">Descartar cambios</button>' : ''}
+    <h2 class="cap" style="margin-top:28px">Así lo ve el cliente</h2><div style="border:1px dashed var(--line);border-radius:18px;padding:4px 14px 10px">${textoHtml(dr)}</div>`;
+  return h;
 }
 function vEvolucion() {
   const ev = doseData(), wk0 = E.weekKey(today()), N = 8, weeks = [];
@@ -1057,7 +1069,7 @@ function sheetEar(cr) {
 }
 function vEquipo() {
   if (ui.reglas) return vReglas();
-  let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar turnos y bloquear horarios.</p>' + REGLAS_BTN.replace('Reglas e higiene, qué traer y servicio de toallón.', 'Reglas e higiene que ven los clientes en su Inicio.');
+  let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar turnos y bloquear horarios.</p>' + REGLAS_BTN.replace('<span class="cap">Leer</span>', '<span class="cap">Editar</span>').replace('Reglas e higiene, qué traer y servicio de toallón.', 'El texto de reglas e higiene que ven los clientes en su Inicio.');
   const ph = localStorage.getItem('simviosis-push-host') === '1';
   h += `<div class="card"><div class="row sp"><div><span class="cap mute">Avisos en este dispositivo</span><div style="font-weight:600">Aviso de cada reserva</div><div class="mute xs">${ph ? 'Activado: te llega una notificación cuando un cliente reserva.' : 'Desactivado.'}</div></div><button class="btn ${ph ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ph ? 'pushHostOff' : 'pushHostGo'}">${ph ? 'Desactivar' : 'Activar'}</button></div></div>`;
   h += S.team.map((m, i) => `<div class="bk row sp"><div><b>${esc(m.name || m.email)}</b><div class="mute sm">${esc(m.email)}</div></div>${m.owner ? '<span class="st">Dueño</span>' : `<button class="link" data-rmhost="${esc(m.email)}">Quitar</button>`}</div>`).join('');
@@ -1595,7 +1607,9 @@ document.addEventListener('click', e => {
   if (t.id === 'pushOff') return pushOff();
   if (t.id === 'pushNo') { localStorage.setItem('simviosis-push-no', '1'); return render(); }
   if (t.id === 'reglasGo') { ui.reglas = true; render(); scrollTo(0, 0); return; }
-  if (t.id === 'reglasBack') { ui.reglas = false; render(); scrollTo(0, 0); return; }
+  if (t.id === 'reglasSave') { const v = ui.reglasDraft; if (v == null) return; return act(async () => { await q(sb.from('textos').upsert({ id: 'antes_de_venir', contenido: v, actualizado_at: new Date().toISOString() })); ui.reglasDraft = null; }, 'Guardado: los clientes ya ven el texto nuevo'); }
+  if (t.id === 'reglasUndo') { ui.reglasDraft = null; return render(true); }
+  if (t.id === 'reglasBack') { ui.reglasDraft = null; ui.reglas = false; render(); scrollTo(0, 0); return; }
   if (t.id === 'evoGo') { ui.evo = true; if (!ui.allMine) loadMine(); render(); scrollTo(0, 0); return; }
   if (t.id === 'evoBack') { ui.evo = false; render(); scrollTo(0, 0); return; }
   if (t.id === 'histGo') { ui.histOn = true; ui.allMine = null; render(); scrollTo(0, 0); loadMine(); return; }
@@ -1635,6 +1649,7 @@ document.addEventListener('click', e => {
   if (ds.precio) { ui.precios = true; render(); return scrollTo(0, 0); }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'reglasTxt') return render(true);
   if (e.target.dataset.pid) { const id = e.target.dataset.pid, f = e.target.dataset.pf2, v = e.target.value === '' ? null : Math.max(0, Math.round(+e.target.value)); S.prices = S.prices || {}; const cur = S.prices[id] || { monto: null, promo: null }; cur[f] = v; S.prices[id] = cur;
     return act(() => q(sb.from('precios').upsert({ id, monto: cur.monto, promo: cur.promo, actualizado_at: new Date().toISOString() })), 'Precio guardado'); }
   const id = e.target.id; let v = e.target.value;
@@ -1660,7 +1675,7 @@ document.addEventListener('change', e => {
   if (id === 'bstart') { ui.blk.start = +v; if (ui.blk.end <= ui.blk.start) ui.blk.end = Math.min(1320, ui.blk.start + 60); return render(true); }
   if (id === 'bend') { ui.blk.end = +v; return render(true); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
+document.addEventListener('input', e => { if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { me()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 if (sb) {
   const authErr = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get('error_description');
