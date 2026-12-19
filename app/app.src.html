@@ -253,7 +253,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.22';
+const BUILD = '1.22.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1066,7 +1066,7 @@ let PROV = null;
 const proveedores = async () => { if (PROV) return PROV; try { const r = await fetch(CFG.supabaseUrl + '/auth/v1/settings', { headers: { apikey: CFG.supabaseKey } }); PROV = (await r.json()).external || null; } catch { PROV = null; } return PROV; };
 const SEXOS = [['hombre', 'Hombre'], ['mujer', 'Mujer']];
 const OBJETIVOS = [['bienestar', 'Bienestar'], ['longevidad', 'Longevidad'], ['estetica', 'Estética'], ['deporte', 'Rendimiento deportivo'], ['dolores', 'Dolores / lesiones'], ['cirugia', 'Cirugía'], ['competicion', 'Competición puntual']];
-const CONOCIO = [['recomendacion', 'Me lo recomendaron'], ['publicacion_instagram', 'Publicación en Instagram'], ['instagram', 'Vi a una persona que sigo en Instagram'], ['ia', 'Le pregunté a la IA'], ['google', 'Búsqueda en Google'], ['local', 'Pasé por el local'], ['profesional', 'Médico / profesional'], ['anuncio_instagram', 'Anuncio de Instagram'], ['anuncio_facebook', 'Anuncio de Facebook'], ['anuncio_google', 'Anuncio de Google'], ['otro', 'Otro']];
+const CONOCIO = [['recomendacion', 'Me lo recomendaron'], ['publicacion_instagram', 'Publicación en Instagram'], ['instagram', 'Vi a una persona que sigo en Instagram'], ['ia', 'Consulta en inteligencia artificial'], ['google', 'Búsqueda en Google'], ['local', 'Pasé por el local'], ['profesional', 'Médico / profesional'], ['anuncio_instagram', 'Anuncio de Instagram'], ['anuncio_facebook', 'Anuncio de Facebook'], ['anuncio_google', 'Anuncio de Google'], ['otro', 'Otro']];
 const PAISES = [['+54', 'AR'], ['+598', 'UY'], ['+55', 'BR'], ['+56', 'CL'], ['+595', 'PY'], ['+591', 'BO'], ['+51', 'PE'], ['+57', 'CO'], ['+58', 'VE'], ['+593', 'EC'], ['+52', 'MX'], ['+1', 'US'], ['+34', 'ES'], ['+39', 'IT'], ['+33', 'FR'], ['+49', 'DE'], ['+44', 'UK'], ['+972', 'IL']];
 // Celular guardado como "+54 11 5555 5555": separa el código de país (por defecto +54).
 function splitTel(t) { t = String(t || '').trim(); if (t.startsWith('+')) { const m = PAISES.map(x => x[0]).sort((a, b) => b.length - a.length).find(cc => t.replace(/\s/g, '').startsWith(cc)); if (m) { let rest = t.slice(1); let n = m.length - 1; let i = 0; while (n > 0 && i < rest.length) { if (/\d/.test(rest[i])) n--; i++; } return { cc: m, phone: rest.slice(i).trim() }; } } return { cc: '+54', phone: t }; }
