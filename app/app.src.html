@@ -267,7 +267,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.35';
+const BUILD = '1.36';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -965,6 +965,7 @@ function vCliente(id) {
       + dRow('Objetivo', (c.goals || []).map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', '))
       + dRow('Nos conoció', conocio) + dRow('Términos', c.terms ? 'Aceptados el ' + dmy(c.terms.slice(0, 10)) : '') + dRow('Promociones', c.promos == null ? '' : c.promos ? 'Acepta recibirlas' : 'No quiere recibirlas')
       + (abs ? dRow('Ausencias', abs + ' sesi' + (abs > 1 ? 'ones' : 'ón')) : '') + (ui.hostDatos && ui.hostDatos.id === c.id ? '' : `<button class="btn line" style="margin-top:12px" data-edatos="${c.id}">Editar sus datos</button>`) + '</div>';
+    h += consCard(c);
     if (ui.hostDatos && ui.hostDatos.id === c.id) h += `<div class="card"><span class="cap mute">Editar datos de ${esc(c.full || c.name)}</span>${pfFields(ui.hostDatos, true)}<div class="grid2"><button class="btn" style="margin:0" id="hdSave">Guardar</button><button class="btn ghost" style="margin:0" id="hdNo">Cancelar</button></div></div>`;
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
@@ -1339,6 +1340,27 @@ const delBtn = (kind, id) => ui.askDel === kind + ':' + id
   ? `<button class="btn danger" style="flex:none;width:auto;margin:0;padding:0 14px;min-height:40px" data-delok="${kind}:${id}">Confirmar</button>`
   : `<button class="link" style="flex:none;color:#E43A22;padding:10px 4px" data-delask="${kind}:${id}">Eliminar</button>`;
 const delConfirm = (kind, id) => ui.askDel === kind + ':' + id ? `<div style="text-align:right;margin:0 0 8px"><button class="link sm" data-delno="1">Cancelar</button></div>` : '';
+/* Sergio 19/12: consentimiento escaneado en la ficha (Storage privado 'consentimientos', solo hosts) */
+const CONS = 'consentimientos';
+async function loadCons(cid) {
+  ui.cons = ui.cons || {}; if (ui.consLoading === cid) return; ui.consLoading = cid;
+  try {
+    const { data, error } = await sb.storage.from(CONS).list(cid, { sortBy: { column: 'created_at', order: 'desc' } }); if (error) throw error;
+    const files = (data || []).filter(f => f.name && !f.name.startsWith('.'));
+    const urls = files.length ? (await sb.storage.from(CONS).createSignedUrls(files.map(f => cid + '/' + f.name), 3600)).data || [] : [];
+    ui.cons[cid] = files.map((f, i) => ({ path: cid + '/' + f.name, name: f.name.replace(/^\d+-/, ''), at: (f.created_at || '').slice(0, 10), url: (urls[i] || {}).signedUrl || '' }));
+  } catch (e) { ui.cons[cid] = { error: errMsg(e) }; }
+  ui.consLoading = null; if (ui.cli === cid) render(true);
+}
+function consCard(c) {
+  const l = (ui.cons || {})[c.id];
+  if (l === undefined) { setTimeout(() => loadCons(c.id)); return '<div class="card"><span class="cap mute">Consentimiento</span><div class="mute sm">Cargando…</div></div>'; }
+  let h = '<div class="card"><span class="cap mute">Consentimiento</span>';
+  if (l.error) h += `<div class="mute sm">No se pudo cargar: ${esc(l.error)}</div>`;
+  else if (!l.length) h += '<div class="sm" style="color:#E43A22;margin:4px 0">Todavía no tiene el consentimiento cargado.</div>';
+  else h += l.map(f => `<div class="hrow" style="padding:8px 0;gap:8px;border-bottom:1px solid var(--line)"><a class="sm" href="${esc(f.url)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}${f.at ? ` <span class="mute xs">· ${f.at.split('-').reverse().join('/')}</span>` : ''}</a><a class="link sm" href="${esc(f.url)}" target="_blank" rel="noopener">Ver</a>${delBtn('cons', f.path)}</div>${delConfirm('cons', f.path)}`).join('');
+  return h + `<label class="btn line" style="margin-top:12px;display:flex;align-items:center;justify-content:center">${ui.consUp ? 'Subiendo…' : 'Subir consentimiento (foto o PDF)'}<input type="file" id="consFile" data-cid="${c.id}" accept="image/*,application/pdf" style="display:none"></label><p class="note">Desde el celular podés sacarle una foto. Solo lo ven los hosts.</p></div>`;
+}
 const soloHost = c => S.team.some(m => (m.email || '').toLowerCase() === (c.email || '').toLowerCase()) && (c.onb || (!c.plan && !c.pending && !S.bookings.some(b => b.client === c.id)));
 const clientesReales = () => S.clients.filter(c => !soloHost(c));
 // Fue socio alguna vez: hoy tiene protocolo (al día o vencido) o lo tenía cuando se dio de baja.
@@ -1596,7 +1618,7 @@ document.addEventListener('click', e => {
   if (ds.baja) { if (ui.confirmBaja !== ds.baja) { ui.confirmBaja = ds.baja; return render(true); } ui.confirmBaja = null; const id = ds.baja, c = S.clients.find(x => x.id === id), fut = S.bookings.filter(b => b.client === id && b.status === 'reservado' && b.date >= today());
     return act(async () => { await q(sb.from('clientes').update({ estado: 'baja', baja_at: new Date().toISOString() }).eq('id', id)); for (const b of fut) await q(sb.rpc('cancelar_turno', { p_id: b.id })); }, (c.full || c.name) + ' quedó dado de baja' + (fut.length ? ' y se cancelaron ' + fut.length + ' sesi' + (fut.length > 1 ? 'ones' : 'ón') : '')); }
   if (ds.borrarcli) { if (ui.confirmBorrar !== ds.borrarcli) { ui.confirmBorrar = ds.borrarcli; return render(true); } const id = ds.borrarcli, c = S.clients.find(x => x.id === id); ui.confirmBorrar = null; ui.cli = null; scrollTo(0, 0);
-    return act(() => q(sb.rpc('borrar_cliente', { p_id: id })), (c.full || c.name) + ' eliminado del todo'); }
+    return act(async () => { await q(sb.rpc('borrar_cliente', { p_id: id })); try { const { data } = await sb.storage.from(CONS).list(id); if (data && data.length) await sb.storage.from(CONS).remove(data.map(f => id + '/' + f.name)); } catch (e) {} }, (c.full || c.name) + ' eliminado del todo'); }
   if (ds.reactivar) { const c = S.clients.find(x => x.id === ds.reactivar); return act(() => q(sb.from('clientes').update({ estado: 'activo', baja_at: null }).eq('id', c.id)), (c.full || c.name) + ' reactivado'); }
   if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve), np = addMonth(today()), m1 = c.pending !== 'sueltas' ? precioAlta(c.pending) : null; return act(async () => { await q(sb.from('clientes').update(c.pending === 'sueltas' ? { estado: 'activo', protocolo: null } : { estado: 'activo', protocolo: c.pending, proximo_pago: np, inicio_membresia: today() }).eq('id', c.id)); if (m1 != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.pending, monto: m1 })); }, c.name + ' habilitado' + (c.pending !== 'sueltas' ? ' hasta el ' + nice(np) : '')); }
   if (ds.tadj) { const k = ui.lk || 'sauna', [id, d] = ds.tadj.split(':'), def = TEMPS[k].find(x => x[0] === id); S.temps = S.temps || {}; const tv = S.temps[k] = { ...tempOf(k) }; tv[id] = Math.min(def[4], Math.max(def[3], tv[id] + +d)); return render(true); }
@@ -1749,14 +1771,20 @@ document.addEventListener('click', e => {
     return act(async () => { await q(sb.from('clientes').update({ nombre: d.full.trim(), email: (d.email || '').trim().toLowerCase() || null, celular: String(d.phone || '').trim() ? telDe(d) : null, fecha_nacimiento: d.birth || null, edad: d.birth ? edadDe(d.birth) : null, sexo: d.sex || null, objetivos: d.goals, como_nos_conocio: d.found || null, como_nos_conocio_otro: d.found === 'otro' ? String(d.foundOther || '').trim() : null }).eq('id', d.id)); ui.hostDatos = null; }, 'Datos guardados'); }
   if (ds.delask) { ui.askDel = ds.delask; return render(true); }
   if (ds.delno) { ui.askDel = null; return render(true); }
-  if (ds.delok) { const [k, id] = ds.delok.split(':'); ui.askDel = null;
+  if (ds.delok) { const k = ds.delok.slice(0, ds.delok.indexOf(':')), id = ds.delok.slice(ds.delok.indexOf(':') + 1); ui.askDel = null;
     if (k === 'bk') return act(() => q(sb.rpc('eliminar_turno', { p_id: id })), 'Sesión eliminada');
-    if (k === 'pago') return act(() => q(sb.from('pagos').delete().eq('id', id)), 'Pago eliminado'); }
+    if (k === 'pago') return act(() => q(sb.from('pagos').delete().eq('id', id)), 'Pago eliminado');
+    if (k === 'cons') { const cid = id.split('/')[0]; return act(async () => { const { error } = await sb.storage.from(CONS).remove([id]); if (error) throw error; delete ui.cons[cid]; }, 'Consentimiento eliminado'); } }
   if (ds.delpago) { if (ui.confirmPago !== ds.delpago) { ui.confirmPago = ds.delpago; return toast('Tocá ✕ otra vez para borrar el pago'); } ui.confirmPago = null; return act(() => q(sb.from('pagos').delete().eq('id', ds.delpago)), 'Pago borrado'); }
   if (ds.toallon) { const el = $('#cmonto'); ui.monto = String((+el.value || 0) + precio('toallon-mes')); return render(true); }
   if (ds.precio) { ui.precios = true; render(); return scrollTo(0, 0); }
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'consFile') { const f = e.target.files && e.target.files[0], cid = e.target.dataset.cid; if (!f) return;
+    if (f.size > 15 * 1024 * 1024) return toast('El archivo pesa más de 15 MB');
+    const ext = (f.name.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase(), nombre = Date.now() + '-consentimiento-' + today() + ext;
+    ui.consUp = true; render(true);
+    return act(async () => { try { const { error } = await sb.storage.from(CONS).upload(cid + '/' + nombre, f, { contentType: f.type || undefined }); if (error) throw error; delete ui.cons[cid]; } finally { ui.consUp = false; } }, 'Consentimiento guardado'); }
   if (e.target.id === 'reglasTxt') return render(true);
   if (e.target.dataset.pid) { const id = e.target.dataset.pid, f = e.target.dataset.pf2, v = e.target.value === '' ? null : Math.max(0, Math.round(+e.target.value)); S.prices = S.prices || {}; const cur = S.prices[id] || { monto: null, promo: null }; cur[f] = v; S.prices[id] = cur;
     return act(() => q(sb.from('precios').upsert({ id, monto: cur.monto, promo: cur.promo, actualizado_at: new Date().toISOString() })), 'Precio guardado'); }
