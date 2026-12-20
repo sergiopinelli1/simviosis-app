@@ -310,3 +310,15 @@ select recordar_diario(false);
 reset role;
 select igual((select count(*)::int from clientes where recordar_diario), 0, 'ana lo apagó');
 \echo RECORDAR DIARIO OK
+
+-- Objetivos concretos, entrenamiento y sueño/energía (Sergio 20/12)
+update clientes set objetivos = array['dormir', 'rendir'], entrena = '3-4' where email = 'ana@test.com';
+select falla($$ update clientes set entrena = 'mucho' where email = 'ana@test.com' $$, 'check');
+select falla($$ update clientes set objetivos = array['volar'] where email = 'ana@test.com' $$, 'check');
+select como('ana@test.com'); set role authenticated;
+insert into diario (cliente_id, fecha, animo, sueno, energia) values (mi_cliente_id(), ahora_ar()::date - 2, 4, 7.5, 4);
+select falla($$ insert into diario (cliente_id, fecha, animo, energia) values (mi_cliente_id(), ahora_ar()::date - 3, 4, 9) $$, 'check');
+reset role; select como('sergio@test.com'); set role authenticated;
+select igual((resumen_diario(ahora_ar()::date - 30)->>'n_sueno')::int, 1, 'host ve el promedio de sueño');
+reset role;
+\echo OBJETIVOS ENTRENA SUENO OK

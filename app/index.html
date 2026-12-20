@@ -463,12 +463,12 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.50';
+const BUILD = '1.51';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
 const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_terminos_at || null, promos: r.acepta_promos, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
-  recDia: !!r.recordar_diario, plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
+  recDia: !!r.recordar_diario, train: r.entrena || '', plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '' });
@@ -511,7 +511,7 @@ async function load() {
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
   const firstHost = isHost && !S.isHost;
   Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, hasHosts, loaded: true,
-    me: mine ? mine.id : null, diario: dy.map(x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null })), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
+    me: mine ? mine.id : null, diario: dy.map(x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null })), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
     prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto, medio: x.medio || null })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
@@ -1139,9 +1139,9 @@ function descargarMails() {
 function descargarClientes() {
   const lab = (arr, v) => (arr.find(o => o[0] === v) || [v, v || ''])[1];
   const estado = c => c.baja ? 'Dado de baja' : overdue(c) ? 'Vencida' : c.guest ? 'Invitado' : c.pending ? 'Pendiente' : c.onb ? 'Nuevo sin habilitar' : c.plan ? 'Activo' : 'Sin protocolo';
-  const head = ['Nombre', 'Mail', 'Celular', 'Sexo', 'Nacimiento', 'Edad', 'Objetivos', 'Cómo nos conoció', 'Estado', 'Protocolo', 'Inicio membresía', 'Vence', 'Baja', 'Sesiones (últimos 60 días)', 'Asistió', 'No vino', 'Acepta promociones', 'ID'];
+  const head = ['Nombre', 'Mail', 'Celular', 'Sexo', 'Nacimiento', 'Edad', 'Objetivos', 'Categoría', 'Entrena', 'Cómo nos conoció', 'Estado', 'Protocolo', 'Inicio membresía', 'Vence', 'Baja', 'Sesiones (últimos 60 días)', 'Asistió', 'No vino', 'Acepta promociones', 'ID'];
   const rows = S.clients.map(c => { const bk = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado'), pl = c.plan || c.rawPlan;
-    return [c.full || c.name, c.email || '', c.phoneFull || '', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '', c.birth || '', c.age ?? '', (c.goals || []).map(g => lab(OBJETIVOS, g)).join(', '), c.found === 'otro' ? 'Otro: ' + (c.foundOther || '') : lab(CONOCIO, c.found), estado(c), pl ? (PLAN_NAMES[pl] || pl) : '', c.start || '', c.nextPay || c.rawPay || '', c.bajaAt ? c.bajaAt.slice(0, 10) : '', bk.length, bk.filter(b => b.status === 'asistio').length, bk.filter(b => b.status === 'ausente').length, c.promos == null ? '' : c.promos ? 'Sí' : 'No', c.id]; });
+    return [c.full || c.name, c.email || '', c.phoneFull || '', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '', c.birth || '', c.age ?? '', (c.goals || []).map(objTxt).join(', '), [...new Set((c.goals || []).map(g => catTxt(objCat(g))))].join(', '), entTxt(c.train), c.found === 'otro' ? 'Otro: ' + (c.foundOther || '') : lab(CONOCIO, c.found), estado(c), pl ? (PLAN_NAMES[pl] || pl) : '', c.start || '', c.nextPay || c.rawPay || '', c.bajaAt ? c.bajaAt.slice(0, 10) : '', bk.length, bk.filter(b => b.status === 'asistio').length, bk.filter(b => b.status === 'ausente').length, c.promos == null ? '' : c.promos ? 'Sí' : 'No', c.id]; });
   const csv = '\ufeff' + [head, ...rows].map(r => r.map(v => { v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'clientes-simviosis-' + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   toast('Planilla descargada');
@@ -1202,7 +1202,7 @@ function vCliente(id) {
     else h += `<div class="card"><div class="row sp"><span class="cap mute">Sus datos</span><button class="btn line" style="width:auto;margin:0;padding:0 16px;min-height:36px" data-edatos="${c.id}">Editar</button></div>${c.uid && !c.complete ? '<div class="mute xs">Todavía no completó todos sus datos en la app.</div>' : ''}`
       + dRow('Mail', c.email) + dRow('Celular', c.phoneFull) + dRow('Sexo', c.sex ? (c.sex === 'mujer' ? 'Mujer' : 'Hombre') : '')
       + dRow('Nacimiento', c.birth ? dmy(c.birth) + (c.age !== '' ? ' · ' + c.age + ' años' : '') : c.age !== '' ? c.age + ' años' : '')
-      + dRow('Objetivo', (c.goals || []).map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', '))
+      + dRow('Busca', (c.goals || []).map(objTxt).join(', ')) + dRow('Entrena', entTxt(c.train))
       + dRow('Nos conoció', conocio) + dRow('Términos', c.terms ? 'Aceptados el ' + dmy(c.terms.slice(0, 10)) : '') + dRow('Promociones', c.promos == null ? '' : c.promos ? 'Acepta recibirlas' : 'No quiere recibirlas')
       + (abs ? dRow('Ausencias', abs + ' sesi' + (abs > 1 ? 'ones' : 'ón')) : '') + '</div>';
     h += consCard(c);
@@ -1367,7 +1367,7 @@ function vEquipo() {
 function sheetProfile() {
   const c = me();
   const ro = (l, v) => `<div class="hrow" style="padding:7px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span class="cap mute" style="flex:none">${l}</span><span class="sm" style="text-align:right">${v ? esc(v) : '—'}</span></div>`;
-  const datos = c.complete ? `<div class="card">${ro('Nombre', c.full)}${ro('Mail', c.email)}${ro('Celular', c.phoneFull)}${ro('Nacimiento', c.birth ? c.birth.split('-').reverse().join('/') : '')}${ro('Sexo', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '')}${ro('Objetivos', (c.goals || []).map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]).join(', '))}</div><p class="note">Si algo cambió, avisale al equipo de Simviosis y lo actualizamos.</p><button class="btn" id="closeSheet">Listo</button>`
+  const datos = c.complete ? `<div class="card">${ro('Nombre', c.full)}${ro('Mail', c.email)}${ro('Celular', c.phoneFull)}${ro('Nacimiento', c.birth ? c.birth.split('-').reverse().join('/') : '')}${ro('Sexo', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '')}${ro('Busca', (c.goals || []).map(objTxt).join(', '))}${c.train ? ro('Entrena', entTxt(c.train)) : ''}</div><p class="note">Si algo cambió, avisale al equipo de Simviosis y lo actualizamos.</p><button class="btn" id="closeSheet">Listo</button>`
     : `${pfFields(c, true)}<button class="btn" id="closeSheet">Guardar</button>`;
   return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${datos}${ui.push === 'on' || ui.push === 'off' ? `<div class="row sp" style="margin-top:18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div><b class="sm">Recordatorio de sesiones</b><div class="mute xs">${ui.push === 'on' ? 'Activado: te avisamos el día anterior a las 18 hs.' : 'Desactivado.'}</div></div><button class="btn ${ui.push === 'on' ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ui.push === 'on' ? 'pushOff' : 'pushGo'}">${ui.push === 'on' ? 'Desactivar' : 'Activar'}</button></div>` : ''}<button class="btn ghost" id="logout">Cerrar sesión</button>
   <p class="legal"><a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></p>
@@ -1407,7 +1407,16 @@ function vLogin() {
 let PROV = null;
 const proveedores = async () => { if (PROV) return PROV; try { const r = await fetch(CFG.supabaseUrl + '/auth/v1/settings', { headers: { apikey: CFG.supabaseKey } }); PROV = (await r.json()).external || null; } catch { PROV = null; } return PROV; };
 const SEXOS = [['hombre', 'Hombre'], ['mujer', 'Mujer']];
-const OBJETIVOS = [['bienestar', 'Bienestar'], ['longevidad', 'Longevidad'], ['estetica', 'Estética'], ['deporte', 'Rendimiento deportivo'], ['dolores', 'Dolores / lesiones'], ['cirugia', 'Cirugía'], ['competicion', 'Competición puntual']];
+/* Sergio 20/12: opciones concretas; por detrás cada una cae en una categoría (para Números y los mails) */
+const OBJETIVOS = [['dormir', 'Dormir mejor', 'bienestar'], ['estres', 'Bajar el estrés', 'bienestar'], ['dolores', 'Dolor o lesión', 'bienestar'], ['cirugia', 'Recuperarme de una cirugía', 'bienestar'],
+  ['recuperar', 'Recuperarme después de entrenar', 'deporte'], ['rendir', 'Rendir más en mi deporte', 'deporte'], ['competicion', 'Prepararme para una competencia', 'deporte'],
+  ['energia', 'Tener más energía', 'longevidad'], ['longevidad', 'Vivir más años y mejor', 'longevidad'], ['estetica', 'Mejorar mi piel y mi imagen', 'estetica']];
+const OBJ_ALL = OBJETIVOS.concat([['bienestar', 'Bienestar', 'bienestar'], ['deporte', 'Rendimiento deportivo', 'deporte']]);
+const OBJ_CATS = [['bienestar', 'Bienestar'], ['deporte', 'Rendimiento deportivo'], ['longevidad', 'Longevidad'], ['estetica', 'Estética']];
+const objTxt = g => (OBJ_ALL.find(o => o[0] === g) || [g, g])[1], objCat = g => (OBJ_ALL.find(o => o[0] === g) || [g, g, g])[2];
+const catTxt = k => (OBJ_CATS.find(o => o[0] === k) || [k, k])[1];
+const ENTRENA = [['no', 'No entreno'], ['1-2', '1 o 2 veces por semana'], ['3-4', '3 o 4 veces'], ['5+', '5 o más']];
+const entTxt = v => (ENTRENA.find(o => o[0] === v) || ['', ''])[1];
 const CONOCIO = [['recomendacion', 'Me lo recomendaron'], ['publicacion_instagram', 'Publicación en Instagram'], ['instagram', 'Vi a una persona que sigo en Instagram'], ['ia', 'Consulta en inteligencia artificial'], ['google', 'Búsqueda en Google'], ['local', 'Pasé por el local'], ['profesional', 'Médico / profesional'], ['anuncio_instagram', 'Anuncio de Instagram'], ['anuncio_facebook', 'Anuncio de Facebook'], ['anuncio_google', 'Anuncio de Google'], ['otro', 'Otro']];
 const PAISES = [['+54', 'AR'], ['+598', 'UY'], ['+55', 'BR'], ['+56', 'CL'], ['+595', 'PY'], ['+591', 'BO'], ['+51', 'PE'], ['+57', 'CO'], ['+58', 'VE'], ['+593', 'EC'], ['+52', 'MX'], ['+1', 'US'], ['+34', 'ES'], ['+39', 'IT'], ['+33', 'FR'], ['+49', 'DE'], ['+44', 'UK'], ['+972', 'IL']];
 // Celular guardado como "+54 11 5555 5555": separa el código de país (por defecto +54).
@@ -1423,6 +1432,7 @@ function pfErrors(c) {
   const a = edadDe(c.birth); if (!c.birth || !(a >= 12 && a <= 100)) e.birth = 'Elegí tu fecha de nacimiento';
   if (!c.sex) e.sex = 'Elegí una opción';
   if (!(c.goals || []).length) e.goals = 'Elegí al menos uno';
+  if (!c.complete && !c.train) e.train = 'Elegí una opción';
   if (!c.found) e.found = 'Elegí una opción';
   else if (c.found === 'otro' && !String(c.foundOther || '').trim()) e.found = 'Contanos cómo nos conociste';
   if (!/^\S+@\S+\.\S+$/.test(c.email || '')) e.email = 'Ingresá un mail válido';
@@ -1433,7 +1443,8 @@ function pfFields(c, show) {
   const er = show ? pfErrors(c) : {};
   return PF.map(([k, l, t, ac]) => k === 'phone' ? `<label class="f">${l} *<span class="tel"><select data-cc aria-label="Código de país">${PAISES.map(([cc, n]) => `<option value="${cc}" ${(c.cc || '+54') === cc ? 'selected' : ''}>${n} ${cc}</option>`).join('')}</select><input data-pf="phone" type="tel" autocomplete="tel-national" value="${esc(c.phone ?? '')}" class="${er.phone ? 'bad' : ''}" placeholder="11 5555 5555" required></span>${er.phone ? `<span class="err">${er.phone}</span>` : ''}</label>` : `<label class="f">${l} *<input data-pf="${k}" type="${t}" autocomplete="${ac}" value="${esc(c[k] ?? '')}" class="${er[k] ? 'bad' : ''}" ${k === 'email' ? 'disabled' : 'required'} ${k === 'birth' ? `max="${today()}"` : ''}>${er[k] ? `<span class="err">${er[k]}</span>` : ''}</label>`).join('')
     + `<div class="f"><span>Sexo *</span><div class="goals">${SEXOS.map(([v, l]) => `<button type="button" class="goal ${c.sex === v ? 'on' : ''}" data-sex="${v}">${l}</button>`).join('')}</div>${er.sex ? `<span class="err">${er.sex}</span>` : ''}</div>`
-    + `<div class="f"><span>¿Cuáles son tus objetivos? * <span class="mute">podés elegir varios</span></span><div class="goals">${OBJETIVOS.map(([v, l]) => `<button type="button" class="goal ${(c.goals || []).includes(v) ? 'on' : ''}" data-goal="${v}">${l}</button>`).join('')}</div>${er.goals ? `<span class="err">${er.goals}</span>` : ''}</div>`
+    + `<div class="f"><span>¿Qué buscás? * <span class="mute">podés elegir varias</span></span><div class="goals">${OBJETIVOS.map(([v, l]) => `<button type="button" class="goal ${(c.goals || []).includes(v) ? 'on' : ''}" data-goal="${v}">${l}</button>`).join('')}</div>${er.goals ? `<span class="err">${er.goals}</span>` : ''}</div>`
+    + `<div class="f"><span>¿Entrenás? ${c.complete ? '' : '*'}</span><div class="goals">${ENTRENA.map(([v, l]) => `<button type="button" class="goal ${c.train === v ? 'on' : ''}" data-train="${v}">${l}</button>`).join('')}</div>${er.train ? `<span class="err">${er.train}</span>` : ''}</div>`
     + `<div class="f"><span>¿Cómo nos conociste? *</span><div class="goals">${CONOCIO.map(([v, l]) => `<button type="button" class="goal ${c.found === v ? 'on' : ''}" data-found="${v}">${l}</button>`).join('')}</div>${c.found === 'otro' ? `<input data-pf="foundOther" class="otro" value="${esc(c.foundOther || '')}" placeholder="Contanos cómo" maxlength="120">` : ''}${er.found ? `<span class="err">${er.found}</span>` : ''}</div>`;
 }
 function vDatos() {
@@ -1483,6 +1494,10 @@ function resumenDiario() {
   if (con.length >= 2 && sin.length >= 2) { const df = promedio(con) - promedio(sin);
     out.push(df >= 0.2 ? `Los días que viniste a Simviosis te sentiste <b>mejor</b> que el resto (${animoDe(promedio(con))[1].toLowerCase()} contra ${animoDe(promedio(sin))[1].toLowerCase()}).` : df <= -0.2 ? 'Los días que viniste a Simviosis te sentiste un poco peor que el resto: contale al equipo cómo te va.' : 'Los días que viniste a Simviosis te sentiste parecido al resto.'); }
   const top = l => { const c = {}; l.forEach(x => x.acts.forEach(a => c[a] = (c[a] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 2).slice(0, 2).map(x => actTxt(x[0]).toLowerCase()); };
+  const avg = (l, k) => { const v = l.filter(x => x[k] != null); return v.length >= 2 ? v.reduce((a, x) => a + +x[k], 0) / v.length : null; };
+  const eC = avg(con, 'energy'), eS = avg(sin, 'energy'), sC = avg(con, 'sleep'), sS = avg(sin, 'sleep');
+  if (eC != null && eS != null && Math.abs(eC - eS) >= 0.3) out.push(`Tu energía los días que viniste: <b>${eC.toFixed(1).replace('.', ',')}</b> de 5, contra ${eS.toFixed(1).replace('.', ',')} el resto.`);
+  if (sC != null && sS != null && Math.abs(sC - sS) >= 0.3) out.push(`Esas noches dormiste <b>${sC.toFixed(1).replace('.', ',')} h</b> en promedio, contra ${sS.toFixed(1).replace('.', ',')} h el resto.`);
   const buenos = top(ult.filter(x => x.mood >= 4)), malos = top(ult.filter(x => x.mood <= 2));
   if (buenos.length) out.push(`En tus días buenos se repite: <b>${buenos.join(' y ')}</b>.`);
   if (malos.length) out.push(`En tus días malos aparece: <b>${malos.join(' y ')}</b>.`);
@@ -1518,11 +1533,16 @@ async function recStart() {
 }
 setInterval(() => { const r = ui.dia && ui.dia.rec; if (!r) return; const s = (Date.now() - r.t0) / 1000;
   if (s >= AUD_MAX) { try { r.mr.stop(); } catch (x) {} return; } const el = document.getElementById('recv'); if (el) el.textContent = mmss(s); }, 250);
-const diaNuevo = (f, mood) => { const e = diaDe(f); return { date: f, mood: mood != null ? mood : e ? e.mood : null, acts: e ? [...e.acts] : [], note: e ? e.note : '', audio: e ? e.audio : null }; };
+const diaNuevo = (f, mood) => { const e = diaDe(f); return { date: f, mood: mood != null ? mood : e ? e.mood : null, acts: e ? [...e.acts] : [], note: e ? e.note : '', audio: e ? e.audio : null, sleep: e ? e.sleep : null, energy: e ? e.energy : null }; };
+/* Sergio 20/12: dos toques opcionales para tener mejores datos */
+const SUENO = [[4, 'Menos de 5 h'], [5.5, '5 a 6 h'], [6.5, '6 a 7 h'], [7.5, '7 a 8 h'], [8.5, 'Más de 8 h']];
+const suenoTxt = v => (SUENO.find(x => x[0] === +v) || [v, String(v).replace('.', ',') + ' h'])[1];
 function diarioEditor(f) {
   const e = ui.dia && ui.dia.date === f ? ui.dia : null; if (!e) return '';
   return `<div class="card"><span class="cap mute">${f === today() ? '¿Cómo estás hoy?' : '¿Cómo estuviste el ' + nice(f) + '?'}</span>
     <div class="row sp" style="margin:10px 0 4px">${ANIMOS.map(([v, l]) => `<button class="moodb" data-mood="${v}" aria-label="${l}">${cara(v, 46, e.mood === v)}<span class="xs ${e.mood === v ? '' : 'mute'}">${l}</span></button>`).join('')}</div>
+    <div class="f" style="margin-top:10px"><span>¿Cuánto dormiste? <span class="mute xs">(opcional)</span></span><div class="goals">${SUENO.map(([v, l]) => `<button type="button" class="goal ${e.sleep === v ? 'on' : ''}" data-sue="${v}">${l}</button>`).join('')}</div></div>
+    <div class="f"><span>Tu energía hoy <span class="mute xs">(opcional, de 1 a 5)</span></span><div class="goals">${[1, 2, 3, 4, 5].map(v => `<button type="button" class="goal ${e.energy === v ? 'on' : ''}" data-ene="${v}" style="min-width:44px">${v}</button>`).join('')}</div></div>
     <div class="f" style="margin-top:10px"><span>Contalo en un audio <span class="mute xs">(opcional)</span></span>${audioCtl(e)}</div>
     ${e.more || e.acts.length || e.note ? `<div class="f" style="margin-top:8px"><span>¿Qué hiciste? <span class="mute xs">Opcional, podés elegir varias</span></span><div class="goals">${ACTS.map(([k, l]) => `<button type="button" class="goal ${e.acts.includes(k) ? 'on' : ''}" data-dact="${k}">${l}</button>`).join('')}</div></div>
     <label class="f">Nota <span class="mute xs">(opcional, solo la ves vos)</span><textarea id="diaNota" rows="2" maxlength="500" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.note)}</textarea></label>` : '<button class="link sm" style="display:block;margin:12px 0 4px" id="diaMas">+ Sumar qué hiciste o una nota</button>'}
@@ -1574,7 +1594,7 @@ function diarioBody() {
   h += diarioGraficos();
   audUrls(D.slice(0, 20).map(e => e.audio).filter(Boolean));
   h += diarioAviso();
-  h += '<h2 class="cap">Tus días</h2>' + (D.length ? D.slice(0, 20).map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${e.acts.map(actTxt).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}</span></button>${e.audio ? audPlayer(e.audio) : ''}`).join('') : '<p class="mute">Todavía no anotaste ningún día.</p>');
+  h += '<h2 class="cap">Tus días</h2>' + (D.length ? D.slice(0, 20).map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${[e.sleep != null ? 'Dormí ' + suenoTxt(e.sleep).toLowerCase() : '', e.energy ? 'Energía ' + e.energy + '/5' : ''].concat(e.acts.map(actTxt)).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).filter(Boolean).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}</span></button>${e.audio ? audPlayer(e.audio) : ''}`).join('') : '<p class="mute">Todavía no anotaste ningún día.</p>');
   return h;
 }
 /* Sergio 20/12: el Diario vive dentro de Registro (Diario | Terapias) */
@@ -1692,12 +1712,13 @@ function numeros() {
 }
 const pct = x => x > 0 && x < 0.01 ? '<1%' : Math.round(x * 100) + '%';
 // ---------- Segmentación de clientes (Sergio 18/12) ----------
-const SEGS = [['protocolo', 'Protocolo'], ['libres', 'Sesiones libres'], ['objetivo', 'Objetivo'], ['conocio', 'Cómo nos conoció'], ['sexo', 'Sexo'], ['edad', 'Edad']];
+const SEGS = [['protocolo', 'Protocolo'], ['libres', 'Sesiones libres'], ['objetivo', 'Objetivo'], ['entrena', 'Entrena'], ['conocio', 'Cómo nos conoció'], ['sexo', 'Sexo'], ['edad', 'Edad']];
 const SCOPES = [['todos', 'Todos'], ['socios', 'Socios'], ['sueltas', 'Sin protocolo'], ['invitados', 'Invitados'], ['bajas', 'Bajas']];
 const tipoCli = c => c.baja ? 'bajas' : c.guest ? 'invitados' : c.pending || c.onb ? 'pendientes' : c.plan ? 'socios' : 'sueltas';
 function segGrupos(c, seg, desde) {
   if (seg === 'protocolo') return [c.baja ? 'Dados de baja' : c.guest ? 'Invitados' : c.pending ? 'Pendiente de alta' : c.onb ? 'Nuevo sin habilitar' : c.plan ? PLAN_NAMES[c.plan] + (overdue(c) ? ' (vencida)' : '') : 'Sin protocolo (sueltas)'];
-  if (seg === 'objetivo') return (c.goals || []).length ? c.goals.map(g => (OBJETIVOS.find(o => o[0] === g) || [g, g])[1]) : ['Sin dato'];
+  if (seg === 'objetivo') return (c.goals || []).length ? [...new Set(c.goals.map(g => catTxt(objCat(g))))] : ['Sin dato'];
+  if (seg === 'entrena') return [c.train ? entTxt(c.train) : 'Sin dato'];
   if (seg === 'conocio') return [c.found ? (CONOCIO.find(o => o[0] === c.found) || [c.found, c.found])[1] : 'Sin dato'];
   if (seg === 'sexo') return [c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : 'Sin dato'];
   if (seg === 'edad') { const a = c.age; return [a === '' || a == null ? 'Sin dato' : a < 25 ? 'Menos de 25' : a < 35 ? '25 a 34' : a < 45 ? '35 a 44' : a < 55 ? '45 a 54' : '55 o más']; }
@@ -1770,13 +1791,14 @@ function perfilHtml() {
   const barras = (rows, tot) => { const mx = Math.max(1, ...rows.map(r => r[1])); return rows.map(([l, v]) => `<div style="padding:5px 0"><div class="row sp sm"><span>${esc(l)}</span><b>${v} <span class="mute xs">${pct(v / tot)}</span></b></div><div class="meter"><i style="width:${v * 100 / mx}%;background:#000"></i></div></div>`).join(''); };
   const rangos = EDAD_ORD.filter(r => r !== 'Sin dato').map(r => [r, pool.filter(c => segGrupos(c, 'edad')[0] === r).length]);
   const porSexo = r => { const l = pool.filter(c => segGrupos(c, 'edad')[0] === r); return `${l.filter(c => c.sex === 'mujer').length} M · ${l.filter(c => c.sex === 'hombre').length} H`; };
-  const objs = rank(OBJETIVOS, c => c.goals || []), canales = rank(CONOCIO, c => c.found ? [c.found] : []);
+  const objs = rank(OBJETIVOS, c => c.goals || []), cats = rank(OBJ_CATS, c => [...new Set((c.goals || []).map(objCat))]), ents = rank(ENTRENA, c => c.train ? [c.train] : []), canales = rank(CONOCIO, c => c.found ? [c.found] : []);
   const promos = pool.filter(c => c.promos !== false && c.email).length, conMail = pool.filter(c => c.email).length;
   let h = `<h2 class="cap">Perfil de tus clientes</h2><div class="card"><div class="mute xs">Todos los clientes que no están dados de baja (${n}).</div><div class="ntiles" style="margin-top:10px">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b style="font-size:22px">${v}</b></div>`).join('')}</div>`;
   if (eds.length) h += `<p class="mute xs" style="margin:8px 0 0">Edades de ${eds[0]} a ${eds[eds.length - 1]} años. "Edad del medio": la mitad tiene menos y la mitad más.</p>`;
   h += `<span class="cap mute" style="display:block;margin-top:16px">Por edad</span>` + barras(rangos, Math.max(1, eds.length));
   h += `<details class="tblv"><summary class="link">Edad y sexo juntos</summary><table><tr><th>Edad</th><th>Mujeres · Hombres</th></tr>${rangos.map(([r]) => `<tr><td>${r}</td><td>${porSexo(r)}</td></tr>`).join('')}</table></details>`;
-  if (objs.length) h += `<span class="cap mute" style="display:block;margin-top:16px">Qué buscan</span>` + barras(objs, n) + '<p class="mute xs" style="margin:4px 0 0">Pueden marcar varios objetivos: los % suman más de 100.</p>';
+  if (cats.length) h += `<span class="cap mute" style="display:block;margin-top:16px">Qué buscan</span>` + barras(cats, n) + `<details class="tblv"><summary class="link">Ver lo que eligieron</summary>${barras(objs, n)}</details>` + '<p class="mute xs" style="margin:4px 0 0">Pueden marcar varias opciones: los % suman más de 100. Dormir, estrés, dolor y cirugía = Bienestar; recuperarse, rendir y competir = Rendimiento deportivo; energía y vivir más = Longevidad.</p>';
+  if (ents.length) h += `<span class="cap mute" style="display:block;margin-top:16px">Cuánto entrenan</span>` + barras(ents, n);
   if (canales.length) h += `<span class="cap mute" style="display:block;margin-top:16px">Cómo nos conocieron</span>` + barras(canales, n);
   if (conMail) h += `<p class="mute xs" style="margin:12px 0 0">Aceptan recibir promociones: ${promos} de ${conMail} con mail (${pct(promos / conMail)}).</p>`;
   return h + '</div>';
@@ -1904,6 +1926,9 @@ function diarioNumHtml() {
     + `<div class="hrow" style="padding:6px 0"><span class="sm">Ánimo promedio</span><b>${lab(r.animo)}</b></div>`
     + `<div class="hrow" style="padding:6px 0"><span class="sm">Días con sesión en Simviosis <span class="mute xs">· ${r.n_con}</span></span><b>${lab(r.con_sesion)}</b></div>`
     + `<div class="hrow" style="padding:6px 0"><span class="sm">Días sin sesión <span class="mute xs">· ${r.n_sin}</span></span><b>${lab(r.sin_sesion)}</b></div>`;
+  const nn = v => v == null ? '–' : String(v).replace('.', ',');
+  if (r.n_sueno) h += `<div class="cap mute" style="margin-top:12px">Sueño · ${r.n_sueno} noche${r.n_sueno > 1 ? 's' : ''} anotada${r.n_sueno > 1 ? 's' : ''}</div><div class="hrow" style="padding:6px 0"><span class="sm">Promedio</span><b>${nn(r.sueno)} h</b></div><div class="hrow" style="padding:6px 0"><span class="sm">Días con sesión · sin sesión</span><b>${nn(r.sueno_con)} h · ${nn(r.sueno_sin)} h</b></div>`;
+  if (r.n_energia) h += `<div class="cap mute" style="margin-top:12px">Energía (1 a 5) · ${r.n_energia} día${r.n_energia > 1 ? 's' : ''}</div><div class="hrow" style="padding:6px 0"><span class="sm">Promedio</span><b>${nn(r.energia)}</b></div><div class="hrow" style="padding:6px 0"><span class="sm">Días con sesión · sin sesión</span><b>${nn(r.energia_con)} · ${nn(r.energia_sin)}</b></div>`;
   const acts = Object.entries(r.actividades || {}).sort((a, b) => b[1].n - a[1].n).slice(0, 8);
   if (acts.length) h += '<div class="cap mute" style="margin-top:12px">Lo que más anotan y el ánimo de esos días</div>' + acts.map(([k, v]) => `<div class="hrow" style="padding:6px 0"><span class="sm">${actTxt(k)} <span class="mute xs">· ${v.n}</span></span><span class="sm">${lab(v.animo)}</span></div>`).join('');
   return h + '<p class="mute xs" style="margin-bottom:0">Ánimo de 1 (muy mal) a 5 (excelente). Solo se ven totales: las notas de cada cliente son privadas. No cuentan los clientes sin cargo.</p></div>';
@@ -2072,7 +2097,7 @@ document.addEventListener('click', e => {
   if (ds.dellog) return act(() => q(sb.from('registros').delete().eq('id', ds.dellog)), 'Registro borrado');
   if (t.id === 'profile') { ui.prof = true; return render(true); }
   if (t.id === 'closeSheet' && me() && me().complete) { ui.prof = false; ui.confirmAcc = false; return render(true); }
-  if (t.id === 'closeSheet') { const c = me(); if (Object.keys(pfErrors(c)).length) return toast('Completá todos los datos'); ui.prof = false; ui.confirmAcc = false; return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c) })), 'Datos guardados'); }
+  if (t.id === 'closeSheet') { const c = me(); if (Object.keys(pfErrors(c)).length) return toast('Completá todos los datos'); ui.prof = false; ui.confirmAcc = false; return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c), p_entrena: c.train || null })), 'Datos guardados'); }
   if (t.id === 'delAcc') { if (!ui.confirmAcc) { ui.confirmAcc = true; return render(true); } ui.prof = false; ui.confirmAcc = false; return act(async () => { try { const { data } = await sb.storage.from(AUD).list(S.me, { limit: 1000 }); if (data && data.length) await sb.storage.from(AUD).remove(data.map(f => S.me + '/' + f.name)); } catch (x) {} await q(sb.rpc('borrar_mi_cuenta')); await sb.auth.signOut(); }, 'Tu cuenta y tus datos se borraron'); }
   if (ds.auth) { ui.auth = ds.auth; return render(); }
   if (ds.login) return act(async () => { const on = await proveedores(); if (on && !on[ds.login]) { toast('Todavía no está activo. Por ahora entrá con tu mail.'); return; } const { error } = await sb.auth.signInWithOAuth({ provider: ds.login, options: { redirectTo: location.origin + location.pathname } }); if (error) throw error; });
@@ -2096,7 +2121,7 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'lnewgo') { const pw = $('#lnewpass').value; if (pw.length < 6) return toast('La contraseña tiene que tener al menos 6 caracteres');
     return act(async () => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; ui.newPass = false; }, 'Listo, ya tenés tu contraseña nueva'); }
-  if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c), p_acepta: true, p_promos: ui.promos !== false })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
+  if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c), p_acepta: true, p_promos: ui.promos !== false, p_entrena: c.train || null })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
   if (t.id === 'logout') { ui.prof = false; ui.auth = 'start'; ui.flow = null; ui.view = null; scrollTo(0, 0); return act(() => sb.auth.signOut()); }
   if (ds.bmode) { ui.blk.mode = ds.bmode; return render(true); }
   if (t.id === 'addDay') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: 'all', dia_entero: true, inicio: 0, fin: 1440, motivo: why || null })), 'Centro cerrado el ' + nice(k.date)); }
@@ -2150,6 +2175,7 @@ document.addEventListener('click', e => {
   if (ds.wdel) return act(() => q(sb.from('espera').delete().eq('id', ds.wdel)), 'Saliste de la lista de espera');
   if (ds.wfree) { const w = S.wait.find(x => x.id === ds.wfree), c = me(); ui.flow = { tab: planBlocks(c).some(o => o.id === w.offer) ? 'plan' : 'sueltas', offer: w.offer, skip: w.skip, date: w.date, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.found) { pfObj().found = ds.found; return render(true); }
+  if (ds.train) { pfObj().train = ds.train; return render(true); }
   if (ds.sex) { pfObj().sex = ds.sex; return render(true); }
   if (ds.goal) { const c = pfObj(), g = new Set(c.goals || []); g.has(ds.goal) ? g.delete(ds.goal) : g.add(ds.goal); c.goals = [...g]; return render(true); }
   if (t.id === 'pushGo') return pushOn();
@@ -2178,6 +2204,8 @@ document.addEventListener('click', e => {
   if (ds.regtab) { recKill(); ui.dia = null; ui.regTab = ds.regtab; lsSet('simviosis-regtab', ds.regtab); if (ui.view !== 'registro') return go('registro'); render(true); return; }
   if (ds.moodgo) { ui.dia = diaNuevo(today(), +ds.moodgo); ui.regTab = 'diario'; go('registro'); return; }
   if (ds.diaedit) { recKill(); ui.dia = diaNuevo(ds.diaedit); render(); scrollTo(0, 0); return; }
+  if (ds.sue && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; ui.dia.sleep = ui.dia.sleep === +ds.sue ? null : +ds.sue; return render(true); }
+  if (ds.ene && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; ui.dia.energy = ui.dia.energy === +ds.ene ? null : +ds.ene; return render(true); }
   if (t.id === 'diaMas' && ui.dia) { ui.dia.more = true; return render(true); }
   if (t.id === 'recGo' && ui.dia) return recStart();
   if (t.id === 'recStop' && ui.dia && ui.dia.rec) { try { ui.dia.rec.mr.stop(); } catch (x) {} return; }
@@ -2189,7 +2217,7 @@ document.addEventListener('click', e => {
     return act(async () => { let path = e.audioDel ? null : e.audio;
       if (e.blob) { const ty = e.blob.type || 'audio/webm', ext = /mp4|m4a|aac/.test(ty) ? 'm4a' : /ogg/.test(ty) ? 'ogg' : 'webm'; path = `${S.me}/${e.date}-${Date.now()}.${ext}`;
         const { error } = await sb.storage.from(AUD).upload(path, e.blob, { contentType: ty }); if (error) throw error; }
-      await q(sb.from('diario').upsert({ cliente_id: S.me, fecha: e.date, animo: e.mood, actividades: e.acts, nota: e.note || null, audio: path }, { onConflict: 'cliente_id,fecha' }));
+      await q(sb.from('diario').upsert({ cliente_id: S.me, fecha: e.date, animo: e.mood, actividades: e.acts, nota: e.note || null, audio: path, sueno: e.sleep, energia: e.energy }, { onConflict: 'cliente_id,fecha' }));
       if (e.audio && e.audio !== path) await sb.storage.from(AUD).remove([e.audio]).catch(() => {}); }, 'Guardado en tu diario'); }
   if (t.id === 'diaDel' && ui.dia) { const f = ui.dia.date, a = (diaDe(f) || {}).audio; recKill(); ui.dia = null; return act(async () => { await q(sb.from('diario').delete().eq('cliente_id', S.me).eq('fecha', f)); if (a) await sb.storage.from(AUD).remove([a]).catch(() => {}); }, 'Día borrado'); }
   if (ds.encgo) { const e = encDe(ds.encgo); ui.enc = { bk: ds.encgo, ben: e ? [...e.ben] : [] }; return render(true); }
@@ -2248,7 +2276,7 @@ document.addEventListener('click', e => {
   if (ds.edatos) { const c = S.clients.find(x => x.id === ds.edatos); ui.hostDatos = { ...c, goals: [...(c.goals || [])] }; return render(true); }
   if (t.id === 'hdNo') { ui.hostDatos = null; return render(true); }
   if (t.id === 'hdSave') { const d = ui.hostDatos; if (!String(d.full || '').trim()) return toast('Escribí el nombre'); if (d.email && !/^\S+@\S+\.\S+$/.test(d.email)) return toast('Revisá el mail');
-    return act(async () => { await q(sb.from('clientes').update({ nombre: d.full.trim(), email: (d.email || '').trim().toLowerCase() || null, celular: String(d.phone || '').trim() ? telDe(d) : null, fecha_nacimiento: d.birth || null, edad: d.birth ? edadDe(d.birth) : null, sexo: d.sex || null, objetivos: d.goals, como_nos_conocio: d.found || null, como_nos_conocio_otro: d.found === 'otro' ? String(d.foundOther || '').trim() : null }).eq('id', d.id)); ui.hostDatos = null; }, 'Datos guardados'); }
+    return act(async () => { await q(sb.from('clientes').update({ nombre: d.full.trim(), email: (d.email || '').trim().toLowerCase() || null, celular: String(d.phone || '').trim() ? telDe(d) : null, fecha_nacimiento: d.birth || null, edad: d.birth ? edadDe(d.birth) : null, sexo: d.sex || null, objetivos: d.goals, entrena: d.train || null, como_nos_conocio: d.found || null, como_nos_conocio_otro: d.found === 'otro' ? String(d.foundOther || '').trim() : null }).eq('id', d.id)); ui.hostDatos = null; }, 'Datos guardados'); }
   if (ds.delask) { ui.askDel = ds.delask; return render(true); }
   if (ds.delno) { ui.askDel = null; return render(true); }
   if (ds.delok) { const k = ds.delok.slice(0, ds.delok.indexOf(':')), id = ds.delok.slice(ds.delok.indexOf(':') + 1); ui.askDel = null;
