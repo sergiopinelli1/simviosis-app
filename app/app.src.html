@@ -272,7 +272,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.46';
+const BUILD = '1.46.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -579,7 +579,6 @@ function vInicio() {
   if (c.pending || c.guest) return h + REGLAS_BTN;
   { let skip = []; try { skip = JSON.parse(localStorage.getItem('simviosis-enc-skip') || '[]'); } catch (e) {}
     const ult = S.bookings.filter(b => b.client === c.id && encOk(b) && b.date >= addDays(d, -3) && !encDe(b.id) && !skip.includes(b.id)).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
-    if (!diaDe(d)) h += `<div class="card" style="margin-top:16px"><span class="cap mute">¿Cómo estás hoy?</span><div class="row sp" style="margin-top:10px">${ANIMOS.map(([v, l]) => `<button class="moodb" data-moodgo="${v}" aria-label="${l}">${cara(v, 44, false)}<span class="xs mute">${l}</span></button>`).join('')}</div></div>`;
     if (ult) h += `<div class="card" style="margin-top:16px"><span class="cap mute">${ult.plan ? 'Tu mes con el protocolo' : 'Tu sesión del ' + nice(ult.date)}</span><div style="font-weight:600">${esc(ult.name)}</div>${encHtml(ult)}</div>`; }
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
