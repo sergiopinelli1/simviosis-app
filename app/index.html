@@ -178,6 +178,7 @@ input.bad{border-color:#E43A22!important}
 .tin b{font-size:clamp(44px,14vw,60px);font-weight:300;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .wbar{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;align-items:center;gap:10px;font-size:14px;padding:5px 0}
 .ypx{display:grid;grid-template-columns:16px repeat(31,1fr);gap:2px;align-items:center;margin-top:8px}.ypx b{font-size:10px;font-weight:600;color:var(--mute)}.ypx i{aspect-ratio:1;border-radius:2px;background:var(--line)}.ypx i.x{background:none}.mleg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:10px;font-size:12px;color:var(--mute)}.mleg span{display:flex;align-items:center;gap:5px}.mleg i{width:9px;height:9px;border-radius:50%}
+.opt.ya>*:not(.yatag){opacity:.45}.yatag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:99px;background:var(--ink);color:var(--bg);margin-bottom:8px}.yatag.ok{background:#00D96C;color:#000}
 .wbar div{height:10px;border-radius:9px;background:var(--soft)}.wbar i{display:block;height:100%;border-radius:9px}
 .wbar b{text-align:right;font-weight:600}
 .hrow{display:flex!important;align-items:center;justify-content:space-between;gap:12px}.hd{width:12px;height:12px;border-radius:50%;flex:none}
@@ -462,7 +463,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.49.1';
+const BUILD = '1.50';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -840,7 +841,10 @@ function vReservar() {
       if (sel) h += `<div class="card"><div class="row sp"><b>${esc(sel.name)}</b><span class="mute sm">${total(sel.steps)} min</span></div>${stepsDots(sel.steps)}${precioTxt(sel.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(sel.id)}</b></div>` : ''}</div>`;
       h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + E.PASES.map(o => card(o).replace(/<\/button>$/, (precioTxt(o.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(o.id)}</b></div>` : '') + '</button>')).join('');
     }
-    h += offers.map(o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + verMin(s) + '′').join(' → ')}</div></button>`).join('');
+    /* Sergio 20/12: que se note qué día del protocolo ya hizo o reservó esa semana */
+    const semRef = E.weekKey(f.date || today()), yaDe = o => S.bookings.filter(b => b.client === c.id && b.plan && b.offerId === o.id && (b.status === 'reservado' || b.status === 'asistio') && E.weekKey(b.date) === semRef).sort((x, y) => x.date.localeCompare(y.date))[0];
+    h += offers.map(o => { const ya = yaDe(o), hecho = ya && (ya.status === 'asistio' || ya.date < today() || (ya.date === today() && ya.end <= nowMin()));
+      return `<button class="opt ${f.offer === o.id ? 'on' : ''} ${ya && f.offer !== o.id ? 'ya' : ''}" data-offer="${o.id}">${ya ? `<div class="yatag ${hecho ? 'ok' : ''}">${hecho ? '✓ Ya lo hiciste' : 'Ya reservado'} · ${nice(ya.date)}${hecho ? '' : ' ' + E.hhmm(ya.start)}</div>` : ''}<div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + verMin(s) + '′').join(' → ')}</div></button>`; }).join('');
     if (f.tab === 'plan' && c.plan && !f.hostFor) { const crs = myCredits(S.me); /* Sergio 19/12: las libres también en Mi circuito */
       if (crs.length) h += `<h2 class="cap">Tus sesiones libres de esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo y las que no hiciste de tu día. No descuentan sesiones y vencen el domingo.</p><div class="card">` + crs.map(x => `<div class="hrow" style="padding:8px 0;gap:10px"><div class="row" style="gap:10px"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${x.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[x.step.res[0]].color}"></span><div><b>${x.step.label}</b><div class="mute xs">${verMin(x.step)} min · ${x.extra != null ? 'incluida en tu protocolo' : 'de tu día'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${x.id}">Reservar</button></div>`).join('') + '</div>'; }
   } else {
