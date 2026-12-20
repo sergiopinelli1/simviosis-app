@@ -463,7 +463,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.51.1';
+const BUILD = '1.52';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -844,7 +844,7 @@ function vReservar() {
     /* Sergio 20/12: que se note qué día del protocolo ya hizo o reservó esa semana */
     const semRef = E.weekKey(f.date || today()), yaDe = o => S.bookings.filter(b => b.client === c.id && b.plan && b.offerId === o.id && (b.status === 'reservado' || b.status === 'asistio') && E.weekKey(b.date) === semRef).sort((x, y) => x.date.localeCompare(y.date))[0];
     h += offers.map(o => { const ya = yaDe(o), hecho = ya && (ya.status === 'asistio' || ya.date < today() || (ya.date === today() && ya.end <= nowMin()));
-      return `<button class="opt ${f.offer === o.id ? 'on' : ''} ${ya && f.offer !== o.id ? 'ya' : ''}" data-offer="${o.id}">${ya ? `<div class="yatag ${hecho ? 'ok' : ''}">${hecho ? '✓ Ya lo hiciste' : 'Ya reservado'} · ${nice(ya.date)}${hecho ? '' : ' ' + E.hhmm(ya.start)}</div>` : ''}<div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + verMin(s) + '′').join(' → ')}</div></button>`; }).join('');
+      return `<button class="opt ${f.offer === o.id ? 'on' : ''} ${ya && f.offer !== o.id ? 'ya' : ''}" data-offer="${o.id}">${ya ? `<div class="yatag ${hecho ? 'ok' : ''}">${hecho ? '✓ Ya lo hiciste' : 'Ya reservado'} · ${nice(ya.date)}${hecho ? '' : ' ' + E.hhmm(ya.start)}</div>` : ''}<div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + verMin(s) + '′').join(' → ')}</div></button>${!ya && !f.hostFor ? (ui.yaHice === o.id ? `<div class="row" style="justify-content:flex-end;gap:8px;margin:-4px 0 8px"><span class="xs mute">¿Lo hiciste hoy?</span><button class="btn" style="width:auto;margin:0;min-height:36px;padding:0 16px" data-yaok="${o.id}">Confirmar</button><button class="btn ghost" style="width:auto;margin:0;min-height:36px;padding:0 12px" id="yaNo">Cancelar</button></div>` : `<button class="link xs" style="display:block;margin:-4px 0 6px auto" data-yahice="${o.id}">✓ Ya lo hice hoy</button>`) : ''}`; }).join('');
     if (f.tab === 'plan' && c.plan && !f.hostFor) { const crs = myCredits(S.me); /* Sergio 19/12: las libres también en Mi circuito */
       if (crs.length) h += `<h2 class="cap">Tus sesiones libres de esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo y las que no hiciste de tu día. No descuentan sesiones y vencen el domingo.</p><div class="card">` + crs.map(x => `<div class="hrow" style="padding:8px 0;gap:10px"><div class="row" style="gap:10px"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${x.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[x.step.res[0]].color}"></span><div><b>${x.step.label}</b><div class="mute xs">${verMin(x.step)} min · ${x.extra != null ? 'incluida en tu protocolo' : 'de tu día'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${x.id}">Reservar</button></div>`).join('') + '</div>'; }
   } else {
@@ -909,6 +909,14 @@ function encHtml(b) {
   if (ui.enc && ui.enc.bk === b.id) return `<div style="margin-top:10px"><div class="sm" style="font-weight:600">${b.plan ? '¿Qué sentiste este mes con tu protocolo?' : '¿Qué sentiste después?'} <span class="mute xs">Podés elegir varias.${b.plan ? ' Una vez por mes.' : ' Lo del sueño o el rendimiento, contalo al día siguiente.'}</span></div><div class="goals">${BENEF.map(([k, l]) => `<button type="button" class="goal ${ui.enc.ben.includes(k) ? 'on' : ''}" data-ben="${k}">${l}</button>`).join('')}</div><div class="grid2" style="margin-top:8px"><button class="btn" style="margin:0" id="encSave" ${ui.enc.ben.length ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="encNo">Ahora no</button></div></div>`;
   if (e) return `<div class="mute xs" style="margin-top:6px">Sentiste: ${e.ben.map(benTxt).join(' · ')} <button class="link xs" data-encgo="${b.id}">Cambiar</button></div>`;
   return `<button class="link sm" style="margin-top:6px" data-encgo="${b.id}">${b.plan ? '¿Cómo te sentiste este mes? (opcional)' : '¿Cómo te sentiste? (opcional)'}</button>`;
+}
+/* Sergio 20/12: cargar una sesión que ya se hizo y no se había reservado (cliente y personal) */
+function hechaForm(c, host) {
+  const e = ui.hecha, opts = (c.plan ? planBlocks(c).map(o => [o.id, o.name]) : []).concat(E.SUELTAS.map(o => [o.id, o.name + ' (suelta)']), E.PASES.map(o => [o.id, o.name]));
+  return `<div class="card" style="margin-top:14px"><span class="cap mute">${host ? 'Cargar una sesión que ya hizo' : 'Cargar una sesión que ya hiciste'}</span><div class="mute xs">Queda como Asistió y cuenta ${c.plan ? 'en el protocolo, ' : ''}en el Registro y en Números.${host ? '' : ' Hasta 2 semanas atrás.'}</div>
+    <label class="f" style="margin-top:10px">${host ? "Qué hizo" : "Qué hiciste"}<select id="hcO">${opts.map(([v, l]) => `<option value="${esc(v)}" ${e.offer === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <div class="grid2"><label class="f" style="margin:0">Día<input type="date" id="hcF" value="${e.date}" max="${today()}" ${host ? '' : `min="${addDays(today(), -14)}"`}></label><label class="f" style="margin:0">Hora<input type="time" id="hcT" value="${e.time}" step="600"></label></div>
+    <div class="grid2" style="margin-top:12px"><button class="btn" style="margin:0" id="hcSave">Guardar</button><button class="btn ghost" style="margin:0" id="hcNo">Cancelar</button></div></div>`;
 }
 function vTurnos() {
   if (ui.histOn) return vHistorial();
@@ -1248,6 +1256,7 @@ function vCliente(id) {
     const bs = S.bookings.filter(b => b.client === c.id).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
     h += '<h2 class="cap">Sesiones</h2>' + (bs.length ? bs.map(b => `<div class="row" style="gap:6px;align-items:center"><button class="bk" style="flex:1;min-width:0" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>${delBtn('bk', b.id)}</div>${delConfirm('bk', b.id)}`).join('') + '<p class="note">Eliminar borra la sesión del todo (también las canceladas o cargadas por error) y deja de contar en Números.</p>' : '<p class="mute">Sin sesiones.</p>');
     if (!off) h += '<button class="btn" id="newBkFor">+ Darle una sesión</button>';
+    if (c.estado === 'activo' && !ov) h += ui.hecha && ui.hecha.cid === c.id ? hechaForm(c, true) : '<button class="btn line" id="hcGo">Cargar una sesión que ya hizo</button>';
     if (c.estado === 'activo' && !ov) h += '<button class="btn line" id="bulkGo">Agendar varias semanas</button><p class="note">Para el cliente que quiere dejar fijas todas las sesiones del mes de una vez.</p>';
   }
   h += isNew ? '<button class="btn" id="saveCli">Dar de alta</button>' : '';
@@ -2050,7 +2059,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { if (v !== 'registro') { recKill(); ui.dia = null; ui.man = null; } ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.hecha = null; if (v !== 'registro') { recKill(); ui.dia = null; ui.man = null; } ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -2088,6 +2097,17 @@ document.addEventListener('click', e => {
   if (t.id === 'tmPause') { const m = ui.tm; if (m.run) { m.acc = tmSecs(); m.run = false; } else { m.t0 = Date.now(); m.run = true; } return render(true); }
   if (t.id === 'tmDrop') { ui.tm = null; return render(true); }
   if (t.id === 'tmSave') { const secs = Math.round(tmSecs()), k = ui.lk || 'sauna'; if (secs < 5) { ui.tm = null; toast('Muy corto, no se guardó'); return render(true); } const n = new Date(); ui.tm = null; return act(() => q(sb.from('registros').insert({ cliente_id: S.me, terapia: k, fecha: today(), hora: n.getHours() * 60 + n.getMinutes(), segundos: secs, temperatura: TEMPS[k] ? { ...tempOf(k) } : null })), logName(k) + ' guardada: ' + mmss(secs)); }
+  if (ds.yahice) { ui.yaHice = ds.yahice; return render(true); }
+  if (t.id === 'yaNo') { ui.yaHice = null; return render(true); }
+  if (ds.yaok) { const id = ds.yaok; ui.yaHice = null;
+    return act(() => q(sb.rpc('cargar_hecha', { p_oferta: id, p_fecha: today(), p_inicio: null })), '¡Listo! Quedó como hecha hoy'); }
+  if (t.id === 'hcGo') { const cid = ui.view === 'clientes' && ui.cli ? ui.cli : S.me; ui.hecha = { cid, date: today(), offer: '', time: '10:00' }; return render(true); }
+  if (t.id === 'hcNo') { ui.hecha = null; return render(true); }
+  if (t.id === 'hcSave' && ui.hecha) { const e = ui.hecha, o = $('#hcO').value, f = $('#hcF').value, tm = ($('#hcT').value || '').split(':').map(Number);
+    if (!f || tm.length < 2 || isNaN(tm[0])) return toast('Elegí el día y la hora');
+    if (f > today()) return toast('Elegí un día que ya pasó');
+    const host = ui.view === 'clientes';
+    ui.hecha = null; return act(() => q(sb.rpc('cargar_hecha', { p_oferta: o, p_fecha: f, p_inicio: tm[0] * 60 + tm[1], p_cliente: host ? e.cid : null })), 'Sesión cargada como hecha'); }
   if (t.id === 'manGo') { ui.man = { date: today() }; return render(true); }
   if (t.id === 'manNo') { ui.man = null; return render(true); }
   if (t.id === 'manSave' && ui.man) { const k = ui.lk || 'sauna', f = ($('#manFecha') || {}).value || today(), mn = tmMinOf(k);
