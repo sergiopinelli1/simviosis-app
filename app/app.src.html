@@ -274,7 +274,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.51';
+const BUILD = '1.51.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -1243,7 +1243,7 @@ function pfErrors(c) {
   const a = edadDe(c.birth); if (!c.birth || !(a >= 12 && a <= 100)) e.birth = 'Elegí tu fecha de nacimiento';
   if (!c.sex) e.sex = 'Elegí una opción';
   if (!(c.goals || []).length) e.goals = 'Elegí al menos uno';
-  if (!c.complete && !c.train) e.train = 'Elegí una opción';
+  if (!c.train) e.train = 'Elegí una opción';
   if (!c.found) e.found = 'Elegí una opción';
   else if (c.found === 'otro' && !String(c.foundOther || '').trim()) e.found = 'Contanos cómo nos conociste';
   if (!/^\S+@\S+\.\S+$/.test(c.email || '')) e.email = 'Ingresá un mail válido';
@@ -1255,7 +1255,7 @@ function pfFields(c, show) {
   return PF.map(([k, l, t, ac]) => k === 'phone' ? `<label class="f">${l} *<span class="tel"><select data-cc aria-label="Código de país">${PAISES.map(([cc, n]) => `<option value="${cc}" ${(c.cc || '+54') === cc ? 'selected' : ''}>${n} ${cc}</option>`).join('')}</select><input data-pf="phone" type="tel" autocomplete="tel-national" value="${esc(c.phone ?? '')}" class="${er.phone ? 'bad' : ''}" placeholder="11 5555 5555" required></span>${er.phone ? `<span class="err">${er.phone}</span>` : ''}</label>` : `<label class="f">${l} *<input data-pf="${k}" type="${t}" autocomplete="${ac}" value="${esc(c[k] ?? '')}" class="${er[k] ? 'bad' : ''}" ${k === 'email' ? 'disabled' : 'required'} ${k === 'birth' ? `max="${today()}"` : ''}>${er[k] ? `<span class="err">${er[k]}</span>` : ''}</label>`).join('')
     + `<div class="f"><span>Sexo *</span><div class="goals">${SEXOS.map(([v, l]) => `<button type="button" class="goal ${c.sex === v ? 'on' : ''}" data-sex="${v}">${l}</button>`).join('')}</div>${er.sex ? `<span class="err">${er.sex}</span>` : ''}</div>`
     + `<div class="f"><span>¿Qué buscás? * <span class="mute">podés elegir varias</span></span><div class="goals">${OBJETIVOS.map(([v, l]) => `<button type="button" class="goal ${(c.goals || []).includes(v) ? 'on' : ''}" data-goal="${v}">${l}</button>`).join('')}</div>${er.goals ? `<span class="err">${er.goals}</span>` : ''}</div>`
-    + `<div class="f"><span>¿Entrenás? ${c.complete ? '' : '*'}</span><div class="goals">${ENTRENA.map(([v, l]) => `<button type="button" class="goal ${c.train === v ? 'on' : ''}" data-train="${v}">${l}</button>`).join('')}</div>${er.train ? `<span class="err">${er.train}</span>` : ''}</div>`
+    + `<div class="f"><span>¿Entrenás? *</span><div class="goals">${ENTRENA.map(([v, l]) => `<button type="button" class="goal ${c.train === v ? 'on' : ''}" data-train="${v}">${l}</button>`).join('')}</div>${er.train ? `<span class="err">${er.train}</span>` : ''}</div>`
     + `<div class="f"><span>¿Cómo nos conociste? *</span><div class="goals">${CONOCIO.map(([v, l]) => `<button type="button" class="goal ${c.found === v ? 'on' : ''}" data-found="${v}">${l}</button>`).join('')}</div>${c.found === 'otro' ? `<input data-pf="foundOther" class="otro" value="${esc(c.foundOther || '')}" placeholder="Contanos cómo" maxlength="120">` : ''}${er.found ? `<span class="err">${er.found}</span>` : ''}</div>`;
 }
 function vDatos() {
