@@ -68,7 +68,7 @@ select falla($$ select poner_motivo((select id from turnos where oferta_id = 't-
 select falla($$ select reservar('lon-1', (select lun from dia), 576) $$, 'Hiperbárica completo');
 select reservar('lon-1', (select lun from dia), 480); -- luz 480, cámara 504-574, sauna 574
 select falla($$ select reservar('t-hiper', (select lun from dia), 750) $$, 'fuera de horario'); -- cruza el mediodía
-select falla($$ select reservar('t-luz', (select lun from dia) - 1, 600) $$, 'cerrado'); -- domingo
+select falla($$ select reservar('t-luz', (select lun from dia) + 6, 600) $$, 'cerrado'); -- domingo
 -- Varias sueltas juntas y pass day (18/12).
 select falla($$ select reservar('combo:luz,luz', (select lun from dia) + 1, 900) $$, 'inválida');
 select falla($$ select reservar('combo:luz,nada', (select lun from dia) + 1, 900) $$, 'inválida');
@@ -285,3 +285,17 @@ begin
   delete from aperturas where fecha in (dom, lun);
   if chequear(lun, armar_tramos('[{"k":"sauna","res":["sauna"],"min":60}]', 750)) is null then raise exception 'sin apertura no debería cruzar el mediodía'; end if;
 end $$;
+
+-- ---------- Diario (Sergio 20/12): privado del cliente; el host solo ve totales ----------
+reset role; select como('ana@test.com'); set role authenticated;
+insert into diario (cliente_id, fecha, animo, actividades, nota) values (mi_cliente_id(), ahora_ar()::date, 4, '{dormi,entrene}', 'buen día');
+select falla($$ insert into diario (cliente_id, fecha, animo) values (mi_cliente_id(), ahora_ar()::date + 1, 3) $$, 'row-level security');
+select falla($$ insert into diario (cliente_id, fecha, animo) values (mi_cliente_id(), ahora_ar()::date - 1, 7) $$, 'check');
+select falla($$ select resumen_diario(ahora_ar()::date - 30) $$, 'Solo hosts');
+reset role; select como('bob@test.com'); set role authenticated;
+select igual((select count(*)::int from diario), 0, 'bob no ve el diario de ana');
+reset role; select como('sergio@test.com'); set role authenticated;
+select igual((select count(*)::int from diario), 0, 'el host no lee notas');
+select igual((resumen_diario(ahora_ar()::date - 30)->>'registros')::int, 1, 'host ve el total');
+reset role;
+\echo DIARIO OK
