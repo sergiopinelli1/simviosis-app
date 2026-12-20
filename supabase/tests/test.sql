@@ -335,3 +335,10 @@ reset role; select como('sergio@test.com'); set role authenticated;
 select igual((select estado from cargar_hecha('t-sauna', (select lun from dia) - 27, 600, (select id from clientes where email = 'bob@test.com'))), 'asistio', 'el host carga una de hace 4 semanas');
 reset role;
 \echo CARGAR HECHA OK
+
+-- Nombre propio del protocolo personal (Sergio 20/12)
+reset role; update clientes set estado = 'activo', protocolo = 'longevidad', proximo_pago = ahora_ar()::date + 30, protocolo_nombre = 'Longevidad Plus' where email = 'bob@test.com';
+select como('bob@test.com'); set role authenticated;
+select igual((select nombre like 'Longevidad Plus · %' from reservar('lon-2', (select lun from dia) + 14, 600)), true, 'la sesión usa el nombre propio');
+reset role;
+\echo PROTOCOLO NOMBRE OK
