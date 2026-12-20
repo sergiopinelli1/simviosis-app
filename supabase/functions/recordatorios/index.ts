@@ -1,6 +1,7 @@
 // Recordatorio del turno de mañana como notificación de la app (Web Push).
 // - GET  → devuelve la clave pública VAPID (la genera la primera vez).
 // - POST {tipo:'reserva', turno} → avisa a los hosts que un cliente reservó.
+// - POST {tipo:'diario'} → 21 hs, recordatorio para anotar en el diario.
 // - POST → lo llama pg_cron todos los días a las 18:00 (Argentina) con la
 //          clave de Vault en x-cron-key; avisa a cada cliente con turno mañana.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -64,6 +65,31 @@ Deno.serve(async (req) => {
       }
     }
     return json({ ok: true, enviados });
+  }
+
+  // Recordatorio del diario (Sergio 20/12): a las 21 hs, a quien lo activó y hoy no anotó.
+  if (body?.tipo === "diario") {
+    const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+    const { data: cs } = await db.from("clientes").select("id").eq("recordar_diario", true);
+    const ids = (cs || []).map((c) => c.id);
+    if (!ids.length) return json({ ok: true, avisados: 0 });
+    const { data: hechos } = await db.from("diario").select("cliente_id").eq("fecha", hoy).in("cliente_id", ids);
+    const ya = new Set((hechos || []).map((x) => x.cliente_id));
+    const faltan = ids.filter((id) => !ya.has(id));
+    const { data: subs } = faltan.length
+      ? await db.from("push_suscripciones").select("endpoint, cliente_id, p256dh, auth").in("cliente_id", faltan)
+      : { data: [] };
+    const payload = JSON.stringify({ title: "¿Cómo estuvo tu día?", body: "Anotalo en tu diario: con un toque alcanza.", tag: `diario-${hoy}`, url: "./" });
+    let avisados = 0;
+    for (const s of subs || []) {
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 10800 }); avisados++; }
+      catch (e) {
+        // deno-lint-ignore no-explicit-any
+        const code = (e as any)?.statusCode;
+        if (code === 404 || code === 410) await db.from("push_suscripciones").delete().eq("endpoint", s.endpoint);
+      }
+    }
+    return json({ ok: true, hoy, avisados });
   }
 
   const fecha = manana();
