@@ -453,6 +453,8 @@ const cupo = (c, d) => { if (c && c.acum) { const ini = periodoIni(c, d), fin = 
 // Días del protocolo: el personal que armó el host o el estándar.
 const planBlocks = c => !c || !c.plan ? [] : c.custom ? c.custom.map((b, i) => ({ id: 'mio-' + i, name: E.CIRCUITOS[c.plan].name + ' · ' + b.name, block: b.name, steps: b.steps, mine: true }))
   : E.CIRCUITOS[c.plan].blocks.map(b => ({ ...E.findOffer(b.id), block: b.name }));
+/* Sergio 20/12: el host puede ponerle otro nombre al protocolo personalizado de un cliente */
+const protNom = c => (c && c.planName) || PLAN_NAMES[c.plan];
 const offerFor = (c, id) => planBlocks(c).find(o => o.id === id) || E.findOffer(id);
 const extrasOf = c => !c || !c.plan ? [] : c.extras || E.CIRCUITOS[c.plan].extras || [];
 const waitFree = w => E.slots(occState(), w.date, w.steps, { notBefore: w.date === today() ? nowMin() : null }).length > 0;
@@ -463,14 +465,14 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.52';
+const BUILD = '1.53';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
 const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_terminos_at || null, promos: r.acepta_promos, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
   recDia: !!r.recordar_diario, train: r.entrena || '', plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
-  complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
+  complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, planName: (r.protocolo_nombre || '').trim() || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '' });
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
 const errMsg = e => { const m = (e && (e.message || e.error_description || e.msg)) || '';
@@ -772,7 +774,7 @@ function vInicio() {
     const ult = S.bookings.filter(b => b.client === c.id && encOk(b) && b.date >= addDays(d, -3) && !encDe(b.id) && !skip.includes(b.id)).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
     if (ult) h += `<div class="card" style="margin-top:16px"><span class="cap mute">${ult.plan ? 'Tu mes con el protocolo' : 'Tu sesión del ' + nice(ult.date)}</span><div style="font-weight:600">${esc(ult.name)}</div>${encHtml(ult)}</div>`; }
   if (c.plan) {
-    h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
+    h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${esc(protNom(c))}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles ${per}</div></div></div>
       <div class="row sp k xs" style="margin-top:16px"><span>Sesiones realizadas ${per}</span><span>${wk - left} de ${wk}</span></div><div class="dots" style="margin-top:8px">${Array.from({ length: wk }, (_, i) => i).map(i => `<span class="${i < wk - left ? 'on' : ''}"></span>`).join('')}</div>
       ${c.nextPay ? `<div class="k xs" style="margin-top:14px">${c.free ? 'Tu membresía vence' : 'Próximo pago'}: <b style="color:${pay < 0 ? '#E43A22' : '#fff'}">${nice(c.nextPay)}</b> · ${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div>` : ''}
@@ -804,10 +806,10 @@ function vReservar() {
   if (overdue(c) && !ui.flow?.moveId) {
     const lock = `<div class="warn" style="margin-top:16px"><b>${ui.flow?.hostFor ? esc(c.name) + ' tiene la membresía vencida' : 'Tu membresía está vencida'} desde el ${nice(c.nextPay)}.</b> ${ui.flow?.hostFor ? 'Habilitalo desde Clientes para poder darle sesiones.' : 'No podés reservar hasta que renueves el pago en recepción.'}</div>`;
     if (!ui.flow?.hostFor) return '<h1>reservá tu sesión</h1>' + lock;
-    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>` + lock + '<button class="btn ghost" id="cancelFlow">Volver</button>';
+    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label>` + lock + '<button class="btn ghost" id="cancelFlow">Volver</button>';
   }
   if (ui.flow?.hostFor && c.estado !== 'activo' && !ui.flow.moveId) {
-    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label><div class="warn"><b>${esc(c.name)} todavía no está habilitado${c.guest ? ' (es invitado)' : ''}.</b> Habilitalo desde su ficha en Clientes para poder darle sesiones.</div><button class="btn" data-cli="${c.id}" data-fromflow="1">Ir a su ficha</button><button class="btn ghost" id="cancelFlow">Volver</button>`;
+    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label><div class="warn"><b>${esc(c.name)} todavía no está habilitado${c.guest ? ' (es invitado)' : ''}.</b> Habilitalo desde su ficha en Clientes para poder darle sesiones.</div><button class="btn" data-cli="${c.id}" data-fromflow="1">Ir a su ficha</button><button class="btn ghost" id="cancelFlow">Volver</button>`;
   }
   if (!ui.flow?.hostFor && (c.guest || c.pending)) {
     return '<h1>reservá tu sesión</h1>' + (c.pending
@@ -820,7 +822,7 @@ function vReservar() {
   if (!f.date) f.date = openDays(14).find(isOpen);
   const editing = f.moveId ? S.bookings.find(b => b.id === f.moveId) : null;
   let h = `<h1>${editing ? 'cambiar sesión' : f.hostFor ? 'nueva sesión' : 'reservá tu sesión'}</h1>`;
-  if (f.hostFor) h += `<label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === f.hostFor ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + PLAN_NAMES[x.plan] : ''}</option>`).join('')}</select></label>`;
+  if (f.hostFor) h += `<label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === f.hostFor ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label>`;
   if (f.credit) {
     const cc = creditBy(f.credit);
     h += `<div class="card"><span class="cap mute">${cc.extra != null ? 'Sesión libre incluida en tu protocolo' : 'Terapia libre de tu día'}</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${verMin(cc.step)} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
@@ -829,7 +831,7 @@ function vReservar() {
     const offers = f.tab === 'plan' && c.plan ? planBlocks(c) : [];
     if (f.tab === 'plan' && c.plan) {
       const cp = cupo(c, f.date);
-      h += `<p class="note">${PLAN_NAMES[c.plan]} · ${cp.mes ? 'mes del ' + nice(cp.ini) + ' al ' + nice(addDays(cp.fin, -1)) : 'semana del ' + nice(E.weekKey(f.date))}: ${cp.used} de ${cp.max} sesiones usadas.</p>`;
+      h += `<p class="note">${esc(protNom(c))} · ${cp.mes ? 'mes del ' + nice(cp.ini) + ' al ' + nice(addDays(cp.fin, -1)) : 'semana del ' + nice(E.weekKey(f.date))}: ${cp.used} de ${cp.max} sesiones usadas.</p>`;
     }
     const card = o => `<button class="opt ${f.offer === o.id ? 'on' : ''}" data-offer="${o.id}"><div class="row sp"><b>${esc(o.name)}</b><span class="mute sm">${total(o.steps)} min</span></div>${stepsDots(o.steps)}<div class="mute xs" style="margin-top:6px">${o.steps.map(s => s.label + ' ' + verMin(s) + '′').join(' → ')}</div></button>`;
     if (f.tab !== 'plan' || !c.plan) {
@@ -1245,7 +1247,7 @@ function vCliente(id) {
   h += `<label class="f">Protocolo<select id="cplan">${opts}</select></label>`;
   if (!isNew && c.plan) {
     const bl = planBlocks(c), ex = extrasOf(c);
-    h += `<div class="card"><div class="row sp"><span class="cap mute">${c.custom || c.perWeek || c.extras ? 'Protocolo personal' : 'Protocolo estándar'} · ${wkOf(c)} por semana</span><button class="link" id="editProt">Personalizar</button></div>`
+    h += `<div class="card"><div class="row sp"><span class="cap mute">${c.custom || c.perWeek || c.extras || c.planName ? 'Protocolo personal' + (c.planName ? ': ' + esc(c.planName) : '') : 'Protocolo estándar'} · ${wkOf(c)} por semana</span><button class="link" id="editProt">Personalizar</button></div>`
       + bl.map(b => `<div style="margin-top:10px"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>`).join('')
       + (ex.length ? `<div class="mute xs" style="margin-top:10px">Libres por semana: ${ex.map(st => st.label + ' ' + st.min + '′').join(', ')}</div>` : '') + '</div>';
     h += c.acum ? `<div class="card"><div class="row sp"><div><span class="cap mute">Acumula sesiones</span><div class="mute xs">Puede usar sus sesiones del mes cuando quiera, aunque sean en la misma semana. Siempre una por día.</div></div></div><div class="row sp" style="margin-top:10px"><span class="sm">Sesiones por mes</span><div class="mins"><button data-acum="-1" aria-label="Menos">−</button><b>${c.acum}</b><button data-acum="1" aria-label="Más">+</button></div></div><button class="btn line" style="margin-top:12px" id="acumOff">Volver al límite de ${wkOf(c)} por semana</button></div>`
@@ -1301,7 +1303,7 @@ function vAgendar() {
   const fits = r => { const o = offers.find(x => x.id === r.offer), ds = []; for (let d = b.from; d <= b.to; d = addDays(d, 1)) if (E.parse(d).getDay() === r.dow) ds.push(d);
     const out = []; if (!o || !E.hours(ds[0] || '2026-12-14')) return out;
     for (let t = 480; t < 1320; t += 10) { const n = ds.filter(d => !E.check(st, d, o.steps, t)).length; if (n || t === r.at) out.push([t, n, ds.length]); } return out; };
-  let h = `<h1>agendar semanas</h1><p class="mute sm" style="margin:0">${esc(c.full || c.name)}${c.plan ? ' · ' + PLAN_NAMES[c.plan] + (E.CIRCUITOS[c.plan].single ? '' : ' · ' + wkOf(c) + ' por semana') : ' · terapias sueltas'}</p>`;
+  let h = `<h1>agendar semanas</h1><p class="mute sm" style="margin:0">${esc(c.full || c.name)}${c.plan ? ' · ' + esc(protNom(c)) + (E.CIRCUITOS[c.plan].single ? '' : ' · ' + wkOf(c) + ' por semana') : ' · terapias sueltas'}</p>`;
   h += '<h2 class="cap">Qué días y a qué hora</h2>' + b.rows.map((r, i) => `<div class="blrow"><label class="f">Día<select data-bl="${i}:dow">${DOWS.map(([v, l]) => `<option value="${v}" ${r.dow === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="f">Hora<select data-bl="${i}:at">${fits(r).map(([t, n, m]) => `<option value="${t}" ${r.at === t ? 'selected' : ''}>${E.hhmm(t)}${n < m ? ` · ${n ? 'libre ' + n + ' de ' + m : 'ocupado'}` : ''}</option>`).join('')}</select></label><button class="x" data-bldel="${i}" aria-label="Quitar" ${b.rows.length < 2 ? 'disabled' : ''}>×</button>
     <label class="f wide">Qué hace<select data-bl="${i}:offer">${offers.map(o => `<option value="${o.id}" ${r.offer === o.id ? 'selected' : ''}>${esc(o.name)}${o.plan ? '' : ' (suelta)'} · ${total(o.steps)} min</option>`).join('')}</select></label></div>`).join('');
   h += '<button class="link" id="blAdd" style="display:block;margin:12px 0 0">+ Otro día</button>';
@@ -1326,6 +1328,7 @@ function vEditor() {
   const e = ui.edit, c = e.prot ? null : S.clients.find(x => x.id === e.cli);
   let h = e.prot ? `<h1>${esc(PLAN_NAMES[e.prot].toLowerCase())}</h1><p class="mute sm" style="margin:0">Protocolo estándar. Si lo cambiás, lo ven todos los clientes con este protocolo (menos los que tienen uno personalizado). Las sesiones ya reservadas no cambian.</p>`
     : `<h1>protocolo de <span class="acc">${esc(c.name.toLowerCase())}</span></h1><p class="mute sm" style="margin:0">Partís de ${esc(PLAN_NAMES[c.plan])}. Cambiá días, terapias y minutos a su medida. ${esc(c.name)} lo ve en la app y reserva con esto.</p>`;
+  if (!e.prot) h += `<label class="f" style="margin-top:14px">Nombre del protocolo <span class="mute xs">(opcional, lo ve el cliente)</span><input id="edNom" maxlength="60" value="${esc(e.name || '')}" placeholder="${esc(PLAN_NAMES[c.plan])}"></label>`;
   h += `<div class="card row sp"><div><span class="cap mute">Veces por semana</span><div class="mute xs">Sesiones del plan que puede usar cada semana</div></div><div class="mins"><button data-edwk="-1" aria-label="Menos">−</button><b>${e.perWeek}</b><button data-edwk="1" aria-label="Más">+</button></div></div>`;
   h += e.blocks.map((b, i) => `<div class="card"><div class="row sp"><input class="edname" data-edname="${i}" value="${esc(b.name)}" aria-label="Nombre del día"><button class="link" data-edrmday="${i}" ${e.blocks.length < 2 ? 'disabled' : ''}>Quitar día</button></div>`
     + b.steps.map((st, j) => stepRow(st, `b${i}.${j}`)).join('') + `<button class="link" data-edadd="b${i}" style="margin-top:10px">+ Terapia</button><div class="mute xs" style="margin-top:6px">${total(b.steps)} min en total</div></div>`).join('');
@@ -2248,7 +2251,7 @@ document.addEventListener('click', e => {
   if (t.id === 'acumOn' || t.id === 'acumOff' || ds.acum) { const c = S.clients.find(x => x.id === ui.cli); if (!c) return;
     const v = t.id === 'acumOff' ? null : t.id === 'acumOn' ? Math.min(62, wkOf(c) * 4) : Math.max(1, Math.min(62, c.acum + +ds.acum));
     c.acum = v; render(true); return act(() => q(sb.from('clientes').update({ acumula: v }).eq('id', c.id)), v == null ? 'Vuelve al límite semanal' : t.id === 'acumOn' ? 'Puede acumular: ' + v + ' por mes' : null); }
-  if (t.id === 'editProt') { const c = S.clients.find(x => x.id === ui.cli); ui.edit = { cli: c.id, perWeek: wkOf(c), blocks: planBlocks(c).map(b => ({ name: b.block || b.name, steps: b.steps.map(st => mkStep(st.k, st.min)) })), extras: extrasOf(c).map(st => mkStep(st.k, st.min)) }; render(); scrollTo(0, 0); return; }
+  if (t.id === 'editProt') { const c = S.clients.find(x => x.id === ui.cli); ui.edit = { cli: c.id, name: c.planName || '', perWeek: wkOf(c), blocks: planBlocks(c).map(b => ({ name: b.block || b.name, steps: b.steps.map(st => mkStep(st.k, st.min)) })), extras: extrasOf(c).map(st => mkStep(st.k, st.min)) }; render(); scrollTo(0, 0); return; }
   if (t.id === 'edBack') { ui.edit = null; return render(); }
   if (t.id === 'protList') { ui.protList = true; ui.cli = null; render(); scrollTo(0, 0); return; }
   if (t.id === 'precBack') { ui.precios = false; return render(); }
@@ -2265,8 +2268,9 @@ document.addEventListener('click', e => {
   if (t.id === 'edSave') { const e = ui.edit, strip = l => l.map(st => st.ciclo ? { k: st.k, min: st.min, ciclo: st.ciclo } : { k: st.k, min: st.min });
     const upd = { bloques: e.blocks.map(b => ({ name: b.name.trim() || 'Día', steps: strip(ordenTerapias(b.steps)) })), por_semana: e.perWeek, extras: strip(e.extras) };
     if (e.prot) { ui.edit = null; scrollTo(0, 0); return act(() => q(sb.rpc('guardar_protocolo', { p_id: e.prot, p_bloques: upd.bloques, p_por_semana: upd.por_semana, p_extras: upd.extras })), 'Protocolo estándar guardado'); }
+    upd.protocolo_nombre = String(e.name || '').trim().slice(0, 60) || null;
     ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update(upd).eq('id', e.cli)), 'Protocolo guardado'); }
-  if (t.id === 'edReset') { const e = ui.edit; ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update({ bloques: null, por_semana: null, extras: null }).eq('id', e.cli)), 'Volvió al protocolo estándar'); }
+  if (t.id === 'edReset') { const e = ui.edit; ui.edit = null; scrollTo(0, 0); return act(() => q(sb.from('clientes').update({ bloques: null, por_semana: null, extras: null, protocolo_nombre: null }).eq('id', e.cli)), 'Volvió al protocolo estándar'); }
   if (t.id === 'bulkGo') { ui.bulk = bulkNew(S.clients.find(x => x.id === ui.cli)); render(); scrollTo(0, 0); return; }
   if (t.id === 'blBack') { ui.bulk = null; return render(); }
   if (t.id === 'blAdd') { const r = ui.bulk.rows, l = r[r.length - 1]; r.push({ dow: Math.min(6, l.dow + 1), at: l.at, offer: l.offer }); return render(true); }
@@ -2322,7 +2326,7 @@ document.addEventListener('change', e => {
     if (id === 'cstart') { if (!v) return; if (v < addDays(today(), -DIAS_MEMB)) return act(() => q(sb.from('clientes').update({ inicio_membresia: v }).eq('id', c.id)), 'Socio desde el ' + nice(v) + ' (no cambia su vencimiento)'); const np = addMonth(v); return act(() => q(sb.from('clientes').update({ inicio_membresia: v, proximo_pago: np }).eq('id', c.id)), 'Membresía desde el ' + nice(v) + ', habilitada hasta el ' + nice(np)); }
     if (id === 'cpay') { if (!v) return; return act(() => q(sb.rpc('registrar_pago', { p_cliente: c.id, p_proximo: v })), 'Renovación cambiada al ' + nice(v)); }
     const vigente = c.rawPay && c.rawPay >= today(), np = vigente ? c.rawPay : addMonth(today());
-    const reset = { bloques: null, por_semana: null, extras: null, acumula: null };
+    const reset = { bloques: null, por_semana: null, extras: null, acumula: null, protocolo_nombre: null };
     const upd = v === 'guest' ? { estado: 'invitado', ...reset } : v ? { estado: 'activo', protocolo: v, proximo_pago: np, ...(vigente && c.start ? {} : { inicio_membresia: today() }), ...reset } : { estado: 'activo', protocolo: null, ...reset };
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v === 'guest' ? 'Ahora es invitado' : v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(np) : 'Ahora sin protocolo');
   }
@@ -2341,7 +2345,7 @@ document.addEventListener('change', e => {
   if (id === 'astart') { const a = ui.blk.ab; a.start = +v; if (a.end <= a.start) a.end = Math.min(1440, a.start + 60); return render(true); }
   if (id === 'aend') { ui.blk.ab.end = +v; return render(true); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'manFecha' && ui.man) { ui.man.date = e.target.value || today(); return; } if (e.target.id === 'motivoOtro') { if (ui.flow) ui.flow.motivoOtro = e.target.value; return; } if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { pfObj()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
+document.addEventListener('input', e => { if (e.target.id === 'edNom' && ui.edit) { ui.edit.name = e.target.value; return; } if (e.target.id === 'manFecha' && ui.man) { ui.man.date = e.target.value || today(); return; } if (e.target.id === 'motivoOtro') { if (ui.flow) ui.flow.motivoOtro = e.target.value; return; } if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { pfObj()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 if (sb) {
   const authErr = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get('error_description');
