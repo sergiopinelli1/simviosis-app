@@ -465,7 +465,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.53';
+const BUILD = '1.53.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -783,10 +783,7 @@ function vInicio() {
     h += `<div class="plan"><div class="k">Sin membresía</div><div style="font-size:20px;font-weight:600;margin-top:2px">Terapias sueltas</div><div class="k" style="margin-top:10px">Reservás cada sesión. Con una membresía tenés sesiones fijas por semana, de un circuito o de una sola terapia.</div></div>
       <button class="opt" data-regtab="terapias" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
   }
-  /* Sergio 20/12: Inicio simple; las libres quedan en Reservar. La distribución semanal se queda (Sergio). */
-  if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + (() => { /* el bloque de puntos de cada día arranca en la misma columna que el de arriba y el de abajo (Sergio 19/12) */
-    const mx = Math.max(...bl.map(b => b.steps.length)), w = mx * 12 + (mx - 1) * 10;
-    return bl.map(b => `<div class="row" style="padding:6px 0;gap:12px;align-items:center"><div style="flex:1;min-width:0"><b>${esc(b.block || b.name)}</b><div class="mute xs">${b.steps.map(stepTxt).join(' → ')}</div></div>${stepsDots(b.steps).replace('class="steps"', `class="steps" style="margin:0;width:${w}px;flex:none;justify-content:flex-start"`).replace(/class="l"/g, 'class="l" style="flex:none;width:10px;min-width:10px"')}</div>`).join(''); })() + '</div>'; }
+  /* Sergio 20/12: Inicio simple; distribución semanal y libres quedan en Reservar */
   const ws = S.wait.filter(w => w.client === c.id);
   if (ws.length) h += '<h2 class="cap">Lista de espera</h2>' + ws.map(w => { const ok = waitFree(w); return `<div class="card"><div class="row sp"><b>${esc(w.name)}</b><span class="st ${ok ? 'asistio' : ''}">${ok ? '¡Hay lugar!' : 'Esperando'}</span></div><div class="mute sm">${nice(w.date)}</div>${ok ? `<button class="btn" data-wfree="${w.id}">Reservar ahora</button>` : ''}<button class="link" style="display:block;margin-top:10px" data-wdel="${w.id}">Salir de la lista</button></div>`; }).join('');
   h += pushCard();
