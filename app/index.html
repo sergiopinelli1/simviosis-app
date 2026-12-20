@@ -462,7 +462,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.48';
+const BUILD = '1.48.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -745,7 +745,7 @@ async function pushOn() {
   } catch (e) { toast('No se pudieron activar los avisos'); }
 }
 function pushCard() {
-  const p = ui.push; if (!p || p === 'on' || p === 'no' || localStorage.getItem('simviosis-push-no')) return '';
+  const p = ui.push; if (!p || p === 'on' || p === 'no' || p === 'denied' || localStorage.getItem('simviosis-push-no')) return '';
   const txt = p === 'install' ? 'Para recibirlo en iPhone, agregá la app a la pantalla de inicio: tocá Compartir y después “Agregar a inicio”. Abrila desde ahí y activalo.'
     : p === 'denied' ? 'Los avisos están bloqueados para esta app. Activalos en los ajustes de notificaciones del celular.'
     : 'Te avisamos el día anterior, a las 18 hs, cuando tenés sesión al otro día.';
@@ -909,6 +909,8 @@ function encHtml(b) {
 }
 function vTurnos() {
   if (ui.histOn) return vHistorial();
+  // La pregunta del mes del protocolo aparece una sola vez (en la sesión más reciente de ese mes).
+  const encVistos = new Set(), encUna = b => { if (!b.plan || encDe(b.id)) return true; const k = encMes(b)[0]; if (encVistos.has(k)) return false; encVistos.add(k); return true; };
   const c = me(), d = today(), now = new Date();
   const mine = S.bookings.filter(b => b.client === c.id).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
   const up = mine.filter(b => b.status === 'reservado' && (b.date > d || (b.date === d && b.start > nowMin()))).reverse();
@@ -920,7 +922,7 @@ function vTurnos() {
     ${ok ? `<div class="grid2"><button class="btn ghost" style="margin:0" data-change="${b.id}">Cambiar</button><button class="btn ghost" style="margin:0" data-cancel="${b.id}">Cancelar</button></div>`
       : `<div class="warn">Faltan menos de ${E.RULES.minChangeHours} h: ya no se puede cambiar ni cancelar. Si no venís, la sesión se descuenta.</div>`}</div>`;
   }).join('') : '<p class="mute">No tenés sesiones reservadas.</p>');
-  h += '<h2>Últimos</h2>' + (past.length ? past.slice(0, 5).map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div>${encOk(b) ? encHtml(b) : ''}</div>`).join('') : '<p class="mute">Todavía nada.</p>');
+  h += '<h2>Últimos</h2>' + (past.length ? past.slice(0, 5).map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div>${encOk(b) && encUna(b) ? encHtml(b) : ''}</div>`).join('') : '<p class="mute">Todavía nada.</p>');
   h += '<button class="link" id="histGo" style="display:block;margin:14px 0 0">Ver historial por mes</button>';
   h += `<p class="note">Podés cambiar o cancelar hasta ${E.RULES.minChangeHours} horas antes de la sesión.</p>`;
   h += '<button class="btn ghost" id="logout">Cerrar sesión</button>';
@@ -1573,8 +1575,9 @@ function diarioBody() {
   return h;
 }
 /* Sergio 20/12: el Diario vive dentro de Registro (Diario | Terapias) */
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 function vRegistro() {
-  const tab = ui.tm ? 'terapias' : ui.regTab || 'diario';
+  const tab = ui.tm ? 'terapias' : ui.regTab || lsGet('simviosis-regtab') || 'diario';
   return '<h1>registro</h1><div class="tabs" style="margin-bottom:12px">' + [['diario', 'Diario'], ['terapias', 'Terapias']].map(([id, n]) => `<button data-regtab="${id}" class="${id === tab ? 'on' : ''}" ${ui.tm && id !== tab ? 'disabled' : ''}>${n}</button>`).join('') + '</div>'
     + (tab === 'diario' ? diarioBody() : regTerapias());
 }
@@ -1588,7 +1591,7 @@ function manualHtml(k) {
     <div class="grid2" style="margin-top:12px"><button class="btn" style="margin:0" id="manSave">Guardar</button><button class="btn ghost" style="margin:0" id="manNo">Cancelar</button></div></div>`;
 }
 function regTerapias() {
-  const k = ui.lk || 'sauna', m = ui.tm, col = logColor(k), secs = tmSecs();
+  const k = ui.lk || (ui.lk = LOGT.some(x => x[0] === lsGet('simviosis-lk')) ? lsGet('simviosis-lk') : 'sauna'), m = ui.tm, col = logColor(k), secs = tmSecs();
   let h = '<p class="mute sm" style="margin:0">Hacé tu terapia donde sea: ponés el cronómetro y queda en tu historial.</p>';
   h += '<div class="tabs">' + LOGT.map(([id, n]) => `<button data-lk="${id}" class="${id === k ? 'on' : ''}" ${m && id !== k ? 'disabled' : ''}><i class="dot" style="background:${logColor(id)}"></i>${n}</button>`).join('') + '</div>';
   const modo = m ? (m.target ? 'temp' : 'crono') : (ui.tmMode || 'crono');
@@ -2047,7 +2050,7 @@ document.addEventListener('click', e => {
   if (ds.reactivar) { const c = S.clients.find(x => x.id === ds.reactivar); return act(() => q(sb.from('clientes').update({ estado: 'activo', baja_at: null }).eq('id', c.id)), (c.full || c.name) + ' reactivado'); }
   if (ds.approve) { const c = S.clients.find(x => x.id === ds.approve), np = addMonth(today()), m1 = c.pending !== 'sueltas' ? precioAlta(c.pending) : null; return act(async () => { await q(sb.from('clientes').update(c.pending === 'sueltas' ? { estado: 'activo', protocolo: null } : { estado: 'activo', protocolo: c.pending, proximo_pago: np, inicio_membresia: today() }).eq('id', c.id)); if (m1 != null) await q(sb.from('pagos').insert({ cliente_id: c.id, protocolo: c.pending, monto: m1 })); }, c.name + ' habilitado' + (c.pending !== 'sueltas' ? ' hasta el ' + nice(np) : '')); }
   if (ds.tadj) { const k = ui.lk || 'sauna', [id, d] = ds.tadj.split(':'), def = TEMPS[k].find(x => x[0] === id); S.temps = S.temps || {}; const tv = S.temps[k] = { ...tempOf(k) }; tv[id] = Math.min(def[4], Math.max(def[3], tv[id] + +d)); return render(true); }
-  if (ds.lk) { ui.lk = ds.lk; return render(true); }
+  if (ds.lk) { ui.lk = ds.lk; lsSet('simviosis-lk', ds.lk); return render(true); }
   if (ds.tmmode) { ui.tmMode = ds.tmmode; return render(true); }
   if (ds.tmadj) { const k = ui.lk || 'sauna'; ui.tmMin = ui.tmMin || {}; ui.tmMin[k] = Math.min(120, Math.max(1, tmMinOf(k) + +ds.tmadj)); return render(true); }
   if (ds.alarma) { try { localStorage.setItem('simviosis-alarma', alarmaOn() ? '0' : '1'); } catch (e) {} return render(true); }
@@ -2169,7 +2172,7 @@ document.addEventListener('click', e => {
   if (ds.sincargo != null && t.closest('#main')) { const c = S.clients.find(x => x.id === ui.cli); if (!c) return; const v = ds.sincargo || null;
     const upd = { sin_cargo: v }; if (!v && c.plan && c.nextPay && c.nextPay < today()) upd.proximo_pago = addMonth(today());
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v ? 'Sin cargo: ' + sinCargoTxt(v) : 'Vuelve a pagar' + (upd.proximo_pago ? ': habilitado hasta el ' + nice(upd.proximo_pago) : '')); }
-  if (ds.regtab) { recKill(); ui.dia = null; ui.regTab = ds.regtab; if (ui.view !== 'registro') return go('registro'); render(true); return; }
+  if (ds.regtab) { recKill(); ui.dia = null; ui.regTab = ds.regtab; lsSet('simviosis-regtab', ds.regtab); if (ui.view !== 'registro') return go('registro'); render(true); return; }
   if (ds.moodgo) { ui.dia = diaNuevo(today(), +ds.moodgo); ui.regTab = 'diario'; go('registro'); return; }
   if (ds.diaedit) { recKill(); ui.dia = diaNuevo(ds.diaedit); render(); scrollTo(0, 0); return; }
   if (t.id === 'diaMas' && ui.dia) { ui.dia.more = true; return render(true); }
