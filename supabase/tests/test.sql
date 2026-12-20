@@ -299,3 +299,14 @@ select igual((select count(*)::int from diario), 0, 'el host no lee notas');
 select igual((resumen_diario(ahora_ar()::date - 30)->>'registros')::int, 1, 'host ve el total');
 reset role;
 \echo DIARIO OK
+
+-- Recordatorio diario: cada uno prende/apaga el suyo
+select como('ana@test.com'); set role authenticated;
+select recordar_diario(true);
+reset role;
+select igual((select count(*)::int from clientes where recordar_diario), 1, 'solo ana tiene el recordatorio');
+select como('ana@test.com'); set role authenticated;
+select recordar_diario(false);
+reset role;
+select igual((select count(*)::int from clientes where recordar_diario), 0, 'ana lo apagó');
+\echo RECORDAR DIARIO OK

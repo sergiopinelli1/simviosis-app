@@ -177,6 +177,7 @@ input.bad{border-color:#E43A22!important}
 .tin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .tin b{font-size:clamp(44px,14vw,60px);font-weight:300;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .wbar{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;align-items:center;gap:10px;font-size:14px;padding:5px 0}
+.ypx{display:grid;grid-template-columns:16px repeat(31,1fr);gap:2px;align-items:center;margin-top:8px}.ypx b{font-size:10px;font-weight:600;color:var(--mute)}.ypx i{aspect-ratio:1;border-radius:2px;background:var(--line)}.ypx i.x{background:none}.mleg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:10px;font-size:12px;color:var(--mute)}.mleg span{display:flex;align-items:center;gap:5px}.mleg i{width:9px;height:9px;border-radius:50%}
 .wbar div{height:10px;border-radius:9px;background:var(--soft)}.wbar i{display:block;height:100%;border-radius:9px}
 .wbar b{text-align:right;font-weight:600}
 .hrow{display:flex!important;align-items:center;justify-content:space-between;gap:12px}.hd{width:12px;height:12px;border-radius:50%;flex:none}
@@ -272,12 +273,12 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.46.1';
+const BUILD = '1.47';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
 const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_terminos_at || null, promos: r.acepta_promos, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
-  plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
+  recDia: !!r.recordar_diario, plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '' });
@@ -573,7 +574,7 @@ function vInicio() {
   if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>`;
   if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder reservar sesiones.</div>`;
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
-  else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés.</div><button class="btn" style="background:#fff;color:#000" data-regtab="terapias">Ir al registro</button></div>
+  else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés, y anotá cómo te sentís cada día.</div><button class="btn" style="background:#fff;color:#000" data-regtab="terapias">Ir al registro</button></div>
     <h2 class="cap">Hacete socio</h2>${planCards(ui.pick, false)}<button class="btn" id="pickGo" ${ui.pick && ui.pick !== 'sueltas' ? '' : 'disabled'}>Pedir el alta</button>`;
   if (!S.hasHosts) h += `<div class="card"><span class="cap mute">Primera vez</span><div style="font-weight:600">¿Sos el dueño de Simviosis?</div><div class="mute xs">Activá el panel de host con esta cuenta. Solo funciona una vez: después los hosts se suman desde Equipo.</div><button class="btn" id="ownerGo">Activar panel de host</button></div>`;
   if (c.pending || c.guest) return h + REGLAS_BTN;
@@ -931,6 +932,16 @@ function descargarNumeros() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' })); a.download = 'numeros-simviosis-' + f + '.html'; document.body.appendChild(a); a.click(); a.remove();
   toast('Números descargados');
 }
+/* Sergio 20/12: el Registro/Diario sirve para captar gente que no es cliente; lista para mandarles publicidad (solo quienes aceptaron) */
+function descargarMails() {
+  const estado = c => c.guest ? 'Invitado' : c.plan ? 'Socio' : c.pending ? 'Pendiente' : c.onb ? 'Nuevo' : 'Sin protocolo';
+  const l = S.clients.filter(c => c.email && c.promos !== false && !c.baja);
+  const head = ['Nombre', 'Mail', 'Celular', 'Estado', 'Alta en la app', 'ID'];
+  const rows = l.map(c => [c.full || c.name, c.email, c.phoneFull || '', estado(c), c.created || '', c.id]);
+  const csv = '\ufeff' + [head, ...rows].map(r => r.map(v => { v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'mails-publicidad-simviosis-' + today() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  toast(l.length + ' mail' + (l.length === 1 ? '' : 's') + ' descargado' + (l.length === 1 ? '' : 's'));
+}
 function descargarClientes() {
   const lab = (arr, v) => (arr.find(o => o[0] === v) || [v, v || ''])[1];
   const estado = c => c.baja ? 'Dado de baja' : overdue(c) ? 'Vencida' : c.guest ? 'Invitado' : c.pending ? 'Pendiente' : c.onb ? 'Nuevo sin habilitar' : c.plan ? 'Activo' : 'Sin protocolo';
@@ -974,7 +985,7 @@ function vClientes() {
   }).join('');
   const bajas = list.filter(c => c.baja);
   if (bajas.length) h += `<h2 class="cap">Dados de baja</h2><div class="card">${bajas.map(c => `<div class="hrow" style="padding:8px 0;gap:10px"><button class="link sm" data-cli="${c.id}" style="text-align:left">${esc(c.full || c.name || c.email)}</button><button class="link xs" style="color:#E43A22;white-space:nowrap" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo para borrar' : 'Eliminar del todo'}</button></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Eliminar borra la ficha, sus sesiones, registros y pagos, y libera su mail. No se puede deshacer: usalo para cuentas de prueba.</p></div>`;
-  h += `<button class="btn line" id="csvCli">Descargar clientes (planilla para Excel)</button><p class="note">Todos los clientes con sus datos, estado, protocolo, fechas y sesiones. Nada se borra: los dados de baja y vencidos también salen.</p><button class="btn line" id="csvTodo" style="margin-top:14px">Descargar todo (copia completa)</button><p class="note">Un .zip con todo: clientes, sesiones, pagos, registros de terapias, protocolos, precios y demás, una planilla por cada cosa. Conviene bajarla una vez por semana y guardarla.</p>`;
+  h += `<button class="btn line" id="csvCli">Descargar clientes (planilla para Excel)</button><p class="note">Todos los clientes con sus datos, estado, protocolo, fechas y sesiones. Nada se borra: los dados de baja y vencidos también salen.</p><button class="btn line" id="csvMails" style="margin-top:14px">Descargar mails para publicidad</button><p class="note">Solo quienes aceptaron recibir novedades, también los que usan la app sin ser clientes (invitados). Sin los dados de baja.</p><button class="btn line" id="csvTodo" style="margin-top:14px">Descargar todo (copia completa)</button><p class="note">Un .zip con todo: clientes, sesiones, pagos, registros de terapias, protocolos, precios y demás, una planilla por cada cosa. Conviene bajarla una vez por semana y guardarla.</p>`;
   return h;
 }
 function vCliente(id) {
@@ -1297,7 +1308,7 @@ function audioCtl(e) {
   if (e.rec) return `<div class="row" style="gap:10px;margin-top:6px"><span style="width:12px;height:12px;border-radius:50%;background:#E43A22;flex:none"></span><b id="recv">00:00</b><span class="mute xs">de 02:00</span><button class="btn" style="margin:0 0 0 auto;width:auto;padding:0 22px" id="recStop">Listo</button></div>`;
   if (e.blob) return `<audio controls src="${e.blobUrl}" style="width:100%;height:36px;margin-top:6px"></audio><div class="row" style="gap:16px;margin-top:6px"><button class="link sm" id="recGo">Grabar de nuevo</button><button class="link sm" style="color:#E43A22" id="recDel">Quitar</button></div>`;
   if (e.audio && !e.audioDel) { audUrls([e.audio]); return audPlayer(e.audio) + '<div class="row" style="gap:16px;margin-top:6px"><button class="link sm" id="recGo">Grabar otro</button><button class="link sm" style="color:#E43A22" id="recDel">Quitar audio</button></div>'; }
-  return `<button class="btn ghost" style="margin:6px 0 0;display:flex;align-items:center;justify-content:center;gap:8px" id="recGo">${MIC}Grabar audio</button><div class="mute xs" style="margin-top:6px">Contá por qué te sentiste así o qué hiciste hoy. Solo lo escuchás vos.</div>`;
+  return `<button class="btn ghost" style="margin:6px 0 0;display:flex;align-items:center;justify-content:center;gap:8px" id="recGo">${MIC}Grabar audio</button><div class="mute xs" style="margin-top:6px">Contá por qué te sentís así o qué hiciste hoy, hasta 2 minutos. Solo lo escuchás vos.</div>`;
 }
 function recKill() { const r = ui.dia && ui.dia.rec; if (r) { r.drop = true; try { r.mr.stop(); } catch (x) {} ui.dia.rec = null; } }
 async function recStart() {
@@ -1318,26 +1329,57 @@ function diarioEditor(f) {
   const e = ui.dia && ui.dia.date === f ? ui.dia : null; if (!e) return '';
   return `<div class="card"><span class="cap mute">${f === today() ? '¿Cómo estás hoy?' : '¿Cómo estuviste el ' + nice(f) + '?'}</span>
     <div class="row sp" style="margin:10px 0 4px">${ANIMOS.map(([v, l]) => `<button class="moodb" data-mood="${v}" aria-label="${l}">${cara(v, 46, e.mood === v)}<span class="xs ${e.mood === v ? '' : 'mute'}">${l}</span></button>`).join('')}</div>
-    <div class="f" style="margin-top:8px"><span>¿Qué hiciste? <span class="mute xs">Opcional, podés elegir varias</span></span><div class="goals">${ACTS.map(([k, l]) => `<button type="button" class="goal ${e.acts.includes(k) ? 'on' : ''}" data-dact="${k}">${l}</button>`).join('')}</div></div>
-    <label class="f">Nota <span class="mute xs">(opcional, solo la ves vos)</span><textarea id="diaNota" rows="2" maxlength="500" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.note)}</textarea></label>
-    <div class="f"><span>Audio <span class="mute xs">(opcional, hasta 2 min)</span></span>${audioCtl(e)}</div>
+    <div class="f" style="margin-top:10px"><span>Contalo en un audio <span class="mute xs">(opcional)</span></span>${audioCtl(e)}</div>
+    ${e.more || e.acts.length || e.note ? `<div class="f" style="margin-top:8px"><span>¿Qué hiciste? <span class="mute xs">Opcional, podés elegir varias</span></span><div class="goals">${ACTS.map(([k, l]) => `<button type="button" class="goal ${e.acts.includes(k) ? 'on' : ''}" data-dact="${k}">${l}</button>`).join('')}</div></div>
+    <label class="f">Nota <span class="mute xs">(opcional, solo la ves vos)</span><textarea id="diaNota" rows="2" maxlength="500" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.note)}</textarea></label>` : '<button class="link sm" style="display:block;margin:12px 0 4px" id="diaMas">+ Sumar qué hiciste o una nota</button>'}
     <div class="grid2"><button class="btn" style="margin:0" id="diaSave" ${e.mood && !e.rec ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="diaNo">Cancelar</button></div>
     ${diaDe(f) ? '<button class="link xs" style="display:block;margin:10px auto 0;color:#E43A22" id="diaDel">Borrar este día</button>' : ''}</div>`;
 }
+/* Sergio 20/12: ánimo por mes y el año en puntitos, bien simple */
+const cap1 = x => x[0].toUpperCase() + x.slice(1);
+function diarioGraficos() {
+  const D = S.diario || []; if (!D.length) return '';
+  const hoy = today(), y = +hoy.slice(0, 4), m0 = +hoy.slice(5, 7);
+  const pri = D.reduce((a, x) => x.date < a ? x.date : a, hoy).slice(0, 7);
+  const meses = Array.from({ length: 6 }, (_, i) => { const k = new Date(Date.UTC(y, m0 - 1 - i, 1)); return k.toISOString().slice(0, 7); }).filter(k => k >= pri).reverse();
+  let h = '<h2 class="cap">Tu ánimo por mes</h2><div class="card">' + meses.map(mk => { const l = D.filter(x => x.date.slice(0, 7) === mk), pr = promedio(l), a = pr != null ? animoDe(pr) : null;
+    return `<div class="wbar"><span>${cap1(MESES[+mk.slice(5) - 1])}</span><div>${a ? `<i style="width:${pr * 20}%;background:${a[2]}"></i>` : ''}</div><b>${a ? a[1] : '·'}</b></div>`; }).join('') + '<p class="mute xs" style="margin:6px 0 0">El promedio de cómo te sentiste cada mes.</p></div>';
+  h += `<h2 class="cap">Tu ${y} en puntitos</h2><div class="card"><div class="ypx">` + MESES.map((n, mi) => { const dm = new Date(Date.UTC(y, mi + 1, 0)).getUTCDate();
+    return `<b>${n[0].toUpperCase()}</b>` + Array.from({ length: 31 }, (_, di) => { if (di >= dm) return '<i class="x"></i>'; const f = `${y}-${String(mi + 1).padStart(2, '0')}-${String(di + 1).padStart(2, '0')}`, e = diaDe(f);
+      return `<i${e ? ` style="background:${animoDe(e.mood)[2]}"` : ''} title="${nice(f)}${e ? ': ' + animoDe(e.mood)[1] : ''}"></i>`; }).join(''); }).join('')
+    + '</div><div class="mleg">' + ANIMOS.map(([, l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join('') + '</div></div>';
+  return h;
+}
+/* Recordatorio diario opcional (Sergio 20/12): 21 hs, solo si ese día no anotó */
+function diarioAviso() {
+  const c = me(); if (!c) return '';
+  const on = c.recDia && ui.push === 'on';
+  return `<div class="row sp" style="margin-top:18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div><b class="sm">Recordatorio para anotar</b><div class="mute xs">${on ? 'Activado: a las 21 hs, solo si ese día no anotaste.' : 'Un aviso a las 21 hs si ese día no anotaste.'}</div></div><button class="btn ${on ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${on ? 'recDiaOff' : 'recDiaOn'}">${on ? 'Desactivar' : 'Activar'}</button></div>`;
+}
+async function recDiaOn() {
+  try {
+    if (!('PushManager' in window)) return toast(IOS && !INSTALADA ? 'En iPhone, primero agregá la app a la pantalla de inicio' : 'Este navegador no permite avisos');
+    const sub = await pushSub(); if (!sub) return toast('No se activaron los avisos');
+    const j = sub.toJSON(), r = await sb.rpc('guardar_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth }); if (r.error) throw r.error;
+    await q(sb.rpc('recordar_diario', { p_on: true })); ui.push = 'on'; localStorage.removeItem('simviosis-push-no'); const c = me(); if (c) c.recDia = true; render(true); toast('Te avisamos a las 21 hs si no anotaste');
+  } catch (e) { toast('No se pudo activar el recordatorio'); }
+}
 function diarioBody() {
   const hoy = today(), D = S.diario || [];
-  let h = '<p class="mute sm" style="margin:0">Cómo te sentiste cada día: un toque y, si querés, un audio. Solo lo ves vos.</p>';
-  h += `<div class="plan"><div class="k cap">Resumen rápido</div>${resumenDiario().map(t => `<div style="margin-top:8px;font-size:15px;line-height:1.4">${t}</div>`).join('')}</div>`;
+  let h = '<p class="mute sm" style="margin:0">Tocá cómo te sentís y, si querés, contalo en un audio. Solo lo ves vos.</p>';
   if (ui.dia) h += diarioEditor(ui.dia.date);
   else { const e = diaDe(hoy);
     h += e ? `<button class="opt" data-diaedit="${hoy}" style="margin-top:14px"><div class="row" style="gap:12px">${cara(e.mood, 40)}<div style="flex:1"><b>Hoy: ${animoDe(e.mood)[1]}</b><div class="mute xs">${e.acts.map(actTxt).concat(vinoEl(hoy) ? ['Sesión en Simviosis'] : []).join(' · ') || 'Tocá para sumar qué hiciste'}</div></div><span class="cap">Editar</span></div></button>`
       : `<div class="card" style="margin-top:14px"><span class="cap mute">¿Cómo estás hoy?</span><div class="row sp" style="margin-top:10px">${ANIMOS.map(([v, l]) => `<button class="moodb" data-moodgo="${v}" aria-label="${l}">${cara(v, 46, false)}<span class="xs mute">${l}</span></button>`).join('')}</div></div>`; }
+  h += `<div class="plan" style="margin-top:16px"><div class="k cap">Resumen rápido</div>${resumenDiario().map(t => `<div style="margin-top:8px;font-size:15px;line-height:1.4">${t}</div>`).join('')}</div>`;
   // Últimos 30 días: un punto por día, del color del ánimo.
   h += '<h2 class="cap">Últimos 30 días</h2><div class="mstrip">' + Array.from({ length: 30 }, (_, i) => addDays(hoy, i - 29)).map(f => { const e = diaDe(f);
     return `<button class="mday" data-diaedit="${f}" title="${nice(f)}${e ? ': ' + animoDe(e.mood)[1] : ''}" style="${e ? 'background:' + animoDe(e.mood)[2] : ''}">${vinoEl(f) ? '<i></i>' : ''}</button>`; }).join('') + '</div><p class="mute xs" style="margin:6px 0 0">Cada punto es un día. El punto blanco marca los días con sesión en Simviosis. Tocá un día para anotarlo o cambiarlo.</p>';
   const cnt = ANIMOS.map(([v, l, c]) => [l, c, D.filter(x => x.date > addDays(hoy, -30) && x.mood === v).length]).filter(x => x[2]);
   if (cnt.length) { const mx = Math.max(...cnt.map(x => x[2])); h += '<div class="card">' + cnt.map(([l, c, n]) => `<div class="wbar"><span>${l}</span><div><i style="width:${n * 100 / mx}%;background:${c}"></i></div><b>${n} día${n > 1 ? 's' : ''}</b></div>`).join('') + '</div>'; }
+  h += diarioGraficos();
   audUrls(D.slice(0, 20).map(e => e.audio).filter(Boolean));
+  h += diarioAviso();
   h += '<h2 class="cap">Tus días</h2>' + (D.length ? D.slice(0, 20).map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${e.acts.map(actTxt).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}</span></button>${e.audio ? audPlayer(e.audio) : ''}`).join('') : '<p class="mute">Todavía no anotaste ningún día.</p>');
   return h;
 }
@@ -1787,6 +1829,7 @@ document.addEventListener('click', e => {
   if (t.id === 'r-cliente' || t.id === 'r-host') { if (!S.isHost) return; S.role = t.id.slice(2); try { localStorage.setItem('simviosis-rol', S.role); } catch (e) {} ui.view = null; ui.flow = null; ui.sheet = null; render(); return; }
   if (ds.go) return go(ds.go);
   if (t.id === 'csvCli') return descargarClientes();
+  if (t.id === 'csvMails') return descargarMails();
   if (t.id === 'csvTodo') return descargarTodo();
   if (t.id === 'numDl') return descargarNumeros();
   if (t.id === 'numCsv') return descargarNumerosCsv();
@@ -1902,6 +1945,8 @@ document.addEventListener('click', e => {
   if (t.id === 'pushHostGo') return pushHostOn();
   if (t.id === 'pushHostOff') return pushHostOff();
   if (t.id === 'pushOff') return pushOff();
+  if (t.id === 'recDiaOn') return recDiaOn();
+  if (t.id === 'recDiaOff') return act(async () => { await q(sb.rpc('recordar_diario', { p_on: false })); const c = me(); if (c) c.recDia = false; }, 'Listo, no te recordamos más');
   if (t.id === 'pushNo') { localStorage.setItem('simviosis-push-no', '1'); return render(); }
   if (t.id === 'reglasGo') { ui.reglas = true; render(); scrollTo(0, 0); return; }
   if (t.id === 'senaGo') { ui.reglas = 'sena_sueltas'; ui.reglasDraft = null; render(); scrollTo(0, 0); return; }
@@ -1922,6 +1967,7 @@ document.addEventListener('click', e => {
   if (ds.regtab) { recKill(); ui.dia = null; ui.regTab = ds.regtab; if (ui.view !== 'registro') return go('registro'); render(true); return; }
   if (ds.moodgo) { ui.dia = diaNuevo(today(), +ds.moodgo); ui.regTab = 'diario'; go('registro'); return; }
   if (ds.diaedit) { recKill(); ui.dia = diaNuevo(ds.diaedit); render(); scrollTo(0, 0); return; }
+  if (t.id === 'diaMas' && ui.dia) { ui.dia.more = true; return render(true); }
   if (t.id === 'recGo' && ui.dia) return recStart();
   if (t.id === 'recStop' && ui.dia && ui.dia.rec) { try { ui.dia.rec.mr.stop(); } catch (x) {} return; }
   if (t.id === 'recDel' && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; if (ui.dia.blob) { ui.dia.blob = null; ui.dia.blobUrl = null; } else ui.dia.audioDel = true; return render(true); }
