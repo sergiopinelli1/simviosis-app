@@ -37,6 +37,7 @@ h2{font-size:20px;font-weight:600;margin:28px 0 10px}
 .cond{font-family:"Dharma Gothic E","Barlow Condensed",sans-serif;font-style:italic;font-weight:600;text-transform:uppercase;font-size:1.12em;letter-spacing:.01em;line-height:1}
 .acc{font-family:"Gambetta","Instrument Serif",Georgia,serif;font-style:italic;font-weight:400;letter-spacing:-.02em}
 .mute{color:var(--mute)}.sm{font-size:14px}.xs{font-size:13px}
+.moodb{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;font:inherit;color:inherit}.mstrip{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin-top:8px}.mday{aspect-ratio:1;border-radius:50%;border:0;background:var(--line);position:relative;padding:0}.mday i{position:absolute;inset:35%;border-radius:50%;background:#fff}
 .plan{background:var(--card);color:var(--cardink);border-radius:28px;padding:22px;margin-top:18px;position:relative;overflow:hidden}
 .plan::after{content:"";position:absolute;right:-60px;top:-60px;width:190px;height:190px;border-radius:50%;border:1.5px solid currentColor;opacity:.18}
 .plan .k{font-size:13px;opacity:.65}
@@ -271,7 +272,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.44';
+const BUILD = '1.45';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -312,12 +313,14 @@ async function load() {
   const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*')).catch(() => []), []];
   const tx = await q(sb.from('textos').select('id, contenido')).catch(() => []);
   const en = await q(sb.from('encuestas').select('*')).catch(() => []);
+  const dy = mine ? await q(sb.from('diario').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(400)).catch(() => []) : [];
+  const rd = isHost ? await q(sb.rpc('resumen_diario', { p_desde: addDays(t, -29) })).catch(() => null) : null;
   const ap = await q(sb.from('aperturas').select('*').gte('fecha', addDays(t, -1)).order('fecha').order('inicio')).catch(() => []);
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
   const firstHost = isHost && !S.isHost;
   Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, hasHosts, loaded: true,
-    me: mine ? mine.id : null, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
+    me: mine ? mine.id : null, diario: dy.map(x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '' })), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
     prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto, medio: x.medio || null })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
@@ -576,6 +579,7 @@ function vInicio() {
   if (c.pending || c.guest) return h + REGLAS_BTN;
   { let skip = []; try { skip = JSON.parse(localStorage.getItem('simviosis-enc-skip') || '[]'); } catch (e) {}
     const ult = S.bookings.filter(b => b.client === c.id && encOk(b) && b.date >= addDays(d, -3) && !encDe(b.id) && !skip.includes(b.id)).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
+    if (!diaDe(d)) h += `<div class="card" style="margin-top:16px"><span class="cap mute">¿Cómo estás hoy?</span><div class="row sp" style="margin-top:10px">${ANIMOS.map(([v, l]) => `<button class="moodb" data-moodgo="${v}" aria-label="${l}">${cara(v, 44, false)}<span class="xs mute">${l}</span></button>`).join('')}</div></div>`;
     if (ult) h += `<div class="card" style="margin-top:16px"><span class="cap mute">${ult.plan ? 'Tu mes con el protocolo' : 'Tu sesión del ' + nice(ult.date)}</span><div style="font-weight:600">${esc(ult.name)}</div>${encHtml(ult)}</div>`; }
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${PLAN_NAMES[c.plan]}</div>
@@ -1252,6 +1256,60 @@ function pitar() {
   try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
 }
 const tmSecs = () => { const m = ui.tm; return m ? m.acc + (m.run ? (Date.now() - m.t0) / 1000 : 0) : 0; };
+/* ---------- Diario (Sergio 20/12, estilo Daylio): cómo te sentiste cada día + resumen para leer rápido ---------- */
+const ANIMOS = [[5, 'Excelente', '#00D96C'], [4, 'Bien', '#1E8BFF'], [3, 'Normal', '#1756E6'], [2, 'Mal', '#5B25DB'], [1, 'Muy mal', '#E43A22']];
+const animoDe = v => ANIMOS.find(a => a[0] === Math.round(v)) || ANIMOS[2];
+const ACTS = [['entrene', 'Entrené'], ['dormi', 'Dormí bien'], ['sano', 'Comí sano'], ['medite', 'Medité / respiré'], ['naturaleza', 'Aire libre'], ['social', 'Amigos / familia'], ['descanso', 'Descansé'], ['trabajo', 'Mucho trabajo'], ['estres', 'Estrés'], ['dolor', 'Dolor'], ['alcohol', 'Alcohol'], ['pantallas', 'Pantallas tarde']];
+const actTxt = k => (ACTS.find(a => a[0] === k) || [k, k])[1];
+function cara(v, sz = 44, on = true) {
+  const col = animoDe(v)[2], m = { 5: 'M14 27 Q22 36 30 27', 4: 'M15 28 Q22 33 29 28', 3: 'M15 29 L29 29', 2: 'M15 31 Q22 26 29 31', 1: 'M14 32 Q22 24 30 32' }[v];
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="${on ? col : 'none'}" stroke="${col}" stroke-width="2"/><circle cx="16" cy="18" r="2.2" fill="${on ? '#fff' : col}"/><circle cx="28" cy="18" r="2.2" fill="${on ? '#fff' : col}"/><path d="${m}" fill="none" stroke="${on ? '#fff' : col}" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+}
+const diaDe = f => (S.diario || []).find(x => x.date === f);
+const vinoEl = f => S.bookings.some(b => b.client === S.me && b.date === f && hecha(b));
+const promedio = l => l.length ? l.reduce((a, x) => a + x.mood, 0) / l.length : null;
+function resumenDiario() {
+  const D = S.diario || [], hoy = today(), out = [];
+  if (!D.length) return ['Anotá cómo te sentís cada día: con un toque alcanza. En una semana te mostramos qué te hace bien.'];
+  const sem = D.filter(x => x.date > addDays(hoy, -7)), pr = promedio(sem);
+  if (sem.length) out.push(`Esta semana te sentiste <b>${animoDe(pr)[1].toLowerCase()}</b> en promedio (${sem.length} de 7 días anotados).`);
+  let racha = 0, d = diaDe(hoy) ? hoy : addDays(hoy, -1); while (diaDe(d)) { racha++; d = addDays(d, -1); }
+  if (racha > 1) out.push(`Llevás <b>${racha} días seguidos</b> anotando.`);
+  const ult = D.filter(x => x.date > addDays(hoy, -60)), con = ult.filter(x => vinoEl(x.date)), sin = ult.filter(x => !vinoEl(x.date));
+  if (con.length >= 2 && sin.length >= 2) { const df = promedio(con) - promedio(sin);
+    out.push(df >= 0.2 ? `Los días que viniste a Simviosis te sentiste <b>mejor</b> que el resto (${animoDe(promedio(con))[1].toLowerCase()} contra ${animoDe(promedio(sin))[1].toLowerCase()}).` : df <= -0.2 ? 'Los días que viniste a Simviosis te sentiste un poco peor que el resto: contale al equipo cómo te va.' : 'Los días que viniste a Simviosis te sentiste parecido al resto.'); }
+  const top = l => { const c = {}; l.forEach(x => x.acts.forEach(a => c[a] = (c[a] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 2).slice(0, 2).map(x => actTxt(x[0]).toLowerCase()); };
+  const buenos = top(ult.filter(x => x.mood >= 4)), malos = top(ult.filter(x => x.mood <= 2));
+  if (buenos.length) out.push(`En tus días buenos se repite: <b>${buenos.join(' y ')}</b>.`);
+  if (malos.length) out.push(`En tus días malos aparece: <b>${malos.join(' y ')}</b>.`);
+  if (!diaDe(hoy)) out.push('Todavía no anotaste hoy.');
+  return out;
+}
+function diarioEditor(f) {
+  const e = ui.dia && ui.dia.date === f ? ui.dia : null; if (!e) return '';
+  return `<div class="card"><span class="cap mute">${f === today() ? '¿Cómo estás hoy?' : '¿Cómo estuviste el ' + nice(f) + '?'}</span>
+    <div class="row sp" style="margin:10px 0 4px">${ANIMOS.map(([v, l]) => `<button class="moodb" data-mood="${v}" aria-label="${l}">${cara(v, 46, e.mood === v)}<span class="xs ${e.mood === v ? '' : 'mute'}">${l}</span></button>`).join('')}</div>
+    <div class="f" style="margin-top:8px"><span>¿Qué hiciste? <span class="mute xs">Opcional, podés elegir varias</span></span><div class="goals">${ACTS.map(([k, l]) => `<button type="button" class="goal ${e.acts.includes(k) ? 'on' : ''}" data-dact="${k}">${l}</button>`).join('')}</div></div>
+    <label class="f">Nota <span class="mute xs">(opcional, solo la ves vos)</span><textarea id="diaNota" rows="2" maxlength="500" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.note)}</textarea></label>
+    <div class="grid2"><button class="btn" style="margin:0" id="diaSave" ${e.mood ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="diaNo">Cancelar</button></div>
+    ${diaDe(f) ? '<button class="link xs" style="display:block;margin:10px auto 0;color:#E43A22" id="diaDel">Borrar este día</button>' : ''}</div>`;
+}
+function vDiario() {
+  const hoy = today(), D = S.diario || [];
+  let h = '<h1>tu diario</h1><p class="mute sm" style="margin:0">Un toque por día. Solo lo ves vos.</p>';
+  h += `<div class="plan"><div class="k cap">Resumen rápido</div>${resumenDiario().map(t => `<div style="margin-top:8px;font-size:15px;line-height:1.4">${t}</div>`).join('')}</div>`;
+  if (ui.dia) h += diarioEditor(ui.dia.date);
+  else { const e = diaDe(hoy);
+    h += e ? `<button class="opt" data-diaedit="${hoy}" style="margin-top:14px"><div class="row" style="gap:12px">${cara(e.mood, 40)}<div style="flex:1"><b>Hoy: ${animoDe(e.mood)[1]}</b><div class="mute xs">${e.acts.map(actTxt).concat(vinoEl(hoy) ? ['Sesión en Simviosis'] : []).join(' · ') || 'Tocá para sumar qué hiciste'}</div></div><span class="cap">Editar</span></div></button>`
+      : `<div class="card" style="margin-top:14px"><span class="cap mute">¿Cómo estás hoy?</span><div class="row sp" style="margin-top:10px">${ANIMOS.map(([v, l]) => `<button class="moodb" data-moodgo="${v}" aria-label="${l}">${cara(v, 46, false)}<span class="xs mute">${l}</span></button>`).join('')}</div></div>`; }
+  // Últimos 30 días: un punto por día, del color del ánimo.
+  h += '<h2 class="cap">Últimos 30 días</h2><div class="mstrip">' + Array.from({ length: 30 }, (_, i) => addDays(hoy, i - 29)).map(f => { const e = diaDe(f);
+    return `<button class="mday" data-diaedit="${f}" title="${nice(f)}${e ? ': ' + animoDe(e.mood)[1] : ''}" style="${e ? 'background:' + animoDe(e.mood)[2] : ''}">${vinoEl(f) ? '<i></i>' : ''}</button>`; }).join('') + '</div><p class="mute xs" style="margin:6px 0 0">Cada punto es un día. El punto blanco marca los días con sesión en Simviosis. Tocá un día para anotarlo o cambiarlo.</p>';
+  const cnt = ANIMOS.map(([v, l, c]) => [l, c, D.filter(x => x.date > addDays(hoy, -30) && x.mood === v).length]).filter(x => x[2]);
+  if (cnt.length) { const mx = Math.max(...cnt.map(x => x[2])); h += '<div class="card">' + cnt.map(([l, c, n]) => `<div class="wbar"><span>${l}</span><div><i style="width:${n * 100 / mx}%;background:${c}"></i></div><b>${n} día${n > 1 ? 's' : ''}</b></div>`).join('') + '</div>'; }
+  h += '<h2 class="cap">Tus días</h2>' + (D.length ? D.slice(0, 20).map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${e.acts.map(actTxt).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}</span></button>`).join('') : '<p class="mute">Todavía no anotaste ningún día.</p>');
+  return h;
+}
 function vRegistro() {
   const k = ui.lk || 'sauna', m = ui.tm, col = logColor(k), secs = tmSecs();
   let h = '<h1>registrá tu terapia</h1><p class="mute sm" style="margin:0">Hacela donde sea: ponés el cronómetro y queda en tu historial.</p>';
@@ -1553,6 +1611,19 @@ function beneficiosHtml() {
   if (porT.length) h += `<div class="card"><span class="cap mute">Según la terapia</span>${porT.join('')}<p class="mute xs" style="margin-bottom:0">Lo más marcado en las sesiones que incluían cada terapia (respuestas de los últimos 60 días).</p></div>`;
   return h;
 }
+// ---------- Diario de los clientes (Sergio 20/12): solo totales, las notas son privadas ----------
+function diarioNumHtml() {
+  const r = S.resDiario; let h = '<h2 class="cap">Ánimo de tus clientes</h2>';
+  if (!r || !r.registros) return h + '<div class="card"><div class="mute sm">Todavía nadie anotó su día en el Diario de la app. Cuando lo usen, acá vas a ver el ánimo promedio y si los días con sesión se sienten mejor. Las notas son privadas de cada cliente.</div></div>';
+  const lab = v => v == null ? '–' : animoDe(+v)[1] + ' (' + String(v).replace('.', ',') + ')';
+  h += `<div class="card"><span class="cap mute">Últimos 30 días · ${r.registros} día${r.registros > 1 ? 's' : ''} anotado${r.registros > 1 ? 's' : ''} por ${r.personas} cliente${r.personas > 1 ? 's' : ''}</span>`
+    + `<div class="hrow" style="padding:6px 0"><span class="sm">Ánimo promedio</span><b>${lab(r.animo)}</b></div>`
+    + `<div class="hrow" style="padding:6px 0"><span class="sm">Días con sesión en Simviosis <span class="mute xs">· ${r.n_con}</span></span><b>${lab(r.con_sesion)}</b></div>`
+    + `<div class="hrow" style="padding:6px 0"><span class="sm">Días sin sesión <span class="mute xs">· ${r.n_sin}</span></span><b>${lab(r.sin_sesion)}</b></div>`;
+  const acts = Object.entries(r.actividades || {}).sort((a, b) => b[1].n - a[1].n).slice(0, 8);
+  if (acts.length) h += '<div class="cap mute" style="margin-top:12px">Lo que más anotan y el ánimo de esos días</div>' + acts.map(([k, v]) => `<div class="hrow" style="padding:6px 0"><span class="sm">${actTxt(k)} <span class="mute xs">· ${v.n}</span></span><span class="sm">${lab(v.animo)}</span></div>`).join('');
+  return h + '<p class="mute xs" style="margin-bottom:0">Ánimo de 1 (muy mal) a 5 (excelente). Solo se ven totales: las notas de cada cliente son privadas. No cuentan los clientes sin cargo.</p></div>';
+}
 function facturacionHtml(n) {
   const hoy = today(), d30 = addDays(hoy, -29), d60 = addDays(hoy, -59), act = clientesReales().filter(c => c.plan && !overdue(c));
   if (!S.prices || !Object.keys(S.prices).length) return `<h2 class="cap">Facturación</h2><div class="card"><div class="mute sm">Cargá los precios para ver facturación y ticket promedio.</div><button class="btn line" data-precio="1">Cargar precios</button></div>`;
@@ -1616,7 +1687,7 @@ function vNumeros() {
   if (ant.length) { const prom = ant.reduce((a, x) => a + x.m, 0) / ant.length, f1 = x => x.toFixed(1).replace('.', ',');
     h += `<div class="card"><span class="cap mute">Fidelización promedio</span><div class="big" style="font-size:28px;font-weight:600">${f1(prom)} meses</div><div class="mute sm">Hace cuánto ${ant.length === 1 ? 'es socio el único activo' : `son socios, en promedio, los ${ant.length} activos`}. El más antiguo: ${esc(ant[0].c.full || ant[0].c.name)}, ${f1(ant[0].m)} meses.</div><p class="mute xs" style="margin-bottom:0">Se cuenta desde el inicio de la membresía de cada uno. Para los socios de antes de la app, cargá en su ficha la fecha en que empezaron.</p></div>`; }
   h = h.replace('<h2 class="cap">Este mes', clavesHtml(n) + '<h2 class="cap">Este mes');
-  h += facturacionHtml(n) + proyeccionHtml(n) + riesgoHtml(n) + beneficiosHtml();
+  h += facturacionHtml(n) + proyeccionHtml(n) + riesgoHtml(n) + beneficiosHtml() + diarioNumHtml();
   const fin = () => perfilHtml() + segHtml(n.filas) + embudoHtml();
   if (!n.total) return h + `<h2 class="cap">¿Cuánto podés sobrevender?</h2><div class="card"><div class="mute sm">Se calcula con las sesiones de las últimas 4 semanas: cuánto usan los socios lo que pagan y qué tan lleno está cada equipo. Todavía no hay sesiones pasadas, así que aparece cuando empiecen a venir.</div></div>` + '<div class="card"><b>Todavía no hay sesiones pasadas para medir.</b><div class="mute sm">Cuando los socios empiecen a venir, acá vas a ver cuánto usan su membresía, quién viene siempre, qué tan lleno está cada equipo y cuántos socios más entran.</div></div>' + fin();
   h += `<div class="plan"><div class="k cap">Uso de las membresías</div><div class="big">${n.incl ? pct(n.usadas / n.incl) : '–'}</div><div class="k" style="margin-top:8px">Los socios usaron ${n.usadas} de las ${Math.round(n.incl)} sesiones que incluyen sus membresías.</div></div>`;
@@ -1646,8 +1717,8 @@ function vNumeros() {
   return h + fin();
 }
 /* ---------- render ---------- */
-const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Sesiones'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
-const VIEWS = { registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, numeros: vNumeros, equipo: vEquipo };
+const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Sesiones'], ['diario', 'Diario'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
+const VIEWS = { diario: vDiario, registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, numeros: vNumeros, equipo: vEquipo };
 const vCargando = () => `<div class="auth">${LOGO}<p class="mute" style="text-align:center;margin-top:40px">Cargando…</p></div>`;
 const vSinFicha = () => `<div class="auth">${LOGO}<h1 class="ah">no encontramos tu ficha</h1><p class="mute">Cerrá sesión y volvé a entrar. Si sigue pasando, avisá en recepción.</p><button class="btn" id="logout">Cerrar sesión</button></div>`;
 function render(keepScroll) {
@@ -1670,7 +1741,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { if (v !== 'diario') ui.dia = null; ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -1811,6 +1882,14 @@ document.addEventListener('click', e => {
   if (ds.sincargo != null && t.closest('#main')) { const c = S.clients.find(x => x.id === ui.cli); if (!c) return; const v = ds.sincargo || null;
     const upd = { sin_cargo: v }; if (!v && c.plan && c.nextPay && c.nextPay < today()) upd.proximo_pago = addMonth(today());
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v ? 'Sin cargo: ' + sinCargoTxt(v) : 'Vuelve a pagar' + (upd.proximo_pago ? ': habilitado hasta el ' + nice(upd.proximo_pago) : '')); }
+  if (ds.moodgo) { const f = today(), e = diaDe(f); ui.dia = { date: f, mood: +ds.moodgo, acts: e ? [...e.acts] : [], note: e ? e.note : '' }; go('diario'); return; }
+  if (ds.diaedit) { const f = ds.diaedit, e = diaDe(f); ui.dia = { date: f, mood: e ? e.mood : null, acts: e ? [...e.acts] : [], note: e ? e.note : '' }; render(); scrollTo(0, 0); return; }
+  if (ds.mood && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; ui.dia.mood = +ds.mood; return render(true); }
+  if (ds.dact && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; const k = ds.dact, l = ui.dia.acts; ui.dia.acts = l.includes(k) ? l.filter(x => x !== k) : l.concat(k); return render(true); }
+  if (t.id === 'diaNo') { ui.dia = null; return render(true); }
+  if (t.id === 'diaSave' && ui.dia) { const e = ui.dia, n = $('#diaNota'); if (n) e.note = n.value.trim().slice(0, 500); ui.dia = null;
+    return act(() => q(sb.from('diario').upsert({ cliente_id: S.me, fecha: e.date, animo: e.mood, actividades: e.acts, nota: e.note || null }, { onConflict: 'cliente_id,fecha' })), 'Guardado en tu diario'); }
+  if (t.id === 'diaDel' && ui.dia) { const f = ui.dia.date; ui.dia = null; return act(() => q(sb.from('diario').delete().eq('cliente_id', S.me).eq('fecha', f)), 'Día borrado'); }
   if (ds.encgo) { const e = encDe(ds.encgo); ui.enc = { bk: ds.encgo, ben: e ? [...e.ben] : [] }; return render(true); }
   if (ds.ben && ui.enc) { const k = ds.ben, l = ui.enc.ben; ui.enc.ben = k === 'nada' ? (l.includes('nada') ? [] : ['nada']) : l.includes(k) ? l.filter(x => x !== k) : l.filter(x => x !== 'nada').concat(k); return render(true); }
   if (t.id === 'encNo') { const id = ui.enc && ui.enc.bk; ui.enc = null; try { const sk = JSON.parse(localStorage.getItem('simviosis-enc-skip') || '[]'); if (id && !sk.includes(id)) localStorage.setItem('simviosis-enc-skip', JSON.stringify(sk.concat(id).slice(-100))); } catch (e) {} return render(true); }
