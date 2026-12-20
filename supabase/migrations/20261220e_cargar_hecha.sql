@@ -117,12 +117,25 @@ create or replace function public.cargar_hecha(
   p_oferta text, p_fecha date, p_inicio int, p_cliente uuid default null, p_omitir int[] default '{}'
 ) returns public.turnos
 language plpgsql security definer set search_path = public as $$
-declare t turnos;
+declare t turnos; v int; v_err text := 'No encontramos un horario libre para cargarla';
 begin
-  if minutos_hasta(p_fecha, p_inicio) > 0 then raise exception 'Elegí un día y una hora que ya pasaron'; end if;
+  if p_inicio is not null and minutos_hasta(p_fecha, p_inicio) > 0 then raise exception 'Elegí un día y una hora que ya pasaron'; end if;
+  if p_fecha > ahora_ar()::date then raise exception 'Elegí un día que ya pasó'; end if;
   if not es_host() and p_fecha < ahora_ar()::date - 14 then raise exception 'Podés cargar sesiones de las últimas 2 semanas'; end if;
   perform set_config('simviosis.hecha', '1', true);
-  t := reservar(p_oferta, p_fecha, p_inicio, p_cliente, p_omitir);
+  if p_inicio is not null then
+    t := reservar(p_oferta, p_fecha, p_inicio, p_cliente, p_omitir);
+  else
+    -- Sergio 20/12: el cliente solo toca "Ya lo hice" (hoy): buscamos el último horario válido que ya empezó.
+    v := case when p_fecha < ahora_ar()::date then 1430 else (extract(hour from ahora_ar()) * 60 + extract(minute from ahora_ar()))::int / 10 * 10 end;
+    while v >= 360 and t.id is null loop
+      begin
+        t := reservar(p_oferta, p_fecha, v, p_cliente, p_omitir);
+      exception when others then v_err := sqlerrm; end;
+      v := v - 10;
+    end loop;
+    if t.id is null then perform set_config('simviosis.hecha', '', true); raise exception '%', v_err; end if;
+  end if;
   perform set_config('simviosis.hecha', '', true);
   update turnos set estado = 'asistio' where id = t.id returning * into t;
   return t;

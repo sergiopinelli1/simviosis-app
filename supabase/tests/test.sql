@@ -330,6 +330,7 @@ select falla($$ select cargar_hecha('t-luz', (select lun from dia), 600) $$, 'ya
 select falla($$ select cargar_hecha('t-luz', (select lun from dia) - 28, 600) $$, '2 semanas');
 select falla($$ select reservar('t-luz', (select lun from dia) - 13, 600) $$, 'ya pasó');
 select igual((select estado from cargar_hecha('t-luz', (select lun from dia) - 13, 600)), 'asistio', 'bob carga una suelta ya hecha');
+select igual((select inicio from cargar_hecha('t-crio', (select lun from dia) - 12, null)) > 600, true, 'sin hora: busca el último horario libre');
 reset role; select como('sergio@test.com'); set role authenticated;
 select igual((select estado from cargar_hecha('t-sauna', (select lun from dia) - 27, 600, (select id from clientes where email = 'bob@test.com'))), 'asistio', 'el host carga una de hace 4 semanas');
 reset role;
