@@ -322,3 +322,15 @@ reset role; select como('sergio@test.com'); set role authenticated;
 select igual((resumen_diario(ahora_ar()::date - 30)->>'n_sueno')::int, 1, 'host ve el promedio de sueño');
 reset role;
 \echo OBJETIVOS ENTRENA SUENO OK
+
+-- Cargar una sesión ya hecha (Sergio 20/12): cliente (últimas 2 semanas) y host; queda "asistió"
+reset role; update clientes set estado = 'activo', protocolo = null, proximo_pago = null, sin_cargo = null where email = 'bob@test.com';
+select como('bob@test.com'); set role authenticated;
+select falla($$ select cargar_hecha('t-luz', (select lun from dia), 600) $$, 'ya pasaron');
+select falla($$ select cargar_hecha('t-luz', (select lun from dia) - 28, 600) $$, '2 semanas');
+select falla($$ select reservar('t-luz', (select lun from dia) - 13, 600) $$, 'ya pasó');
+select igual((select estado from cargar_hecha('t-luz', (select lun from dia) - 13, 600)), 'asistio', 'bob carga una suelta ya hecha');
+reset role; select como('sergio@test.com'); set role authenticated;
+select igual((select estado from cargar_hecha('t-sauna', (select lun from dia) - 27, 600, (select id from clientes where email = 'bob@test.com'))), 'asistio', 'el host carga una de hace 4 semanas');
+reset role;
+\echo CARGAR HECHA OK
