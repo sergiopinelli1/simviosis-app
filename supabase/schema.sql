@@ -1065,3 +1065,9 @@ begin
 end $$;
 revoke execute on function public.resumen_diario(date) from public, anon;
 grant execute on function public.resumen_diario(date) to authenticated;
+
+-- Sergio 20/12: en el diario, además de la carita, el cliente puede grabar un audio del día.
+-- El audio es privado: solo lo escucha el propio cliente (carpeta <cliente_id>/ del bucket 'diario').
+-- transcripcion queda lista para cuando se conecte la IA que saca conclusiones.
+alter table public.diario add column if not exists audio text;
+alter table public.diario add column if not exists transcripcion text;

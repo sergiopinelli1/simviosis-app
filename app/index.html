@@ -461,7 +461,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.45';
+const BUILD = '1.46';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 const save = () => {};
@@ -509,7 +509,7 @@ async function load() {
   const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
   const firstHost = isHost && !S.isHost;
   Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, hasHosts, loaded: true,
-    me: mine ? mine.id : null, diario: dy.map(x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '' })), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
+    me: mine ? mine.id : null, diario: dy.map(x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null })), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
     prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto, medio: x.medio || null })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
@@ -762,7 +762,7 @@ function vInicio() {
   if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>`;
   if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder reservar sesiones.</div>`;
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
-  else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés.</div><button class="btn" style="background:#fff;color:#000" data-go="registro">Ir al registro</button></div>
+  else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés.</div><button class="btn" style="background:#fff;color:#000" data-regtab="terapias">Ir al registro</button></div>
     <h2 class="cap">Hacete socio</h2>${planCards(ui.pick, false)}<button class="btn" id="pickGo" ${ui.pick && ui.pick !== 'sueltas' ? '' : 'disabled'}>Pedir el alta</button>`;
   if (!S.hasHosts) h += `<div class="card"><span class="cap mute">Primera vez</span><div style="font-weight:600">¿Sos el dueño de Simviosis?</div><div class="mute xs">Activá el panel de host con esta cuenta. Solo funciona una vez: después los hosts se suman desde Equipo.</div><button class="btn" id="ownerGo">Activar panel de host</button></div>`;
   if (c.pending || c.guest) return h + REGLAS_BTN;
@@ -778,7 +778,7 @@ function vInicio() {
       ${`<div class="card" style="margin-top:10px"><div class="mute cap">${c.free ? 'Tu membresía vence' : 'Próximo pago'}</div><div style="font-weight:600;font-size:18px">${nice(c.nextPay)}</div><div class="xs" style="color:${pay < 0 ? '#E43A22' : pay <= 5 ? '#1756E6' : 'var(--mute)'}">${pay < 0 ? `vencido hace ${-pay} días` : pay === 0 ? 'vence hoy' : `en ${pay} días`}</div></div>`}`;
   } else {
     h += `<div class="plan"><div class="k">Sin membresía</div><div style="font-size:20px;font-weight:600;margin-top:2px">Terapias sueltas</div><div class="k" style="margin-top:10px">Reservás cada sesión. Con una membresía tenés sesiones fijas por semana, de un circuito o de una sola terapia.</div></div>
-      <button class="opt" data-go="registro" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
+      <button class="opt" data-regtab="terapias" style="margin-top:14px"><div class="row sp"><b>¿Hacés terapias en otro lado?</b><span class="cap">Registrar</span></div><div class="mute xs">Poné el cronómetro y guardá tu historial de sauna, frío, luz y más.</div>${stepsDots(['sauna','crio','luz','botas','hiper'].map(k => ({ k, res: [k], label: '' })))}</button>`;
   }
   if (c.plan) { const bl = planBlocks(c); h += `<h2 class="cap">Tu distribución semanal${c.custom ? ' · armada para vos' : ''}</h2><div class="card" style="margin-top:0">` + (() => { /* el bloque de puntos de cada día arranca en la misma columna que el de arriba y el de abajo (Sergio 19/12) */
     const mx = Math.max(...bl.map(b => b.steps.length)), w = mx * 12 + (mx - 1) * 10;
@@ -1474,18 +1474,49 @@ function resumenDiario() {
   if (!diaDe(hoy)) out.push('Todavía no anotaste hoy.');
   return out;
 }
+/* Sergio 20/12: audio del día (privado, bucket 'diario', carpeta <cliente_id>/). Más adelante la IA saca conclusiones. */
+const AUD = 'diario', AUD_MAX = 120;
+const MIC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+function audUrls(paths) {
+  ui.audUrl = ui.audUrl || {}; const falta = paths.filter(x => x && ui.audUrl[x] === undefined); if (!falta.length) return;
+  falta.forEach(x => ui.audUrl[x] = '');
+  sb.storage.from(AUD).createSignedUrls(falta, 3600).then(({ data }) => { (data || []).forEach((d, i) => ui.audUrl[falta[i]] = (d && d.signedUrl) || null); render(true); }).catch(() => {});
+}
+const audPlayer = path => { const u = (ui.audUrl || {})[path]; return u ? `<audio controls preload="none" src="${esc(u)}" style="width:100%;height:36px;margin-top:6px"></audio>` : u === null ? '<div class="mute xs">No se pudo cargar el audio.</div>' : '<div class="mute xs">Cargando audio…</div>'; };
+function audioCtl(e) {
+  if (e.rec) return `<div class="row" style="gap:10px;margin-top:6px"><span style="width:12px;height:12px;border-radius:50%;background:#E43A22;flex:none"></span><b id="recv">00:00</b><span class="mute xs">de 02:00</span><button class="btn" style="margin:0 0 0 auto;width:auto;padding:0 22px" id="recStop">Listo</button></div>`;
+  if (e.blob) return `<audio controls src="${e.blobUrl}" style="width:100%;height:36px;margin-top:6px"></audio><div class="row" style="gap:16px;margin-top:6px"><button class="link sm" id="recGo">Grabar de nuevo</button><button class="link sm" style="color:#E43A22" id="recDel">Quitar</button></div>`;
+  if (e.audio && !e.audioDel) { audUrls([e.audio]); return audPlayer(e.audio) + '<div class="row" style="gap:16px;margin-top:6px"><button class="link sm" id="recGo">Grabar otro</button><button class="link sm" style="color:#E43A22" id="recDel">Quitar audio</button></div>'; }
+  return `<button class="btn ghost" style="margin:6px 0 0;display:flex;align-items:center;justify-content:center;gap:8px" id="recGo">${MIC}Grabar audio</button><div class="mute xs" style="margin-top:6px">Contá por qué te sentiste así o qué hiciste hoy. Solo lo escuchás vos.</div>`;
+}
+function recKill() { const r = ui.dia && ui.dia.rec; if (r) { r.drop = true; try { r.mr.stop(); } catch (x) {} ui.dia.rec = null; } }
+async function recStart() {
+  const e = ui.dia; if (!e || e.rec) return; const n = $('#diaNota'); if (n) e.note = n.value;
+  if (!navigator.mediaDevices || !window.MediaRecorder) return toast('Tu celular no deja grabar audio desde acá.');
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (x) { return toast('No pudimos usar el micrófono. Revisá el permiso.'); }
+  const mime = ['audio/webm', 'audio/mp4', 'audio/ogg'].find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m));
+  const mr = new MediaRecorder(st, mime ? { mimeType: mime } : undefined), ch = [], r = { mr, t0: Date.now() };
+  mr.ondataavailable = ev => ev.data && ev.data.size && ch.push(ev.data);
+  mr.onstop = () => { st.getTracks().forEach(t => t.stop()); if (r.drop || ui.dia !== e) return; const b = new Blob(ch, { type: (mr.mimeType || mime || 'audio/webm').split(';')[0] });
+    e.rec = null; if (b.size) { if (e.blobUrl) URL.revokeObjectURL(e.blobUrl); e.blob = b; e.blobUrl = URL.createObjectURL(b); } render(true); };
+  mr.start(); e.rec = r; render(true);
+}
+setInterval(() => { const r = ui.dia && ui.dia.rec; if (!r) return; const s = (Date.now() - r.t0) / 1000;
+  if (s >= AUD_MAX) { try { r.mr.stop(); } catch (x) {} return; } const el = document.getElementById('recv'); if (el) el.textContent = mmss(s); }, 250);
+const diaNuevo = (f, mood) => { const e = diaDe(f); return { date: f, mood: mood != null ? mood : e ? e.mood : null, acts: e ? [...e.acts] : [], note: e ? e.note : '', audio: e ? e.audio : null }; };
 function diarioEditor(f) {
   const e = ui.dia && ui.dia.date === f ? ui.dia : null; if (!e) return '';
   return `<div class="card"><span class="cap mute">${f === today() ? '¿Cómo estás hoy?' : '¿Cómo estuviste el ' + nice(f) + '?'}</span>
     <div class="row sp" style="margin:10px 0 4px">${ANIMOS.map(([v, l]) => `<button class="moodb" data-mood="${v}" aria-label="${l}">${cara(v, 46, e.mood === v)}<span class="xs ${e.mood === v ? '' : 'mute'}">${l}</span></button>`).join('')}</div>
     <div class="f" style="margin-top:8px"><span>¿Qué hiciste? <span class="mute xs">Opcional, podés elegir varias</span></span><div class="goals">${ACTS.map(([k, l]) => `<button type="button" class="goal ${e.acts.includes(k) ? 'on' : ''}" data-dact="${k}">${l}</button>`).join('')}</div></div>
     <label class="f">Nota <span class="mute xs">(opcional, solo la ves vos)</span><textarea id="diaNota" rows="2" maxlength="500" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.note)}</textarea></label>
-    <div class="grid2"><button class="btn" style="margin:0" id="diaSave" ${e.mood ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="diaNo">Cancelar</button></div>
+    <div class="f"><span>Audio <span class="mute xs">(opcional, hasta 2 min)</span></span>${audioCtl(e)}</div>
+    <div class="grid2"><button class="btn" style="margin:0" id="diaSave" ${e.mood && !e.rec ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="diaNo">Cancelar</button></div>
     ${diaDe(f) ? '<button class="link xs" style="display:block;margin:10px auto 0;color:#E43A22" id="diaDel">Borrar este día</button>' : ''}</div>`;
 }
-function vDiario() {
+function diarioBody() {
   const hoy = today(), D = S.diario || [];
-  let h = '<h1>tu diario</h1><p class="mute sm" style="margin:0">Un toque por día. Solo lo ves vos.</p>';
+  let h = '<p class="mute sm" style="margin:0">Cómo te sentiste cada día: un toque y, si querés, un audio. Solo lo ves vos.</p>';
   h += `<div class="plan"><div class="k cap">Resumen rápido</div>${resumenDiario().map(t => `<div style="margin-top:8px;font-size:15px;line-height:1.4">${t}</div>`).join('')}</div>`;
   if (ui.dia) h += diarioEditor(ui.dia.date);
   else { const e = diaDe(hoy);
@@ -1496,12 +1527,19 @@ function vDiario() {
     return `<button class="mday" data-diaedit="${f}" title="${nice(f)}${e ? ': ' + animoDe(e.mood)[1] : ''}" style="${e ? 'background:' + animoDe(e.mood)[2] : ''}">${vinoEl(f) ? '<i></i>' : ''}</button>`; }).join('') + '</div><p class="mute xs" style="margin:6px 0 0">Cada punto es un día. El punto blanco marca los días con sesión en Simviosis. Tocá un día para anotarlo o cambiarlo.</p>';
   const cnt = ANIMOS.map(([v, l, c]) => [l, c, D.filter(x => x.date > addDays(hoy, -30) && x.mood === v).length]).filter(x => x[2]);
   if (cnt.length) { const mx = Math.max(...cnt.map(x => x[2])); h += '<div class="card">' + cnt.map(([l, c, n]) => `<div class="wbar"><span>${l}</span><div><i style="width:${n * 100 / mx}%;background:${c}"></i></div><b>${n} día${n > 1 ? 's' : ''}</b></div>`).join('') + '</div>'; }
-  h += '<h2 class="cap">Tus días</h2>' + (D.length ? D.slice(0, 20).map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${e.acts.map(actTxt).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}</span></button>`).join('') : '<p class="mute">Todavía no anotaste ningún día.</p>');
+  audUrls(D.slice(0, 20).map(e => e.audio).filter(Boolean));
+  h += '<h2 class="cap">Tus días</h2>' + (D.length ? D.slice(0, 20).map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${e.acts.map(actTxt).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}</span></button>${e.audio ? audPlayer(e.audio) : ''}`).join('') : '<p class="mute">Todavía no anotaste ningún día.</p>');
   return h;
 }
+/* Sergio 20/12: el Diario vive dentro de Registro (Diario | Terapias) */
 function vRegistro() {
+  const tab = ui.tm ? 'terapias' : ui.regTab || 'diario';
+  return '<h1>registro</h1><div class="tabs" style="margin-bottom:12px">' + [['diario', 'Diario'], ['terapias', 'Terapias']].map(([id, n]) => `<button data-regtab="${id}" class="${id === tab ? 'on' : ''}" ${ui.tm && id !== tab ? 'disabled' : ''}>${n}</button>`).join('') + '</div>'
+    + (tab === 'diario' ? diarioBody() : regTerapias());
+}
+function regTerapias() {
   const k = ui.lk || 'sauna', m = ui.tm, col = logColor(k), secs = tmSecs();
-  let h = '<h1>registrá tu terapia</h1><p class="mute sm" style="margin:0">Hacela donde sea: ponés el cronómetro y queda en tu historial.</p>';
+  let h = '<p class="mute sm" style="margin:0">Hacé tu terapia donde sea: ponés el cronómetro y queda en tu historial.</p>';
   h += '<div class="tabs">' + LOGT.map(([id, n]) => `<button data-lk="${id}" class="${id === k ? 'on' : ''}" ${m && id !== k ? 'disabled' : ''}><i class="dot" style="background:${logColor(id)}"></i>${n}</button>`).join('') + '</div>';
   const modo = m ? (m.target ? 'temp' : 'crono') : (ui.tmMode || 'crono');
   if (!m) h += `<div class="tabs" style="margin-top:6px"><button data-tmmode="crono" class="${modo === 'crono' ? 'on' : ''}">Cronómetro</button><button data-tmmode="temp" class="${modo === 'temp' ? 'on' : ''}">Temporizador</button></div>`;
@@ -1906,8 +1944,8 @@ function vNumeros() {
   return h + fin();
 }
 /* ---------- render ---------- */
-const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Sesiones'], ['diario', 'Diario'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
-const VIEWS = { diario: vDiario, registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, numeros: vNumeros, equipo: vEquipo };
+const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Sesiones'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
+const VIEWS = { diario: vRegistro, registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, numeros: vNumeros, equipo: vEquipo };
 const vCargando = () => `<div class="auth">${LOGO}<p class="mute" style="text-align:center;margin-top:40px">Cargando…</p></div>`;
 const vSinFicha = () => `<div class="auth">${LOGO}<h1 class="ah">no encontramos tu ficha</h1><p class="mute">Cerrá sesión y volvé a entrar. Si sigue pasando, avisá en recepción.</p><button class="btn" id="logout">Cerrar sesión</button></div>`;
 function render(keepScroll) {
@@ -1930,7 +1968,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { if (v !== 'diario') ui.dia = null; ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { if (v !== 'registro') { recKill(); ui.dia = null; } ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -1971,7 +2009,7 @@ document.addEventListener('click', e => {
   if (t.id === 'profile') { ui.prof = true; return render(true); }
   if (t.id === 'closeSheet' && me() && me().complete) { ui.prof = false; ui.confirmAcc = false; return render(true); }
   if (t.id === 'closeSheet') { const c = me(); if (Object.keys(pfErrors(c)).length) return toast('Completá todos los datos'); ui.prof = false; ui.confirmAcc = false; return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c) })), 'Datos guardados'); }
-  if (t.id === 'delAcc') { if (!ui.confirmAcc) { ui.confirmAcc = true; return render(true); } ui.prof = false; ui.confirmAcc = false; return act(async () => { await q(sb.rpc('borrar_mi_cuenta')); await sb.auth.signOut(); }, 'Tu cuenta y tus datos se borraron'); }
+  if (t.id === 'delAcc') { if (!ui.confirmAcc) { ui.confirmAcc = true; return render(true); } ui.prof = false; ui.confirmAcc = false; return act(async () => { try { const { data } = await sb.storage.from(AUD).list(S.me, { limit: 1000 }); if (data && data.length) await sb.storage.from(AUD).remove(data.map(f => S.me + '/' + f.name)); } catch (x) {} await q(sb.rpc('borrar_mi_cuenta')); await sb.auth.signOut(); }, 'Tu cuenta y tus datos se borraron'); }
   if (ds.auth) { ui.auth = ds.auth; return render(); }
   if (ds.login) return act(async () => { const on = await proveedores(); if (on && !on[ds.login]) { toast('Todavía no está activo. Por ahora entrá con tu mail.'); return; } const { error } = await sb.auth.signInWithOAuth({ provider: ds.login, options: { redirectTo: location.origin + location.pathname } }); if (error) throw error; });
   if (t.id === 'lmode') { ui.mail = $('#lmail').value.trim().toLowerCase(); ui.authMode = ui.authMode === 'signup' ? 'login' : 'signup'; return render(); }
@@ -2071,14 +2109,22 @@ document.addEventListener('click', e => {
   if (ds.sincargo != null && t.closest('#main')) { const c = S.clients.find(x => x.id === ui.cli); if (!c) return; const v = ds.sincargo || null;
     const upd = { sin_cargo: v }; if (!v && c.plan && c.nextPay && c.nextPay < today()) upd.proximo_pago = addMonth(today());
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v ? 'Sin cargo: ' + sinCargoTxt(v) : 'Vuelve a pagar' + (upd.proximo_pago ? ': habilitado hasta el ' + nice(upd.proximo_pago) : '')); }
-  if (ds.moodgo) { const f = today(), e = diaDe(f); ui.dia = { date: f, mood: +ds.moodgo, acts: e ? [...e.acts] : [], note: e ? e.note : '' }; go('diario'); return; }
-  if (ds.diaedit) { const f = ds.diaedit, e = diaDe(f); ui.dia = { date: f, mood: e ? e.mood : null, acts: e ? [...e.acts] : [], note: e ? e.note : '' }; render(); scrollTo(0, 0); return; }
+  if (ds.regtab) { recKill(); ui.dia = null; ui.regTab = ds.regtab; if (ui.view !== 'registro') return go('registro'); render(true); return; }
+  if (ds.moodgo) { ui.dia = diaNuevo(today(), +ds.moodgo); ui.regTab = 'diario'; go('registro'); return; }
+  if (ds.diaedit) { recKill(); ui.dia = diaNuevo(ds.diaedit); render(); scrollTo(0, 0); return; }
+  if (t.id === 'recGo' && ui.dia) return recStart();
+  if (t.id === 'recStop' && ui.dia && ui.dia.rec) { try { ui.dia.rec.mr.stop(); } catch (x) {} return; }
+  if (t.id === 'recDel' && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; if (ui.dia.blob) { ui.dia.blob = null; ui.dia.blobUrl = null; } else ui.dia.audioDel = true; return render(true); }
   if (ds.mood && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; ui.dia.mood = +ds.mood; return render(true); }
   if (ds.dact && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; const k = ds.dact, l = ui.dia.acts; ui.dia.acts = l.includes(k) ? l.filter(x => x !== k) : l.concat(k); return render(true); }
-  if (t.id === 'diaNo') { ui.dia = null; return render(true); }
-  if (t.id === 'diaSave' && ui.dia) { const e = ui.dia, n = $('#diaNota'); if (n) e.note = n.value.trim().slice(0, 500); ui.dia = null;
-    return act(() => q(sb.from('diario').upsert({ cliente_id: S.me, fecha: e.date, animo: e.mood, actividades: e.acts, nota: e.note || null }, { onConflict: 'cliente_id,fecha' })), 'Guardado en tu diario'); }
-  if (t.id === 'diaDel' && ui.dia) { const f = ui.dia.date; ui.dia = null; return act(() => q(sb.from('diario').delete().eq('cliente_id', S.me).eq('fecha', f)), 'Día borrado'); }
+  if (t.id === 'diaNo') { recKill(); ui.dia = null; return render(true); }
+  if (t.id === 'diaSave' && ui.dia && !ui.dia.rec) { const e = ui.dia, n = $('#diaNota'); if (n) e.note = n.value.trim().slice(0, 500); ui.dia = null;
+    return act(async () => { let path = e.audioDel ? null : e.audio;
+      if (e.blob) { const ty = e.blob.type || 'audio/webm', ext = /mp4|m4a|aac/.test(ty) ? 'm4a' : /ogg/.test(ty) ? 'ogg' : 'webm'; path = `${S.me}/${e.date}-${Date.now()}.${ext}`;
+        const { error } = await sb.storage.from(AUD).upload(path, e.blob, { contentType: ty }); if (error) throw error; }
+      await q(sb.from('diario').upsert({ cliente_id: S.me, fecha: e.date, animo: e.mood, actividades: e.acts, nota: e.note || null, audio: path }, { onConflict: 'cliente_id,fecha' }));
+      if (e.audio && e.audio !== path) await sb.storage.from(AUD).remove([e.audio]).catch(() => {}); }, 'Guardado en tu diario'); }
+  if (t.id === 'diaDel' && ui.dia) { const f = ui.dia.date, a = (diaDe(f) || {}).audio; recKill(); ui.dia = null; return act(async () => { await q(sb.from('diario').delete().eq('cliente_id', S.me).eq('fecha', f)); if (a) await sb.storage.from(AUD).remove([a]).catch(() => {}); }, 'Día borrado'); }
   if (ds.encgo) { const e = encDe(ds.encgo); ui.enc = { bk: ds.encgo, ben: e ? [...e.ben] : [] }; return render(true); }
   if (ds.ben && ui.enc) { const k = ds.ben, l = ui.enc.ben; ui.enc.ben = k === 'nada' ? (l.includes('nada') ? [] : ['nada']) : l.includes(k) ? l.filter(x => x !== k) : l.filter(x => x !== 'nada').concat(k); return render(true); }
   if (t.id === 'encNo') { const id = ui.enc && ui.enc.bk; ui.enc = null; try { const sk = JSON.parse(localStorage.getItem('simviosis-enc-skip') || '[]'); if (id && !sk.includes(id)) localStorage.setItem('simviosis-enc-skip', JSON.stringify(sk.concat(id).slice(-100))); } catch (e) {} return render(true); }
