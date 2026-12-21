@@ -424,7 +424,8 @@ nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbad
 })(this);
 </script>
 <script>
-{
+// Todo va adentro de una función y no de un bloque { }: con el bloque, Safari de iOS 16 no encuentra las variables y la app queda en "Cargando".
+(() => {
 const E = SimEngine, R = E.RES;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -465,7 +466,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.57.1';
+const BUILD = '1.57.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -2486,7 +2487,7 @@ if (sb) {
   setInterval(() => { if (!document.hidden && !ui.tm) refreshSolo(); }, 60000);
 } else { S.loaded = true; render(); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => pushState()).catch(() => {});
-}
+})();
 </script>
 </body>
 </html>
