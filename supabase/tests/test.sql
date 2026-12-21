@@ -391,3 +391,115 @@ select reservar('extra-0', (select lun from dia) + 4, 600);
 select falla($$ select mover_turno((select id from turnos where estado = 'reservado' and oferta_id = 'extra-0' and fecha = (select lun from dia) + 4), (select lun from dia) + 15, 600) $$, 'ya está usada');
 reset role;
 \echo MEMBRESIA Y LIBRES OK
+
+-- Niveles de acceso y registro de quién hizo qué (Sergio 21/12)
+reset role; select como('sergio@test.com'); set role authenticated;
+select igual(mi_nivel(), 'dueno', 'sergio sigue siendo dueño');
+select igual(es_host() and es_editor() and es_dueno(), true, 'el dueño puede todo');
+insert into hosts (email, nombre, nivel) values ('mira@test.com', 'Mira', 'ver'), ('recep@test.com', 'Recep', 'agenda'), ('socio@test.com', 'Socio', 'total');
+insert into hosts (email) values ('sin@test.com');
+select igual((select nivel from hosts where email = 'sin@test.com'), 'ver', 'sin elegir nivel: solo mirar');
+select falla($$ insert into hosts (email, dueno) values ('otrodueno@test.com', true) $$, 'row-level security');
+update hosts set nivel = 'ver', dueno = false where email = 'sergio@test.com';
+delete from hosts where dueno;
+select igual(mi_nivel(), 'dueno', 'el dueño no se puede sacar a sí mismo');
+insert into textos (id, contenido) values ('sena_sueltas', 'Alias: simviosis') on conflict (id) do update set contenido = excluded.contenido;
+insert into pagos (cliente_id, protocolo, monto) select id, 'longevidad', 1000 from clientes where email = 'ana@test.com';
+insert into precios (id, monto) values ('longevidad', 5) on conflict (id) do update set monto = 5;
+reset role;
+update clientes set estado = 'activo', protocolo = null, sin_cargo = null where email in ('bob@test.com', 'c2@test.com');
+create table px as select (select id from clientes where email = 'c2@test.com') c1, (select lun from dia) + 21 as f;
+grant select on px to authenticated;
+select como('mira@test.com'), como('recep@test.com'), como('socio@test.com'); -- crean su cuenta antes de vaciar el registro
+delete from actividad;
+
+-- Ningún host que no sea dueño lee fichas, motivos, pagos, precios de membresía, encuestas ni números; tampoco los toca
+create function sin_datos() returns void language plpgsql as $$
+begin
+  perform igual((select count(*)::int from clientes where email <> mi_email()), 0, 'no lee fichas');
+  perform igual((select count(*)::int from turnos where cliente_id is distinct from mi_cliente_id()), 0, 'no lee turnos directo');
+  perform igual((select count(*)::int from pagos), 0, 'no lee pagos');
+  perform igual((select count(*)::int from precios where id = 'longevidad'), 0, 'no lee precios de membresía');
+  perform igual((select count(*)::int from encuestas where cliente_id is distinct from mi_cliente_id()), 0, 'no lee encuestas');
+  perform igual((select count(*)::int from registros where cliente_id is distinct from mi_cliente_id()), 0, 'no lee registros');
+  perform igual((select count(*)::int from hosts), 1, 'del equipo solo se ve a sí mismo');
+  perform igual((select count(*)::int from actividad), 0, 'no lee el registro');
+  perform igual(jsonb_array_length(equipo_clientes()) > 2, true, 've los nombres');
+  perform igual(equipo_clientes()::text ~* '@test|celular|objetivos|sexo|nacimiento|sin_cargo|11 5555', false, 'sin datos personales');
+  perform igual(jsonb_array_length(equipo_turnos(current_date - 400)) > 2, true, 've la agenda');
+  perform igual(equipo_turnos(current_date - 400)::text like '%motivo%', false, 'sin motivos');
+  perform falla('select resumen_diario(current_date)', 'Solo hosts');
+  perform falla('select registrar_pago((select c1 from px), current_date)', 'Solo para hosts');
+  perform falla('select borrar_cliente((select c1 from px))', 'Solo para hosts');
+  perform falla($q$ insert into clientes (nombre) values ('x') $q$, 'row-level security');
+  perform falla('insert into pagos (cliente_id, monto) select c1, 1 from px', 'row-level security');
+  perform falla($q$ insert into hosts (email, nivel) values ('amigo@test.com', 'total') $q$, 'row-level security');
+  perform falla($q$ insert into textos (id, contenido) values ('sena_sueltas', 'Alias: ajeno') on conflict (id) do update set contenido = excluded.contenido $q$, 'row-level security');
+  perform falla($q$ insert into actividad (rol, accion) values ('dueno', 'x') $q$, 'permission denied');
+  perform falla($q$ delete from actividad $q$, 'permission denied');
+  update hosts set nivel = 'total'; update clientes set nombre = 'x' where email <> mi_email(); delete from pagos; delete from precios;
+end $$;
+grant execute on function sin_datos() to authenticated;
+
+select como('mira@test.com'); set role authenticated;
+select sin_datos();
+select igual(mi_nivel(), 'ver', 'no se sube el nivel solo');
+select igual(equipo_clientes()::text ~ 'protocolo|proximo_pago', false, 'quien solo mira ve el nombre, no el protocolo');
+select falla($$ select reservar('t-luz', (select f from px), 600, (select c1 from px)) $$, 'habilitada');
+select falla($$ select eliminar_turno((equipo_turnos(current_date)->0->>'id')::uuid) $$, 'Solo para hosts');
+select falla($$ select marcar_turno((equipo_turnos(current_date)->0->>'id')::uuid, 'asistio') $$, 'Solo para hosts');
+select falla($$ select cancelar_turno((equipo_turnos(current_date)->0->>'id')::uuid) $$, 'inexistente');
+select falla($$ insert into bloqueos (fecha) values (current_date) $$, 'row-level security');
+select falla($$ select guardar_protocolo('longevidad', '[]', 3) $$, 'Solo para hosts');
+
+reset role; select como('recep@test.com'); set role authenticated;
+select sin_datos();
+select igual(mi_nivel(), 'agenda', 'recepción sigue en agenda');
+select igual(equipo_clientes()::text ~ 'proximo_pago', true, 'recepción ve hasta cuándo está habilitado');
+select igual((select cliente_id from reservar('t-luz', (select f from px), 600, (select c1 from px))), (select c1 from px), 'recepción da una sesión');
+create temp table tx as select (x->>'id')::uuid id from jsonb_array_elements(equipo_turnos((select f from px), (select c1 from px))) x where x->>'fecha' = (select f from px)::text;
+select poner_motivo((select id from tx), 'Dolor');
+select igual((select motivo from mover_turno((select id from tx), (select f from px), 660)), null::text, 'al mover no ve el motivo');
+select marcar_turno((select id from tx), 'asistio');
+select eliminar_turno((select id from tx));
+select cargar_hecha('t-luz', (select lun from dia) - 11, 600, (select c1 from px));
+insert into bloqueos (fecha, recurso, inicio, fin) values ((select f from px), 'sauna', 600, 660);
+delete from bloqueos where fecha = (select f from px);
+insert into aperturas (fecha, inicio, fin) values ((select f from px), 780, 900);
+delete from aperturas where fecha = (select f from px);
+select falla($$ select guardar_protocolo('longevidad', '[]', 3) $$, 'Solo para hosts');
+select falla($$ insert into textos (id, contenido) values ('franjas_pico', '9-12') on conflict (id) do update set contenido = excluded.contenido $$, 'row-level security');
+
+reset role; select como('socio@test.com'); set role authenticated;
+select sin_datos();
+insert into textos (id, contenido) values ('franjas_pico', '9-13') on conflict (id) do update set contenido = excluded.contenido;
+select guardar_protocolo('longevidad', (select jsonb_agg(jsonb_build_object('name', bloque, 'steps', pasos) order by orden) from ofertas where protocolo_id = 'longevidad'), 2);
+
+-- Un cliente común no usa nada de esto
+reset role; select como('bob@test.com'); set role authenticated;
+select igual(mi_nivel(), null::text, 'bob no es del equipo');
+select falla('select equipo_clientes()', 'Solo para el equipo');
+select falla('select equipo_turnos(current_date)', 'Solo para el equipo');
+select igual((select count(*)::int from actividad), 0, 'bob no lee el registro');
+select reservar('t-luz', (select f from px) + 1, 600);
+select cancelar_turno((select id from turnos where fecha = (select f from px) + 1));
+
+reset role; select como('sergio@test.com'); set role authenticated;
+select igual((select string_agg(accion, ' | ' order by id) from actividad where quien = 'recep@test.com'),
+  'Reservó | Movió la sesión | Marcó que asistió | Eliminó la sesión | Cargó una sesión ya hecha | Bloqueó | Desbloqueó | Abrió un horario extra | Cerró un horario extra', 'qué hizo recepción');
+select igual((select count(*)::int from actividad where quien = 'mira@test.com'), 0, 'mira no hizo nada');
+select igual((select string_agg(accion || ': ' || detalle, ' | ' order by id) from actividad where quien = 'socio@test.com'),
+  'Editó un texto: Horarios recomendados | Editó un protocolo estándar: Longevidad', 'qué hizo el socio');
+select igual((select string_agg(accion, ' | ' order by id) from actividad where rol = 'cliente'), 'Reservó | Canceló', 'qué hizo bob');
+select igual((select detalle like '%· del % 10:00 al % 11:00' from actividad where accion = 'Movió la sesión'), true, 'de cuándo a cuándo la movió');
+update clientes set proximo_pago = current_date + 9 where email = 'ana@test.com';
+select igual((select detalle like 'habilitado hasta %' from actividad where accion = 'Editó la ficha' order by id desc limit 1), true, 'qué cambió de la ficha');
+update hosts set nivel = 'agenda' where email = 'mira@test.com';
+delete from hosts where email in ('recep@test.com', 'sin@test.com');
+reset role; select como('mira@test.com'); set role authenticated;
+select igual(es_host(), true, 'mira pasó a agenda');
+reset role; select como('recep@test.com'); set role authenticated;
+select igual(mi_nivel(), null::text, 'recepción ya no entra');
+select falla('select equipo_turnos(current_date)', 'Solo para el equipo');
+reset role;
+\echo NIVELES Y REGISTRO OK

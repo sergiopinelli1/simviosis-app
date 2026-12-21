@@ -276,7 +276,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.55';
+const BUILD = '1.56';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -301,15 +301,18 @@ async function cargarCatalogo() {
       if (bl.length) c.blocks = bl.map(o => ({ id: o.id, name: o.bloque || 'Día', steps: o.pasos })); }
   } catch (e) {}
 }
+// Junta dos listas por id; si una fila está en las dos, vale la segunda.
+const juntar = (a, b) => { const m = new Map(b.map(x => [x.id, x])), ids = new Set(a.map(x => x.id)); return a.map(x => m.get(x.id) || x).concat(b.filter(x => !ids.has(x.id))); };
 async function load() {
   if (!sb) { S.loaded = true; return; }
   const { data: { session } } = await sb.auth.getSession();
   const user = session && session.user;
-  if (!user) { S = { ...S, session: false, isHost: false, me: null, clients: [], bookings: [], occ: [], credits: [], log: [], team: [], loaded: true }; return; }
+  if (!user) { S = { ...S, session: false, isHost: false, nivel: null, me: null, clients: [], bookings: [], occ: [], credits: [], log: [], team: [], loaded: true }; return; }
   const t = today();
-  const [isHost, hasHosts] = await Promise.all([q(sb.rpc('es_host')), q(sb.rpc('hay_hosts'))]);
+  const [nivel, hasHosts] = await Promise.all([q(sb.rpc('mi_nivel')), q(sb.rpc('hay_hosts'))]);
+  const isHost = !!nivel, dueno = nivel === 'dueno';
   await cargarCatalogo();
-  const [cl, bk, bl, lb, tm, wt] = await Promise.all([
+  let [cl, bk, bl, lb, tm, wt] = await Promise.all([
     q(sb.from('clientes').select('*').order('nombre', { nullsFirst: false })),
     paginas(() => sb.from('turnos').select('*').gte('fecha', addDays(t, isHost ? -60 : -180)).order('fecha').order('inicio').order('id')),
     q(sb.from('bloqueos').select('*').gte('fecha', addDays(t, -1))),
@@ -317,23 +320,27 @@ async function load() {
     isHost ? q(sb.from('hosts').select('*').order('created_at')) : Promise.resolve([]),
     q(sb.from('espera').select('*').gte('fecha', t).order('fecha')).catch(() => []) ]);
   const mine = cl.find(c => c.user_id === user.id);
-  const [pr, pg] = isHost ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*')).catch(() => []), []];
+  if (isHost && !dueno) { /* el equipo recibe solo nombre, protocolo y sesiones; lo propio (como cliente) viene completo */
+    const [ec, et] = await Promise.all([q(sb.rpc('equipo_clientes')), q(sb.rpc('equipo_turnos', { p_desde: addDays(t, -60) }))]);
+    cl = juntar(ec, cl); bk = juntar(et, bk);
+  }
+  const [pr, pg] = dueno ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*')).catch(() => []), []];
   const tx = await q(sb.from('textos').select('id, contenido')).catch(() => []);
   const en = await q(sb.from('encuestas').select('*')).catch(() => []);
   const dy = mine ? await q(sb.from('diario').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(400)).catch(() => []) : [];
   const av = mine ? await q(sb.from('avisos').select('*').eq('cliente_id', mine.id).is('visto_at', null).order('created_at', { ascending: false }).limit(10)).catch(() => []) : [];
-  const rd = isHost ? await q(sb.rpc('resumen_diario', { p_desde: addDays(t, -29) })).catch(() => null) : null;
+  const rd = dueno ? await q(sb.rpc('resumen_diario', { p_desde: addDays(t, -29) })).catch(() => null) : null;
   const ap = await q(sb.from('aperturas').select('*').gte('fecha', addDays(t, -1)).order('fecha').order('inicio')).catch(() => []);
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await paginas(() => sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, DIAS_AGENDA) }).order('fecha').order('turno'));
   const firstHost = isHost && !S.isHost;
-  Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, hasHosts, loaded: true,
+  Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, nivel, hasHosts, loaded: true,
     me: mine ? mine.id : null, diario: dy.map(x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null })), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
     prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto, medio: x.medio || null })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
     log: lg.map(x => ({ id: x.id, client: x.cliente_id, k: x.terapia, date: x.fecha, at: x.hora, secs: x.segundos, temp: x.temperatura })),
-    team: tm.map(h => ({ email: h.email, name: h.nombre, owner: h.dueno })),
+    team: tm.map(h => ({ email: h.email, name: h.nombre, owner: h.dueno, nivel: h.nivel })),
     wait: wt.map(w => ({ id: w.id, client: w.cliente_id, date: w.fecha, offer: w.oferta_id, name: w.nombre, steps: w.pasos, skip: w.omitir || [] })) });
   S.avisos = av;
   S.opens = ap.map(a => ({ id: a.id, date: a.fecha, start: a.inicio, end: a.fin, why: a.motivo || '' }));
@@ -355,7 +362,7 @@ async function act(fn, ok) {
 // Host: historial completo de un cliente (la agenda solo trae los últimos 60 días).
 async function loadHist(id) {
   if (!sb || !S.isHost) return;
-  try { const r = await q(sb.from('turnos').select('*').eq('cliente_id', id).order('fecha')); const have = new Set(S.bookings.map(b => b.id));
+  try { const r = await (esDueno() ? q(sb.from('turnos').select('*').eq('cliente_id', id).order('fecha')) : q(sb.rpc('equipo_turnos', { p_desde: '2000-01-01', p_cliente: id }))); const have = new Set(S.bookings.map(b => b.id));
     S.bookings = S.bookings.concat(r.map(mapBk).filter(b => !have.has(b.id))); if (ui.cli === id) render(true); } catch (e) {}
 }
 // Hay algo escrito o a medio completar que se perdería al redibujar (Sergio 21/12: no borrar lo que se escribe).
@@ -373,6 +380,9 @@ async function refreshSolo() {
 }
 async function refresh() { if (!sb || busyN) return; try { await load(); render(true); } catch (e) {} }
 
+/* Sergio 21/12: niveles de acceso del equipo. Los límites los pone la base; acá solo se muestra lo que cada uno puede usar. */
+const NIVELES = [['ver', 'Solo mirar', 'Ve la agenda y los bloqueos. No puede cambiar nada. Ej.: un empleado.'], ['agenda', 'Editor de agenda', 'Da, mueve, marca y elimina sesiones, y bloquea o abre horarios. Ej.: recepción.'], ['total', 'Editor total', 'Lo mismo, y además edita los protocolos estándar, los detalles al venir y los horarios recomendados. Ej.: un socio.']];
+const esDueno = () => S.nivel === 'dueno', esEditor = () => esDueno() || S.nivel === 'total', puedeAgenda = () => esEditor() || S.nivel === 'agenda';
 const me = () => S.clients.find(c => c.id === S.me);
 const cname = id => (S.clients.find(c => c.id === id) || {}).name || '—';
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600); };
@@ -500,7 +510,7 @@ const TXT_INFO = { antes_de_venir: ['detalles al venir', () => ANTES_DEF, 'Esto 
 function vReglas() {
   const id = ui.reglas === 'sena_sueltas' ? 'sena_sueltas' : 'antes_de_venir', [tit, def, nota] = TXT_INFO[id], fmt = id === 'sena_sueltas' ? lineaPago : esc;
   const txt = (S.textos || {})[id] ?? def(), host = S.role === 'host';
-  let h = `<button class="link" id="reglasBack">← ${host ? 'Equipo' : 'Inicio'}</button><h1>${tit}</h1>`;
+  let h = `<button class="link" id="reglasBack">← ${host ? (esDueno() ? 'Equipo' : 'Ajustes') : 'Inicio'}</button><h1>${tit}</h1>`;
   if (!host) return h + textoHtml(txt, fmt);
   const dr = ui.reglasDraft ?? txt;
   h += `<p class="mute sm" style="margin-top:0">${nota} Escribí cada punto en una línea. Para un título nuevo, empezá la línea con <b>#</b> (por ejemplo: # Qué traer).</p>
@@ -642,12 +652,12 @@ function vReservar() {
   const c = ui.flow?.hostFor ? S.clients.find(x => x.id === ui.flow.hostFor) : me();
   if (c && c.baja && !ui.flow?.hostFor) return '<h1>reservá tu sesión</h1><div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Para volver a reservar, hablá con recepción.</div>';
   if (overdue(c) && !ui.flow?.moveId) {
-    const lock = `<div class="warn" style="margin-top:16px"><b>${ui.flow?.hostFor ? esc(c.name) + ' tiene la membresía vencida' : 'Tu membresía está vencida'} desde el ${nice(c.nextPay)}.</b> ${ui.flow?.hostFor ? 'Habilitalo desde Clientes para poder darle sesiones.' : 'No podés reservar hasta que renueves el pago en recepción.'}</div>`;
+    const lock = `<div class="warn" style="margin-top:16px"><b>${ui.flow?.hostFor ? esc(c.name) + ' tiene la membresía vencida' : 'Tu membresía está vencida'} desde el ${nice(c.nextPay)}.</b> ${ui.flow?.hostFor ? (esDueno() ? 'Habilitalo desde Clientes para poder darle sesiones.' : 'Avisale al dueño para que lo habilite.') : 'No podés reservar hasta que renueves el pago en recepción.'}</div>`;
     if (!ui.flow?.hostFor) return '<h1>reservá tu sesión</h1>' + lock;
-    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label>` + lock + '<button class="btn ghost" id="cancelFlow">Volver</button>';
+    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.full || x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label>` + lock + '<button class="btn ghost" id="cancelFlow">Volver</button>';
   }
   if (ui.flow?.hostFor && c.estado !== 'activo' && !ui.flow.moveId) {
-    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label><div class="warn"><b>${esc(c.name)} todavía no está habilitado${c.guest ? ' (es invitado)' : ''}.</b> Habilitalo desde su ficha en Clientes para poder darle sesiones.</div><button class="btn" data-cli="${c.id}" data-fromflow="1">Ir a su ficha</button><button class="btn ghost" id="cancelFlow">Volver</button>`;
+    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.full || x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label><div class="warn"><b>${esc(c.name)} todavía no está habilitado${c.guest ? ' (es invitado)' : ''}.</b> Habilitalo desde su ficha en Clientes para poder darle sesiones.</div><button class="btn" data-cli="${c.id}" data-fromflow="1">Ir a su ficha</button><button class="btn ghost" id="cancelFlow">Volver</button>`;
   }
   if (!ui.flow?.hostFor && (c.guest || c.pending)) {
     return '<h1>reservá tu sesión</h1>' + (c.pending
@@ -660,7 +670,7 @@ function vReservar() {
   if (!f.date) f.date = openDays(14).find(isOpen);
   const editing = f.moveId ? S.bookings.find(b => b.id === f.moveId) : null;
   let h = `<h1>${editing ? 'cambiar sesión' : f.hostFor ? 'nueva sesión' : 'reservá tu sesión'}</h1>`;
-  if (f.hostFor) h += `<label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === f.hostFor ? 'selected' : ''}>${esc(x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label>`;
+  if (f.hostFor) h += `<label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === f.hostFor ? 'selected' : ''}>${esc(x.full || x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label>`;
   if (f.credit) {
     const cc = creditBy(f.credit);
     h += `<div class="card"><span class="cap mute">${cc.extra != null ? 'Sesión libre incluida en tu protocolo' : 'Terapia libre de tu día'}</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${verMin(cc.step)} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
@@ -800,8 +810,8 @@ function lanes(date) {
 }
 function vAgenda() {
   const d = ui.hostDay, h0 = E.span(d), hr = E.hours(d);
-  let h = `<div class="row sp"><h1>agenda</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newBk">+ Sesión</button></div>`;
-  if (!localStorage.getItem('simviosis-push-host') && 'serviceWorker' in navigator && 'PushManager' in window) h += `<div class="card"><div class="row sp"><div><b>Avisarme cada reserva</b><div class="mute xs">Te llega una notificación con el detalle cuando un cliente reserva, cambia o cancela.</div></div><button class="btn" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="pushHostGo">Activar</button></div></div>`;
+  let h = `<div class="row sp"><h1>agenda</h1>${puedeAgenda() ? '<button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newBk">+ Sesión</button>' : ''}</div>`;
+  if (puedeAgenda() && !localStorage.getItem('simviosis-push-host') && 'serviceWorker' in navigator && 'PushManager' in window) h += `<div class="card"><div class="row sp"><div><b>Avisarme cada reserva</b><div class="mute xs">Te llega una notificación con el detalle cuando un cliente reserva, cambia o cancela.</div></div><button class="btn" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="pushHostGo">Activar</button></div></div>`;
   h += dayStrip(d, 'hday');
   if (!h0) return h + '<p class="mute">Domingo cerrado.</p>';
   const cl = S.blocks.find(k => k.date === d && k.allDay);
@@ -809,7 +819,7 @@ function vAgenda() {
   const openMin = hr.reduce((a, [x, y]) => a + y - x, 0);
   const day = S.bookings.filter(b => b.date === d && b.status !== 'cancelado').sort((a, b) => a.start - b.start);
   const hiperMin = day.reduce((a, b) => a + b.segs.filter(s => s.res.includes('hiper')).reduce((x, s) => x + s.end - s.start, 0), 0);
-  h += `<div class="figs"><div><b>${day.length}</b><span class="xs mute">sesiones</span></div><div><b>${new Set(day.map(b => b.client)).size}</b><span class="xs mute">clientes</span></div><div><b>${Math.round(hiperMin * 100 / openMin)}%</b><span class="xs mute">cámara ocupada</span></div></div>`;
+  h += `<div class="figs"><div><b>${day.length}</b><span class="xs mute">sesiones</span></div><div><b>${new Set(day.map(b => b.client)).size}</b><span class="xs mute">clientes</span></div>${esDueno() ? `<div><b>${Math.round(hiperMin * 100 / openMin)}%</b><span class="xs mute">cámara ocupada</span></div>` : ''}</div>`;
   const W = (h0[1] - OPEN) * PX;
   const blocks = S.blocks.filter(k => k.date === d);
   h += '<div class="gridwrap"><div class="agenda" style="width:' + (86 + W) + 'px">';
@@ -822,11 +832,12 @@ function vAgenda() {
     h += '</div></div>';
   }
   if (d === today() && nowMin() > OPEN && nowMin() < h0[1]) h += `<div class="ag-now" style="left:${86 + (nowMin() - OPEN) * PX}px"></div>`;
-  h += '</div></div><p class="note">Deslizá la grilla para ver todo el día. Tocá una sesión para moverla, marcarla o eliminarla. Gris = centro cerrado (corte del mediodía). Rayado = horario bloqueado.</p>';
+  h += '</div></div><p class="note">Deslizá la grilla para ver todo el día. ' + (puedeAgenda() ? 'Tocá una sesión para moverla, marcarla o eliminarla.' : 'Tocá una sesión para ver el detalle.') + ' Gris = centro cerrado (corte del mediodía). Rayado = horario bloqueado.</p>';
   h += '<h2>Sesiones del día</h2>' + (day.length ? day.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${E.hhmm(b.start)}</b> ${esc(cname(b.client))}</span><span class="st ${b.status}">${b.status}</span></div><div class="mute sm">${esc(b.name)} · hasta ${E.hhmm(b.end)}${b.motivo ? ' · ' + esc(b.motivo) : ''}</div>${stepsDots(b.segs)}</button>`).join('') : '<p class="mute">Sin sesiones.</p>');
   return h;
 }
 function vBloqueos() {
+  if (!puedeAgenda()) return '<h1>bloqueos</h1><p class="mute sm" style="margin:0">Días y horarios en los que no se puede reservar.</p>' + blockList();
   const f = ui.blk || (ui.blk = { date: openDays(14).find(isOpen), res: 'all', start: 840, end: 900, why: '' });
   const times = []; for (let t = 480; t <= 1320; t += 30) times.push(t);
   const conflicts = S.bookings.filter(b => b.date === f.date && b.status === 'reservado' && b.segs.some(s => (f.res === 'all' || s.res.includes(f.res)) && s.start < f.end && s.end > f.start));
@@ -869,9 +880,9 @@ function vAbrir(f) {
 function blockList() {
   let h = '';
   const list = S.blocks.filter(k => k.date >= today()).sort((a, b) => (a.date + E.hhmm(a.start)).localeCompare(b.date + E.hhmm(b.start)));
-  h += '<h2>Bloqueos activos</h2>' + (list.length ? '<p class="mute xs" style="margin:0 0 6px">Tocá Desbloquear para volver a abrir ese día u horario.</p>' + list.map(k => `<div class="bk"><div class="row sp"><span><b>${nice(k.date)}</b> ${k.allDay ? 'todo el día' : E.hhmm(k.start) + ' a ' + E.hhmm(k.end)}</span><button class="link" style="color:#E43A22;font-weight:600" data-unblk="${k.id}">Desbloquear</button></div><div class="mute sm">${k.allDay ? 'Centro cerrado' : k.res === 'all' ? 'Todo el centro' : R[k.res].name}${k.why ? ' · ' + esc(k.why) : ''}</div></div>`).join('') : '<p class="mute">No hay bloqueos.</p>');
+  h += '<h2>Bloqueos activos</h2>' + (list.length ? (puedeAgenda() ? '<p class="mute xs" style="margin:0 0 6px">Tocá Desbloquear para volver a abrir ese día u horario.</p>' : '') + list.map(k => `<div class="bk"><div class="row sp"><span><b>${nice(k.date)}</b> ${k.allDay ? 'todo el día' : E.hhmm(k.start) + ' a ' + E.hhmm(k.end)}</span>${puedeAgenda() ? `<button class="link" style="color:#E43A22;font-weight:600" data-unblk="${k.id}">Desbloquear</button>` : ''}</div><div class="mute sm">${k.allDay ? 'Centro cerrado' : k.res === 'all' ? 'Todo el centro' : R[k.res].name}${k.why ? ' · ' + esc(k.why) : ''}</div></div>`).join('') : '<p class="mute">No hay bloqueos.</p>');
   const op = (S.opens || []).filter(a => a.date >= today()).sort((x, y) => (x.date + E.hhmm(x.start)).localeCompare(y.date + E.hhmm(y.start)));
-  h += '<h2>Horarios extra abiertos</h2>' + (op.length ? op.map(a => `<div class="bk"><div class="row sp"><span><b>${nice(a.date)}</b> ${E.hhmm(a.start)} a ${a.end === 1440 ? '24:00' : E.hhmm(a.end)}</span><button class="link" style="color:#E43A22;font-weight:600" data-unopen="${a.id}">Cerrar de nuevo</button></div><div class="mute sm">Abierto fuera del horario normal${a.why ? ' · ' + esc(a.why) : ''}</div></div>`).join('') : '<p class="mute">No hay horarios extra. Para abrir un domingo o de 13 a 15, usá la pestaña "Abrir".</p>');
+  h += '<h2>Horarios extra abiertos</h2>' + (op.length ? op.map(a => `<div class="bk"><div class="row sp"><span><b>${nice(a.date)}</b> ${E.hhmm(a.start)} a ${a.end === 1440 ? '24:00' : E.hhmm(a.end)}</span>${puedeAgenda() ? `<button class="link" style="color:#E43A22;font-weight:600" data-unopen="${a.id}">Cerrar de nuevo</button>` : ''}</div><div class="mute sm">Abierto fuera del horario normal${a.why ? ' · ' + esc(a.why) : ''}</div></div>`).join('') : '<p class="mute">No hay horarios extra.' + (puedeAgenda() ? ' Para abrir un domingo o de 13 a 15, usá la pestaña "Abrir".' : '') + '</p>');
   return h;
 }
 const overdue = c => !!(c && c.plan && c.nextPay && c.nextPay < today());
@@ -883,7 +894,7 @@ const esHostCli = c => !!(c && c.email && (S.team || []).some(m => (m.email || '
 const sinCosto = c => !!(c && (c.free || esHostCli(c)));
 // La membresía dura 30 días corridos (Sergio 17/12), cuenten o no los días que el centro está cerrado.
 const DIAS_MEMB = 30, addMonth = s => addDays(s, DIAS_MEMB);
-const TABLAS_COPIA = [['clientes', 'id'], ['turnos', 'id'], ['pagos', 'id'], ['registros', 'id'], ['libres', 'id'], ['espera', 'id'], ['bloqueos', 'id'], ['protocolos', 'id'], ['ofertas', 'id'], ['precios', 'id'], ['textos', 'id'], ['hosts', 'email'], ['recursos', 'id']];
+const TABLAS_COPIA = [['clientes', 'id'], ['turnos', 'id'], ['pagos', 'id'], ['registros', 'id'], ['libres', 'id'], ['espera', 'id'], ['bloqueos', 'id'], ['protocolos', 'id'], ['ofertas', 'id'], ['precios', 'id'], ['textos', 'id'], ['hosts', 'email'], ['actividad', 'id'], ['recursos', 'id']];
 async function leerTodo(t, key) { const out = []; for (let i = 0; ; i += 1000) { const r = await q(sb.from(t).select('*').order(key).range(i, i + 999)); out.push(...r); if (r.length < 1000) return out; } }
 function aCsv(rows) {
   if (!rows.length) return '\ufeff';
@@ -1007,6 +1018,7 @@ function vClientes() {
   if (ui.bulk) return vAgendar();
   if (ui.edit) return vEditor();
   if (ui.protList) return vProtList();
+  if (!esDueno()) return ui.cli ? vClienteEquipo(ui.cli) : vClientesEquipo();
   if (ui.cli) return vCliente(ui.cli);
   const q = (ui.q || '').toLowerCase();
   const team = new Set(S.team.map(m => m.email));
@@ -1031,6 +1043,23 @@ function vClientes() {
   if (bajas.length) h += `<h2 class="cap">Dados de baja</h2><div class="card">${bajas.map(c => `<div class="hrow" style="padding:8px 0;gap:10px"><button class="link sm" data-cli="${c.id}" style="text-align:left">${esc(c.full || c.name || c.email)}</button><button class="link xs" style="color:#E43A22;white-space:nowrap" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo para borrar' : 'Eliminar del todo'}</button></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Eliminar borra la ficha, sus sesiones, registros y pagos, y libera su mail. No se puede deshacer: usalo para cuentas de prueba.</p></div>`;
   h += `<button class="btn line" id="csvCli">Descargar clientes (planilla para Excel)</button><p class="note">Todos los clientes con sus datos, estado, protocolo, fechas y sesiones. Nada se borra: los dados de baja y vencidos también salen.</p><button class="btn line" id="csvMails" style="margin-top:14px">Descargar mails para publicidad</button><p class="note">Solo quienes aceptaron recibir novedades, también los que usan la app sin ser clientes (invitados). Sin los dados de baja.</p><button class="btn line" id="csvTodo" style="margin-top:14px">Descargar todo (copia completa)</button><p class="note">Un .zip con todo: clientes, sesiones, pagos, registros de terapias, protocolos, precios y demás, una planilla por cada cosa. Conviene bajarla una vez por semana y guardarla.</p>`;
   return h;
+}
+/* Clientes para quien no es dueño: lo justo para agendar. Sin mail, celular, datos personales, motivos ni pagos. */
+function vClientesEquipo() {
+  const n = (ui.q || '').toLowerCase(), l = S.clients.filter(c => c.estado === 'activo' && (!n || (c.full || c.name).toLowerCase().includes(n)));
+  return '<h1>clientes</h1><p class="mute sm" style="margin:0">Elegí a quién darle una sesión.</p>' + (esEditor() ? '<button class="link" style="display:block;margin:12px 0 0" id="protList">Editar protocolos estándar →</button>' : '')
+    + `<label class="f">Buscar<input id="cq" value="${esc(ui.q || '')}" placeholder="Nombre"></label>`
+    + (l.map(c => `<button class="bk ${overdue(c) ? 'dim' : ''}" data-cli="${c.id}"><div class="row sp"><b>${esc(c.full || c.name)}</b>${overdue(c) ? '<span class="st ausente">Vencida</span>' : ''}</div><div class="mute sm">${c.plan ? esc(protNom(c)) : 'Terapias sueltas'}</div></button>`).join('') || '<p class="mute">No hay clientes con ese nombre.</p>');
+}
+function vClienteEquipo(id) {
+  const c = S.clients.find(x => x.id === id); if (!c) return vClientesEquipo();
+  const ov = overdue(c), bs = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado').sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
+  let h = `<h1>${esc(c.full || c.name)}</h1><p class="mute sm" style="margin:0">${c.plan ? esc(protNom(c)) + (c.nextPay ? ' · habilitado hasta el ' + nice(c.nextPay) : '') : 'Terapias sueltas'}</p>`;
+  if (c.estado !== 'activo') h += '<div class="warn"><b>No está habilitado.</b> Lo habilita el dueño.</div>';
+  else if (ov) h += '<div class="warn"><b>Membresía vencida.</b> No se le pueden dar sesiones hasta que el dueño lo habilite.</div>';
+  else h += '<button class="btn" id="newBkFor">+ Darle una sesión</button>' + (ui.hecha && ui.hecha.cid === c.id ? hechaForm(c, true) : '<button class="btn line" id="hcGo">Cargar una sesión que ya hizo</button>') + '<button class="btn line" id="bulkGo">Agendar varias semanas</button>';
+  h += '<h2 class="cap">Sesiones</h2>' + (bs.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${esc(b.name)}</div></button>`).join('') || '<p class="mute">Sin sesiones.</p>');
+  return h + '<button class="btn ghost" id="backCli">Volver</button>';
 }
 function vCliente(id) {
   const isNew = id === 'new';
@@ -1193,29 +1222,68 @@ function sheetBk(id) {
   const c = S.clients.find(x => x.id === b.client);
   return `<div class="grab"></div><div class="row sp"><h2 style="margin:0">${esc(c.name)}</h2><span class="st ${b.status}">${b.status}</span></div>
   <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : 'suelta'}</div>${b.motivo ? `<div class="sm" style="margin-top:4px">Motivo: <b>${esc(b.motivo)}</b></div>` : ''}
-  ${timeline(stepsOf(b), b.start)}
+  ${timeline(stepsOf(b), b.start)}` + (!puedeAgenda() ? '' : `
   <div class="grid2"><button class="btn ${b.status === 'asistio' ? '' : 'ghost'}" style="margin:0" data-mark="asistio">${b.status === 'asistio' ? '✓ ' : ''}Asistió</button><button class="btn ${b.status === 'ausente' ? 'danger' : 'ghost'}" style="margin:0" data-mark="ausente">${b.status === 'ausente' ? '✓ ' : ''}No vino</button></div>
   ${b.status === 'asistio' || b.status === 'ausente' ? '<button class="link" style="display:block;margin:10px auto 0" data-mark="reservado">Me equivoqué: desmarcar</button>' : ''}
   <p class="note">"No vino" mantiene la sesión descontada${b.plan ? ' de su semana' : ''}.</p>
   <button class="btn" id="moveBk">Mover sesión</button>
   ${ui.confirmDel ? '<div class="grid2"><button class="btn danger" style="margin:0" id="delBk">Confirmar eliminar</button><button class="btn ghost" style="margin:0" id="delBkNo">Cancelar</button></div>' : '<button class="btn danger" id="delBk">Eliminar sesión</button>'}
-  <p class="note">Eliminar libera el horario y devuelve la sesión al cliente.</p>`;
+  <p class="note">Eliminar libera el horario y devuelve la sesión al cliente.</p>`);
 }
 
 function sheetEar(cr) {
   return `<div class="grab"></div><span class="cap mute">Tus terapias libres</span><h2 style="margin:4px 0 6px">Te quedan ${cr.length} esta semana</h2><p class="mute sm" style="margin:0">Las que trae tu protocolo cada semana y las que no hiciste de tu día. No descuentan sesiones y vencen el domingo: no se acumulan.</p>`
     + cr.map(c => `<div class="bk row sp"><div class="row"><span style="width:12px;height:12px;flex:none;border-radius:50%;background:${c.step.k === 'contraste' ? 'linear-gradient(90deg,#1E8BFF,#5B25DB)' : R[c.step.res[0]].color}"></span><div><b>${c.step.label}</b><div class="mute xs">${verMin(c.step)} min · ${c.extra != null ? 'incluida en tu protocolo' : 'de tu día'}</div></div></div><button class="btn" style="width:auto;margin:0;padding:0 18px;min-height:44px" data-usecr="${c.id}">Reservar</button></div>`).join('');
 }
+const nivTxt = v => (NIVELES.find(x => x[0] === v) || NIVELES[0])[1];
+const nivSel = (attr, v) => `<select ${attr}>${NIVELES.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 function vEquipo() {
   if (ui.reglas) return vReglas();
-  let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar sesiones y bloquear horarios.</p>' + REGLAS_BTN + '<button class="opt" id="senaGo" style="margin-top:10px"><div class="row sp"><b>Seña de sueltas y pass day</b><span class="cap">Editar</span></div><div class="mute xs">Para quién son, la seña del 20% y tus datos de transferencia.</div></button>'.replace('<span class="cap">Leer</span>', '<span class="cap">Editar</span>').replace('Reglas e higiene, qué traer y servicio de toallón.', 'El texto de reglas e higiene que ven los clientes en su Inicio.');
-  h += `<div class="card"><span class="cap mute">Horarios recomendados</span><div class="mute xs" style="margin:2px 0 8px">Para ahorrar energía la app recomienda primero los horarios pegados a sesiones que ya usan el mismo equipo, sin llenarlo. Si el día está vacío, recomienda tus franjas pico:</div><div class="row" style="gap:8px"><label class="f" style="flex:1;margin:0"><input id="picoTxt" value="${esc((S.textos || {}).franjas_pico || PICO_DEF)}" placeholder="9-12, 17-20"></label><button class="btn" id="picoSave" style="width:auto;margin:0;padding:0 18px;min-height:44px">Guardar</button></div></div>`;
+  if (ui.acti) return vActividad();
+  const editar = REGLAS_BTN.replace('<span class="cap">Leer</span>', '<span class="cap">Editar</span>').replace('Reglas e higiene, qué traer y servicio de toallón.', 'El texto de reglas e higiene que ven los clientes en su Inicio.');
+  let h = esDueno() ? '<h1>equipo</h1><p class="mute sm" style="margin:0">Quién entra al panel y qué puede hacer cada uno. Los datos de los clientes, los pagos y los Números los ves solo vos.</p>' : `<h1>ajustes</h1><p class="mute sm" style="margin:0">Tu acceso: <b>${nivTxt(S.nivel).toLowerCase()}</b>. Lo asigna el dueño.</p>`;
+  if (esDueno()) {
+    h += '<h2 class="cap">Personas</h2>' + S.team.map(m => `<div class="bk"><div class="row sp"><div style="min-width:0"><b>${esc(m.name || m.email)}</b><div class="mute sm" style="overflow-wrap:anywhere">${esc(m.email)}</div></div>${m.owner ? '<span class="st">Dueño</span>' : `<button class="link" data-rmhost="${esc(m.email)}">Quitar</button>`}</div>${m.owner ? '' : `<label class="f" style="margin:8px 0 0">Acceso${nivSel(`data-nivel="${esc(m.email)}"`, m.nivel)}</label>`}</div>`).join('');
+    h += '<button class="opt" id="actiGo" style="margin-top:14px"><div class="row sp"><b>Quién hizo qué</b><span class="cap">Ver</span></div><div class="mute xs">Sesiones, bloqueos, fichas, pagos y cambios de acceso, con persona, día y hora.</div></button>';
+    h += `<h2 class="cap">Sumar a alguien</h2><label class="f">Nombre<input id="tname" value="${esc(ui.tname || '')}" placeholder="Ej. Recepción tarde"></label><label class="f">Mail<input id="tmail" type="email" value="${esc(ui.tmail || '')}" placeholder="nombre@mail.com"></label><label class="f">Acceso${nivSel('id="tnivel"', ui.tnivel || 'agenda')}</label>
+    <div class="card">${NIVELES.map(([, l, d]) => `<div style="padding:5px 0"><b class="sm">${l}</b><div class="mute xs">${d}</div></div>`).join('')}</div><button class="btn" id="addHost">Dar acceso</button>
+    <p class="note">Avisale que cree su cuenta en la app con ese mail. Apenas entra, ve el panel con lo que le permitiste.</p>`;
+    h += '<h2 class="cap">Ajustes</h2>';
+  }
+  if (esEditor()) h += editar;
+  if (esDueno()) h += '<button class="opt" id="senaGo" style="margin-top:10px"><div class="row sp"><b>Seña de sueltas y pass day</b><span class="cap">Editar</span></div><div class="mute xs">Para quién son, la seña del 20% y tus datos de transferencia.</div></button>';
+  if (esEditor()) h += `<div class="card"><span class="cap mute">Horarios recomendados</span><div class="mute xs" style="margin:2px 0 8px">Para ahorrar energía la app recomienda primero los horarios pegados a sesiones que ya usan el mismo equipo, sin llenarlo. Si el día está vacío, recomienda tus franjas pico:</div><div class="row" style="gap:8px"><label class="f" style="flex:1;margin:0"><input id="picoTxt" value="${esc((S.textos || {}).franjas_pico || PICO_DEF)}" placeholder="9-12, 17-20"></label><button class="btn" id="picoSave" style="width:auto;margin:0;padding:0 18px;min-height:44px">Guardar</button></div></div>`;
   const ph = localStorage.getItem('simviosis-push-host') === '1';
   h += `<div class="card"><div class="row sp"><div><span class="cap mute">Avisos en este dispositivo</span><div style="font-weight:600">Aviso de cada reserva</div><div class="mute xs">${ph ? 'Activado: te llega una notificación cuando un cliente reserva, cambia o cancela.' : 'Desactivado.'}</div></div><button class="btn ${ph ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ph ? 'pushHostOff' : 'pushHostGo'}">${ph ? 'Desactivar' : 'Activar'}</button></div></div>`;
-  h += S.team.map((m, i) => `<div class="bk row sp"><div><b>${esc(m.name || m.email)}</b><div class="mute sm">${esc(m.email)}</div></div>${m.owner ? '<span class="st">Dueño</span>' : `<button class="link" data-rmhost="${esc(m.email)}">Quitar</button>`}</div>`).join('');
-  h += `<h2 class="cap">Invitar host</h2><label class="f">Nombre<input id="tname" placeholder="Ej. Recepción tarde"></label><label class="f">Mail<input id="tmail" type="email" placeholder="nombre@mail.com"></label><button class="btn" id="addHost">Dar acceso de host</button>
-  <p class="note">Avisale que entre a la app con ese mail (Google o código por mail). Apenas entra, ve el panel de host.</p>`;
   return h;
+}
+/* ---------- Quién hizo qué (solo el dueño) ---------- */
+const ACT_N = 100;
+async function loadActi(mas) {
+  const a = ui.acti; if (!a) return;
+  try {
+    let c = sb.from('actividad').select('*').order('id', { ascending: false }).limit(ACT_N);
+    if (a.quien === 'cliente') c = c.eq('rol', 'cliente'); else if (a.quien) c = c.eq('quien', a.quien);
+    if (mas && a.rows && a.rows.length) c = c.lt('id', a.rows[a.rows.length - 1].id);
+    const r = await q(c); if (ui.acti !== a) return;
+    a.rows = mas ? (a.rows || []).concat(r) : r; a.hay = r.length === ACT_N;
+  } catch (e) { a.rows = a.rows || []; toast(errMsg(e)); }
+  render(true);
+}
+function vActividad() {
+  const a = ui.acti, zona = { timeZone: 'America/Argentina/Buenos_Aires' };
+  const dia = x => new Date(x.at).toLocaleDateString('en-CA', zona), hora = x => new Date(x.at).toLocaleTimeString('es-AR', { ...zona, hour: '2-digit', minute: '2-digit', hour12: false });
+  const cli = id => { const c = S.clients.find(x => x.id === id); return c ? c.full || c.name : 'cliente eliminado'; };
+  let h = `<button class="link" id="actiBack">← Equipo</button><h1>quién hizo qué</h1><p class="mute sm" style="margin:0">Lo ves solo vos y no se puede editar ni borrar.</p><label class="f">Mostrar<select id="actiQ"><option value="">Todos</option>${S.team.map(m => `<option value="${esc(m.email)}" ${a.quien === m.email ? 'selected' : ''}>${esc(m.name || m.email)}</option>`).join('')}<option value="cliente" ${a.quien === 'cliente' ? 'selected' : ''}>Clientes</option></select></label>`;
+  if (!a.rows) return h + '<p class="mute">Cargando…</p>';
+  if (!a.rows.length) return h + '<p class="mute">Todavía no hay movimientos.</p>';
+  let d0 = '';
+  for (const x of a.rows) {
+    const d = dia(x); if (d !== d0) { h += `<h2 class="cap">${d === today() ? 'Hoy' : nice(d)}</h2>`; d0 = d; }
+    const quien = x.rol === 'cliente' ? cli(x.cliente_id) + ' (cliente)' : x.rol === 'sistema' ? 'Automático' : x.quien_nombre || x.quien;
+    h += `<div class="bk"><div class="row sp"><b>${esc(x.accion)}</b><span class="mute sm">${hora(x)}</span></div>${x.detalle || (x.cliente_id && x.rol !== 'cliente') ? `<div class="sm">${[x.cliente_id && x.rol !== 'cliente' ? cli(x.cliente_id) : '', x.detalle || ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}<div class="mute xs">${esc(quien)}</div></div>`;
+  }
+  return h + (a.hay ? '<button class="btn line" id="actiMas">Ver más</button>' : '');
 }
 function sheetProfile() {
   const c = me();
@@ -1880,11 +1948,12 @@ function vNumeros() {
 }
 /* ---------- render ---------- */
 const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Sesiones'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
+const navDe = () => S.role !== 'host' || esDueno() ? NAV[S.role] : NAV.host.filter(n => n[0] !== 'numeros' && (puedeAgenda() || n[0] === 'agenda' || n[0] === 'bloqueos')).map(n => n[0] === 'equipo' ? ['equipo', 'Ajustes'] : n);
 const VIEWS = { diario: vRegistro, registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, numeros: vNumeros, equipo: vEquipo };
 const vCargando = () => `<div class="auth">${LOGO}<p class="mute" style="text-align:center;margin-top:40px">Cargando…</p></div>`;
 const vSinFicha = () => `<div class="auth">${LOGO}<h1 class="ah">no encontramos tu ficha</h1><p class="mute">Cerrá sesión y volvé a entrar. Si sigue pasando, avisá en recepción.</p><button class="btn" id="logout">Cerrar sesión</button></div>`;
 function render(keepScroll) {
-  if (!ui.view || !NAV[S.role].some(n => n[0] === ui.view) && !(ui.view === 'reservar' && ui.flow)) ui.view = NAV[S.role][0][0];
+  if (!ui.view || !navDe().some(n => n[0] === ui.view) && !(ui.view === 'reservar' && ui.flow)) ui.view = navDe()[0][0];
   const y = scrollY, gx = $('.gridwrap')?.scrollLeft, dx = $('.days')?.scrollLeft;
   const gate = !S.loaded ? vCargando : !S.session ? vLogin : ui.newPass ? vNuevaClave : S.role === 'cliente' && (!me() ? vSinFicha : !me().complete && !ui.prof ? vDatos : me().onb ? vElegir : null);
   document.body.classList.toggle('nohost', !S.isHost);
@@ -1892,7 +1961,7 @@ function render(keepScroll) {
   if (desk()) { const w = Math.min(innerWidth, 1480) - 240 - 64 - 86 - 24; PX = Math.max(1, w / (1320 - OPEN)); } else PX = 2;
   document.body.classList.toggle('gated', !!gate); document.body.classList.toggle('login', gate === vLogin);
   $('#main').innerHTML = gate ? gate() : VIEWS[ui.view]();
-  $('#nav').innerHTML = (desk() ? `<img class="navlogo" src="${document.querySelector('.hlogo').src}" alt=""><span class="cap mute navcap">Panel de host</span>` : '') + NAV[S.role].map(([k, l]) => { const nb = k === 'clientes' ? S.clients.filter(c => c.pending).length : 0; return `<button data-go="${k}" class="${ui.view === k ? 'on' : ''}">${l}${nb ? `<span class="nbadge" aria-label="${nb} pendiente${nb > 1 ? 's' : ''}">${nb}</span>` : ''}</button>`; }).join('');
+  $('#nav').innerHTML = (desk() ? `<img class="navlogo" src="${document.querySelector('.hlogo').src}" alt=""><span class="cap mute navcap">Panel de host</span>` : '') + navDe().map(([k, l]) => { const nb = k === 'clientes' ? S.clients.filter(c => c.pending).length : 0; return `<button data-go="${k}" class="${ui.view === k ? 'on' : ''}">${l}${nb ? `<span class="nbadge" aria-label="${nb} pendiente${nb > 1 ? 's' : ''}">${nb}</span>` : ''}</button>`; }).join('');
   $('#r-cliente').classList.toggle('on', S.role === 'cliente'); $('#r-host').classList.toggle('on', S.role === 'host');
   if (keepScroll) { scrollTo(0, y); if (gx != null && $('.gridwrap')) $('.gridwrap').scrollLeft = gx; }
   else if (ui.view === 'agenda' && $('.gridwrap')) $('.gridwrap').scrollLeft = Math.max(0, (Math.max(nowMin(), OPEN) - OPEN - 60) * PX);
@@ -1903,7 +1972,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.hecha = null; if (v !== 'registro') { recKill(); ui.dia = null; ui.man = null; } ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.hecha = null; if (v !== 'registro') { recKill(); ui.dia = null; ui.man = null; } ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.acti = null; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -1989,7 +2058,10 @@ document.addEventListener('click', e => {
   if (t.id === 'logout') { ui.prof = false; ui.auth = 'start'; ui.flow = null; ui.view = null; scrollTo(0, 0); return act(() => sb.auth.signOut()); }
   if (ds.bmode) { ui.blk.mode = ds.bmode; return render(true); }
   if (t.id === 'addDay') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: 'all', dia_entero: true, inicio: 0, fin: 1440, motivo: why || null })), 'Centro cerrado el ' + nice(k.date)); }
-  if (t.id === 'addHost') { const m = $('#tmail').value.trim().toLowerCase(), n = $('#tname').value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); if (S.team.some(x => x.email === m)) return toast('Ese mail ya es host'); return act(() => q(sb.from('hosts').insert({ email: m, nombre: n || null })), 'Listo: ' + m + ' ya es host'); }
+  if (t.id === 'addHost') { const m = $('#tmail').value.trim().toLowerCase(), n = $('#tname').value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); if (S.team.some(x => x.email === m)) return toast('Ese mail ya está en el equipo'); const nv = $('#tnivel').value; return act(async () => { await q(sb.from('hosts').insert({ email: m, nombre: n || null, nivel: nv })); ui.tname = ui.tmail = ui.tnivel = null; }, 'Listo: ' + (n || m) + ' tiene acceso de ' + nivTxt(nv).toLowerCase()); }
+  if (t.id === 'actiGo') { ui.acti = { quien: '', rows: null }; render(); scrollTo(0, 0); return loadActi(); }
+  if (t.id === 'actiBack') { ui.acti = null; render(); scrollTo(0, 0); return; }
+  if (t.id === 'actiMas') return loadActi(true);
   if (ds.rmhost) return act(() => q(sb.from('hosts').delete().eq('email', ds.rmhost)), 'Acceso quitado');
   if (ds.tab) { f.tab = ds.tab; f.offer = null; f.slot = null; return render(true); }
   if (ds.tog) { const i = +ds.tog, sk = f.skip || (f.skip = []); if (sk.includes(i)) sk.splice(sk.indexOf(i), 1); else if (sk.length < offerFor(flowCli(), f.offer).steps.length - 1) sk.push(i); else toast('Dejá al menos una terapia'); f.slot = null; return render(true); }
@@ -2028,7 +2100,7 @@ document.addEventListener('click', e => {
   if (t.id === 'delBk') { if (!ui.confirmDel) { ui.confirmDel = true; return render(true); } const id = ui.sheet; ui.sheet = null; ui.confirmDel = false; return act(() => q(sb.rpc('eliminar_turno', { p_id: id })), 'Sesión eliminada, el horario quedó libre'); }
   if (t.id === 'moveBk') { const b = S.bookings.find(x => x.id === ui.sheet); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, host: true }; ui.sheet = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (t.id === 'newBkFor') { const c = S.clients.find(x => x.id === ui.cli); ui.flow = { hostFor: c.id, host: true, tab: c.plan ? 'plan' : 'sueltas', offer: null, date: null, slot: null }; ui.cli = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
-  if (t.id === 'newBk') { if (!S.clients.length) return toast('Primero da de alta un cliente'); ui.flow = { hostFor: S.clients[0].id, host: true, tab: S.clients[0].plan ? 'plan' : 'sueltas', offer: null, date: isOpen(ui.hostDay) ? ui.hostDay : null, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
+  if (t.id === 'newBk') { const c0 = S.clients.find(c => esDueno() || c.estado === 'activo'); if (!c0) return toast(esDueno() ? 'Primero da de alta un cliente' : 'Todavía no hay clientes habilitados'); ui.flow = { hostFor: c0.id, host: true, tab: c0.plan ? 'plan' : 'sueltas', offer: null, date: isOpen(ui.hostDay) ? ui.hostDay : null, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.bday) { ui.blk.date = ds.bday; return render(true); }
   if (t.id === 'addBlk') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: k.res, inicio: k.start, fin: k.end, motivo: why || null })), 'Horario bloqueado'); }
   if (t.id === 'addOpen') { const k = ui.blk, a = k.ab, why = k.why; k.why = ''; return act(() => q(sb.from('aperturas').insert({ fecha: a.date, inicio: a.start, fin: a.end, motivo: why || null })), 'Horario abierto: ya se puede reservar'); }
@@ -2173,6 +2245,9 @@ document.addEventListener('change', e => {
     const upd = v === 'guest' ? { estado: 'invitado', ...reset } : v ? { estado: 'activo', protocolo: v, proximo_pago: np, ...(vigente && c.start ? {} : { inicio_membresia: today() }), ...reset } : { estado: 'activo', protocolo: null, ...reset };
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v === 'guest' ? 'Ahora es invitado' : v ? PLAN_NAMES[v] + ', habilitado hasta el ' + nice(np) : 'Ahora sin protocolo');
   }
+  if (e.target.dataset.nivel) { const m = S.team.find(x => x.email === e.target.dataset.nivel); return act(() => q(sb.from('hosts').update({ nivel: v }).eq('email', m.email)), (m.name || m.email) + ': ' + nivTxt(v).toLowerCase()); }
+  if (id === 'actiQ') { ui.acti = { quien: v, rows: null }; render(true); return loadActi(); }
+  if (id === 'tnivel') { ui.tnivel = v; return; }
   if (id === 'terms') { ui.terms = e.target.checked; return; }
   if (id === 'promos') { ui.promos = e.target.checked; return; }
   if (e.target.hasAttribute('data-cc')) { pfObj().cc = v; return; }
@@ -2188,7 +2263,7 @@ document.addEventListener('change', e => {
   if (id === 'astart') { const a = ui.blk.ab; a.start = +v; if (a.end <= a.start) a.end = Math.min(1440, a.start + 60); return render(true); }
   if (id === 'aend') { ui.blk.ab.end = +v; return render(true); }
 });
-document.addEventListener('input', e => { if (e.target.id === 'edNom' && ui.edit) { ui.edit.name = e.target.value; return; } if (e.target.id === 'manFecha' && ui.man) { ui.man.date = e.target.value || today(); return; } if (e.target.id === 'motivoOtro') { if (ui.flow) ui.flow.motivoOtro = e.target.value; return; } if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { pfObj()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
+document.addEventListener('input', e => { if (e.target.id === 'tname' || e.target.id === 'tmail') { ui[e.target.id] = e.target.value; return; } if (e.target.id === 'edNom' && ui.edit) { ui.edit.name = e.target.value; return; } if (e.target.id === 'manFecha' && ui.man) { ui.man.date = e.target.value || today(); return; } if (e.target.id === 'motivoOtro') { if (ui.flow) ui.flow.motivoOtro = e.target.value; return; } if (e.target.id === 'reglasTxt') { ui.reglasDraft = e.target.value; const b = $('#reglasSave'); if (b) b.disabled = false; return; } if (e.target.id === 'cmonto') { ui.monto = e.target.value; return; } if (e.target.dataset.edname) { ui.edit.blocks[+e.target.dataset.edname].name = e.target.value; return; } if (e.target.id === 'bwhy') ui.blk.why = e.target.value; if (e.target.dataset.cd) ui.draft[e.target.dataset.cd] = e.target.value; if (e.target.id === 'cq') { ui.q = e.target.value; const p = e.target.selectionStart; render(true); const n = $('#cq'); n.focus(); n.setSelectionRange(p, p); } const k = e.target.dataset.pf; if (k) { pfObj()[k] = e.target.value; if (k === 'foundOther' && e.target.value.trim() && e.target.nextElementSibling?.classList.contains('err')) e.target.nextElementSibling.remove(); if (e.target.classList.contains('bad') && !pfErrors(me())[k]) { e.target.classList.remove('bad'); e.target.nextElementSibling?.remove(); } } });
 render();
 if (sb) {
   const authErr = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get('error_description');
