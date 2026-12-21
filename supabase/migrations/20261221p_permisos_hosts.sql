@@ -245,3 +245,10 @@ end $$;
 revoke execute on function public.anotar(text, text, uuid), public.registrar_actividad(), public.al_cambiar_host() from public, anon, authenticated;
 revoke execute on function public.equipo_clientes(), public.equipo_turnos(date, uuid) from public, anon;
 grant execute on function public.equipo_clientes(), public.equipo_turnos(date, uuid) to authenticated;
+
+-- Control final: si el dueño perdiera su acceso, se deshace todo.
+do $$ begin
+  perform set_config('request.jwt.claims', json_build_object('email', (select email from public.hosts where dueno limit 1))::text, true);
+  if not (public.es_dueno() and public.es_editor() and public.es_host()) then raise exception 'El dueño perdería su acceso'; end if;
+  perform set_config('request.jwt.claims', '', true);
+end $$;
