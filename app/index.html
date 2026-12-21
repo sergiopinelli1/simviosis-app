@@ -465,7 +465,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.56';
+const BUILD = '1.57';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -502,7 +502,7 @@ async function load() {
   const isHost = !!nivel, dueno = nivel === 'dueno';
   await cargarCatalogo();
   let [cl, bk, bl, lb, tm, wt] = await Promise.all([
-    q(sb.from('clientes').select('*').order('nombre', { nullsFirst: false })),
+    paginas(() => sb.from('clientes').select('*').order('nombre', { nullsFirst: false }).order('id')),
     paginas(() => sb.from('turnos').select('*').gte('fecha', addDays(t, isHost ? -60 : -180)).order('fecha').order('inicio').order('id')),
     q(sb.from('bloqueos').select('*').gte('fecha', addDays(t, -1))),
     q(sb.from('libres').select('*').gte('semana', addDays(t, -7))),
@@ -513,9 +513,9 @@ async function load() {
     const [ec, et] = await Promise.all([q(sb.rpc('equipo_clientes')), q(sb.rpc('equipo_turnos', { p_desde: addDays(t, -60) }))]);
     cl = juntar(ec, cl); bk = juntar(et, bk);
   }
-  const [pr, pg] = dueno ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), q(sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha')).catch(() => [])]) : [await q(sb.from('precios').select('*')).catch(() => []), []];
+  const [pr, pg] = dueno ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), paginas(() => sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha').order('id')).catch(() => [])]) : [await q(sb.from('precios').select('*')).catch(() => []), []];
   const tx = await q(sb.from('textos').select('id, contenido')).catch(() => []);
-  const en = await q(sb.from('encuestas').select('*')).catch(() => []);
+  const en = await paginas(() => sb.from('encuestas').select('*').order('id')).catch(() => []);
   const dy = mine ? await q(sb.from('diario').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(400)).catch(() => []) : [];
   const av = mine ? await q(sb.from('avisos').select('*').eq('cliente_id', mine.id).is('visto_at', null).order('created_at', { ascending: false }).limit(10)).catch(() => []) : [];
   const rd = dueno ? await q(sb.rpc('resumen_diario', { p_desde: addDays(t, -29) })).catch(() => null) : null;
@@ -1083,7 +1083,7 @@ const esHostCli = c => !!(c && c.email && (S.team || []).some(m => (m.email || '
 const sinCosto = c => !!(c && (c.free || esHostCli(c)));
 // La membresía dura 30 días corridos (Sergio 17/12), cuenten o no los días que el centro está cerrado.
 const DIAS_MEMB = 30, addMonth = s => addDays(s, DIAS_MEMB);
-const TABLAS_COPIA = [['clientes', 'id'], ['turnos', 'id'], ['pagos', 'id'], ['registros', 'id'], ['libres', 'id'], ['espera', 'id'], ['bloqueos', 'id'], ['protocolos', 'id'], ['ofertas', 'id'], ['precios', 'id'], ['textos', 'id'], ['hosts', 'email'], ['actividad', 'id'], ['recursos', 'id']];
+const TABLAS_COPIA = [['clientes', 'id'], ['turnos', 'id'], ['pagos', 'id'], ['registros', 'id'], ['libres', 'id'], ['espera', 'id'], ['bloqueos', 'id'], ['aperturas', 'id'], ['encuestas', 'id'], ['protocolos', 'id'], ['ofertas', 'id'], ['precios', 'id'], ['textos', 'id'], ['hosts', 'email'], ['actividad', 'id'], ['recursos', 'id']];
 async function leerTodo(t, key) { const out = []; for (let i = 0; ; i += 1000) { const r = await q(sb.from(t).select('*').order(key).range(i, i + 999)); out.push(...r); if (r.length < 1000) return out; } }
 function aCsv(rows) {
   if (!rows.length) return '\ufeff';
@@ -1098,7 +1098,7 @@ function hacerZip(files) {
   const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
   const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)), dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate());
   for (const [name, txt] of files) {
-    const nb = enc.encode(name), data = enc.encode(txt), crc = crc32(data);
+    const nb = enc.encode(name), data = typeof txt === 'string' ? enc.encode(txt) : txt, crc = crc32(data);
     const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(10, dt, true); h.setUint16(12, dd, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nb.length, true);
     const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(12, dt, true); c.setUint16(14, dd, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
     parts.push(h, nb, data); cen.push(c, nb); off += 30 + nb.length + data.length;
@@ -1107,18 +1107,39 @@ function hacerZip(files) {
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
   return new Blob([...parts, ...cen, e], { type: 'application/zip' });
 }
+function bajar(blob, nombre) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+/* Sergio 21/12: consentimientos escaneados, una carpeta por cliente. Aparte de la copia semanal porque pesan mucho más.
+   En partes de hasta 150 MB para que el celular no se quede sin memoria. */
+const PARTE_CONS = 150e6;
+async function listarCons(dir) { const out = []; for (let i = 0; ; i += 100) { const { data, error } = await sb.storage.from(CONS).list(dir, { limit: 100, offset: i, sortBy: { column: 'name', order: 'asc' } }); if (error) throw error; out.push(...data); if (data.length < 100) return out; } }
+async function descargarCons() {
+  if (ui.bajando) return; ui.bajando = true; toast('Buscando los consentimientos…');
+  try {
+    const nom = new Map(S.clients.map(c => [c.id, c.full || c.email || ''])), limpio = x => String(x).replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').trim();
+    const todos = []; for (const d of await listarCons('')) if (!d.id) for (const x of await listarCons(d.name)) if (x.id) todos.push({ path: d.name + '/' + x.name, size: (x.metadata || {}).size || 0, como: (limpio(nom.get(d.name) || '') || 'Cliente') + ' (' + d.name.slice(0, 8) + ')/' + limpio(x.name) });
+    if (!todos.length) return toast('Todavía no hay consentimientos cargados');
+    const partes = [[]]; let peso = 0; for (const x of todos) { if (peso && peso + x.size > PARTE_CONS) { partes.push([]); peso = 0; } partes[partes.length - 1].push(x); peso += x.size; }
+    let fallas = 0;
+    for (const [i, p] of partes.entries()) {
+      const files = [];
+      for (const x of p) { const { data, error } = await sb.storage.from(CONS).download(x.path); if (error) fallas++; else files.push([x.como, new Uint8Array(await data.arrayBuffer())]); }
+      if (files.length) bajar(hacerZip(files), 'simviosis-consentimientos-' + today() + (partes.length > 1 ? '-parte-' + (i + 1) + '-de-' + partes.length : '') + '.zip');
+    }
+    toast(fallas ? 'No se pudieron bajar ' + fallas + ' de ' + todos.length + '. Probá de nuevo' : todos.length === 1 ? '1 consentimiento descargado' : todos.length + ' consentimientos descargados');
+  } catch (e) { toast('No se pudieron bajar los consentimientos. Probá de nuevo.'); } finally { ui.bajando = false; }
+}
 async function descargarTodo() {
   if (ui.bajando) return; ui.bajando = true; toast('Armando la copia…');
   try {
-    const datos = {}; for (const [t, k] of TABLAS_COPIA) datos[t] = await leerTodo(t, k).catch(() => []);
+    const datos = {}, faltan = []; for (const [t, k] of TABLAS_COPIA) datos[t] = await leerTodo(t, k).catch(() => { faltan.push(t); return []; });
     const nom = new Map(datos.clientes.map(c => [c.id, c.nombre || c.email || '']));
     const hhmm = m => typeof m === 'number' ? String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') : '';
     const conNombre = rows => rows.map(r => { const x = 'cliente_id' in r ? { cliente: nom.get(r.cliente_id) || '', ...r } : { ...r }; if (typeof r.inicio === 'number') { x.hora_inicio = hhmm(r.inicio); x.hora_fin = hhmm(r.fin); } return x; });
     const f = today(), files = TABLAS_COPIA.map(([t]) => [t + '.csv', aCsv(conNombre(datos[t]))]);
     files.push(['copia-completa.json', JSON.stringify({ fecha: new Date().toISOString(), version: BUILD, datos }, null, 1)]);
-    files.push(['LEEME.txt', 'Copia completa de Simviosis del ' + f.split('-').reverse().join('/') + '.\r\nCada archivo .csv es una tabla y se abre con Excel o Numbers: clientes, sesiones, pagos, registros (cronómetro), libres, espera, bloqueos, protocolos, ofertas, precios, textos, hosts y recursos.\r\ncopia-completa.json tiene todo junto, para poder restaurar la base si hiciera falta.\r\n\r\nFormato de las planillas: separador punto y coma (;), UTF-8, fechas AAAA-MM-DD, horas en minutos desde las 0 h (inicio/fin) y también como HH:MM (hora_inicio/hora_fin). La columna cliente_id une cada tabla con el id de clientes.csv.\r\n']);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(hacerZip(files)); a.download = 'simviosis-copia-' + f + '.zip'; document.body.appendChild(a); a.click(); a.remove();
-    toast('Copia descargada');
+    files.push(['LEEME.txt', 'Copia completa de Simviosis del ' + f.split('-').reverse().join('/') + '.\r\nCada archivo .csv es una tabla y se abre con Excel o Numbers: clientes, sesiones, pagos, registros (cronómetro), libres, espera, bloqueos, aperturas (horarios extra), encuestas, protocolos, ofertas, precios, textos, hosts y recursos.\r\ncopia-completa.json tiene todo junto, para poder restaurar la base si hiciera falta.\r\nNo incluye los consentimientos escaneados (se bajan con su propio botón) ni el diario de los clientes, que es privado.' + (faltan.length ? '\r\nATENCIÓN: no se pudieron leer estas tablas: ' + faltan.join(', ') + '. Volvé a bajar la copia.' : '') + '\r\n\r\nFormato de las planillas: separador punto y coma (;), UTF-8, fechas AAAA-MM-DD, horas en minutos desde las 0 h (inicio/fin) y también como HH:MM (hora_inicio/hora_fin). La columna cliente_id une cada tabla con el id de clientes.csv.\r\n']);
+    bajar(hacerZip(files), 'simviosis-copia-' + f + '.zip');
+    toast(faltan.length ? 'Copia incompleta: faltó ' + faltan.join(', ') + '. Probá de nuevo' : 'Copia descargada');
   } catch (e) { toast('No se pudo armar la copia. Probá de nuevo.'); } finally { ui.bajando = false; }
 }
 function numeroDe(t) {
@@ -1230,7 +1251,7 @@ function vClientes() {
   }).join('');
   const bajas = list.filter(c => c.baja);
   if (bajas.length) h += `<h2 class="cap">Dados de baja</h2><div class="card">${bajas.map(c => `<div class="hrow" style="padding:8px 0;gap:10px"><button class="link sm" data-cli="${c.id}" style="text-align:left">${esc(c.full || c.name || c.email)}</button><button class="link xs" style="color:#E43A22;white-space:nowrap" data-borrarcli="${c.id}">${ui.confirmBorrar === c.id ? 'Tocá de nuevo para borrar' : 'Eliminar del todo'}</button></div>`).join('')}<p class="mute xs" style="margin-bottom:0">Eliminar borra la ficha, sus sesiones, registros y pagos, y libera su mail. No se puede deshacer: usalo para cuentas de prueba.</p></div>`;
-  h += `<button class="btn line" id="csvCli">Descargar clientes (planilla para Excel)</button><p class="note">Todos los clientes con sus datos, estado, protocolo, fechas y sesiones. Nada se borra: los dados de baja y vencidos también salen.</p><button class="btn line" id="csvMails" style="margin-top:14px">Descargar mails para publicidad</button><p class="note">Solo quienes aceptaron recibir novedades, también los que usan la app sin ser clientes (invitados). Sin los dados de baja.</p><button class="btn line" id="csvTodo" style="margin-top:14px">Descargar todo (copia completa)</button><p class="note">Un .zip con todo: clientes, sesiones, pagos, registros de terapias, protocolos, precios y demás, una planilla por cada cosa. Conviene bajarla una vez por semana y guardarla.</p>`;
+  h += `<button class="btn line" id="csvCli">Descargar clientes (planilla para Excel)</button><p class="note">Todos los clientes con sus datos, estado, protocolo, fechas y sesiones. Nada se borra: los dados de baja y vencidos también salen.</p><button class="btn line" id="csvMails" style="margin-top:14px">Descargar mails para publicidad</button><p class="note">Solo quienes aceptaron recibir novedades, también los que usan la app sin ser clientes (invitados). Sin los dados de baja.</p><button class="btn line" id="csvTodo" style="margin-top:14px">Descargar todo (copia completa)</button><p class="note">Un .zip con todo: clientes, sesiones, pagos, registros de terapias, encuestas, horarios extra, protocolos, precios y demás, una planilla por cada cosa. Conviene bajarla una vez por semana y guardarla.</p><button class="btn line" id="zipCons" style="margin-top:14px">Descargar consentimientos</button><p class="note">Un .zip con los consentimientos escaneados, una carpeta por cliente. Va aparte porque pesa más.</p>`;
   return h;
 }
 /* Clientes para quien no es dueño: lo justo para agendar. Sin mail, celular, datos personales, motivos ni pagos. */
@@ -2172,6 +2193,7 @@ document.addEventListener('click', e => {
   if (t.id === 'csvCli') return descargarClientes();
   if (t.id === 'csvMails') return descargarMails();
   if (t.id === 'csvTodo') return descargarTodo();
+  if (t.id === 'zipCons') return descargarCons();
   if (t.id === 'numDl') return descargarNumeros();
   if (t.id === 'numCsv') return descargarNumerosCsv();
   if (ds.seg) { ui.seg = ds.seg; return render(true); }
