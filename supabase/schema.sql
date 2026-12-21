@@ -1805,7 +1805,9 @@ begin
   return (select coalesce(jsonb_agg(jsonb_build_object(
       'id', c.id, 'nombre', coalesce(nullif(trim(c.nombre), ''), 'Sin nombre'), 'estado', c.estado, 'protocolo', c.protocolo,
       'protocolo_nombre', c.protocolo_nombre, 'proximo_pago', c.proximo_pago, 'bloques', c.bloques, 'por_semana', c.por_semana,
-      'extras', c.extras, 'acumula', c.acumula) order by c.nombre), '[]'::jsonb)
+      'extras', c.extras, 'acumula', c.acumula)
+      - case when es_host() then '{}'::text[] else array['protocolo', 'protocolo_nombre', 'proximo_pago', 'bloques', 'por_semana', 'extras', 'acumula'] end -- quien solo mira ve el nombre
+      order by c.nombre), '[]'::jsonb)
     from clientes c where c.estado = 'activo'
       or exists (select 1 from turnos t where t.cliente_id = c.id and t.estado <> 'cancelado' and t.fecha >= ahora_ar()::date - 60));
 end $$;

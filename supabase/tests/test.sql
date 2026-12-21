@@ -444,6 +444,7 @@ grant execute on function sin_datos() to authenticated;
 select como('mira@test.com'); set role authenticated;
 select sin_datos();
 select igual(mi_nivel(), 'ver', 'no se sube el nivel solo');
+select igual(equipo_clientes()::text ~ 'protocolo|proximo_pago', false, 'quien solo mira ve el nombre, no el protocolo');
 select falla($$ select reservar('t-luz', (select f from px), 600, (select c1 from px)) $$, 'habilitada');
 select falla($$ select eliminar_turno((equipo_turnos(current_date)->0->>'id')::uuid) $$, 'Solo para hosts');
 select falla($$ select marcar_turno((equipo_turnos(current_date)->0->>'id')::uuid, 'asistio') $$, 'Solo para hosts');
@@ -454,6 +455,7 @@ select falla($$ select guardar_protocolo('longevidad', '[]', 3) $$, 'Solo para h
 reset role; select como('recep@test.com'); set role authenticated;
 select sin_datos();
 select igual(mi_nivel(), 'agenda', 'recepción sigue en agenda');
+select igual(equipo_clientes()::text ~ 'proximo_pago', true, 'recepción ve hasta cuándo está habilitado');
 select igual((select cliente_id from reservar('t-luz', (select f from px), 600, (select c1 from px))), (select c1 from px), 'recepción da una sesión');
 create temp table tx as select (x->>'id')::uuid id from jsonb_array_elements(equipo_turnos((select f from px), (select c1 from px))) x where x->>'fecha' = (select f from px)::text;
 select poner_motivo((select id from tx), 'Dolor');
