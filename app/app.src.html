@@ -276,7 +276,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.57';
+const BUILD = '1.57.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -618,9 +618,10 @@ function vInicio() {
     <h2 class="cap">Hacete socio</h2>${planCards(ui.pick, false)}<button class="btn" id="pickGo" ${ui.pick && ui.pick !== 'sueltas' ? '' : 'disabled'}>Pedir el alta</button>`;
   if (!S.hasHosts) h += `<div class="card"><span class="cap mute">Primera vez</span><div style="font-weight:600">¿Sos el dueño de Simviosis?</div><div class="mute xs">Activá el panel de host con esta cuenta. Solo funciona una vez: después los hosts se suman desde Equipo.</div><button class="btn" id="ownerGo">Activar panel de host</button></div>`;
   if (c.pending || c.guest) return h + REGLAS_BTN;
+  let encH = '';
   { let skip = []; try { skip = JSON.parse(localStorage.getItem('simviosis-enc-skip') || '[]'); } catch (e) {}
     const ult = S.bookings.filter(b => b.client === c.id && encOk(b) && b.date >= addDays(d, -3) && !encDe(b.id) && !skip.includes(b.id)).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
-    if (ult) h += `<div class="card" style="margin-top:16px"><span class="cap mute">${ult.plan ? 'Tu mes con el protocolo' : 'Tu sesión del ' + nice(ult.date)}</span><div style="font-weight:600">${esc(ult.name)}</div>${encHtml(ult)}</div>`; }
+    encH = ult ? `<div class="card" style="margin-top:16px"><span class="cap mute">${ult.plan ? 'Tu mes con el protocolo' : 'Tu sesión del ' + nice(ult.date)}</span><div style="font-weight:600">${esc(ult.name)}</div>${encHtml(ult)}</div>` : ''; /* Sergio 21/12: la encuesta va abajo de todo */ }
   if (c.plan) {
     h += `<div class="plan"><div class="k cap">Tu protocolo</div><div style="font-size:20px;font-weight:600;margin-top:2px">${esc(protNom(c))}</div>
       <div class="row sp" style="margin-top:18px;align-items:flex-end"><div><div class="big">${left}<span style="font-size:18px;opacity:.6"> / ${wk}</span></div><div class="k">sesiones disponibles ${per}</div></div></div>
@@ -646,7 +647,7 @@ function vInicio() {
   if (rp) h += `<button class="opt" id="repetir" style="margin-top:14px"><div class="row sp"><b>Repetir mi última sesión</b><span class="cap">${rp.slot != null ? 'Reservar' : 'Elegir hora'}</span></div><div class="mute xs">${esc(rp.name)} · ${nice(rp.date)} ${E.hhmm(rp.start)}${rp.slot != null ? '' : ' (ese horario está ocupado)'}</div></button>`;
   h += '<button class="btn" data-go="reservar">Reservar sesión</button>' + REGLAS_BTN;
   h += `<button class="opt metal" id="evoGo" style="margin-top:14px"><div class="row sp"><b>Tu evolución</b><span class="cap">Ver</span></div><div class="mute xs">Cuántos minutos de cada terapia hacés por semana.</div></button>`;
-  return h;
+  return h + encH;
 }
 function vReservar() {
   const c = ui.flow?.hostFor ? S.clients.find(x => x.id === ui.flow.hostFor) : me();
