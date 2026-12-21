@@ -276,7 +276,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.54';
+const BUILD = '1.55';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -286,6 +286,8 @@ const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, u
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, planName: (r.protocolo_nombre || '').trim() || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '' });
+// La base devuelve de a 1000 filas: pide las que falten para no perder las más nuevas.
+async function paginas(mk) { const out = []; for (let i = 0; ; i += 1000) { const r = await q(mk().range(i, i + 999)); out.push(...r); if (r.length < 1000) return out; } }
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
 const errMsg = e => { const m = (e && (e.message || e.error_description || e.msg)) || '';
   if (/rate limit|only request this after|over_email_send/i.test(m + (e && e.code || ''))) return 'Ya te mandamos un mail hace poco. Buscalo en tu casilla (y en Spam) o probá de nuevo en un rato';
@@ -309,7 +311,7 @@ async function load() {
   await cargarCatalogo();
   const [cl, bk, bl, lb, tm, wt] = await Promise.all([
     q(sb.from('clientes').select('*').order('nombre', { nullsFirst: false })),
-    q(sb.from('turnos').select('*').gte('fecha', addDays(t, isHost ? -60 : -180)).order('fecha').order('inicio')),
+    paginas(() => sb.from('turnos').select('*').gte('fecha', addDays(t, isHost ? -60 : -180)).order('fecha').order('inicio').order('id')),
     q(sb.from('bloqueos').select('*').gte('fecha', addDays(t, -1))),
     q(sb.from('libres').select('*').gte('semana', addDays(t, -7))),
     isHost ? q(sb.from('hosts').select('*').order('created_at')) : Promise.resolve([]),
@@ -319,10 +321,11 @@ async function load() {
   const tx = await q(sb.from('textos').select('id, contenido')).catch(() => []);
   const en = await q(sb.from('encuestas').select('*')).catch(() => []);
   const dy = mine ? await q(sb.from('diario').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(400)).catch(() => []) : [];
+  const av = mine ? await q(sb.from('avisos').select('*').eq('cliente_id', mine.id).is('visto_at', null).order('created_at', { ascending: false }).limit(10)).catch(() => []) : [];
   const rd = isHost ? await q(sb.rpc('resumen_diario', { p_desde: addDays(t, -29) })).catch(() => null) : null;
   const ap = await q(sb.from('aperturas').select('*').gte('fecha', addDays(t, -1)).order('fecha').order('inicio')).catch(() => []);
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
-  const occ = isHost ? null : await q(sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, 21) }));
+  const occ = isHost ? null : await paginas(() => sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, DIAS_AGENDA) }).order('fecha').order('turno'));
   const firstHost = isHost && !S.isHost;
   Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, hasHosts, loaded: true,
     me: mine ? mine.id : null, diario: dy.map(x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null })), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
@@ -332,6 +335,7 @@ async function load() {
     log: lg.map(x => ({ id: x.id, client: x.cliente_id, k: x.terapia, date: x.fecha, at: x.hora, secs: x.segundos, temp: x.temperatura })),
     team: tm.map(h => ({ email: h.email, name: h.nombre, owner: h.dueno })),
     wait: wt.map(w => ({ id: w.id, client: w.cliente_id, date: w.fecha, offer: w.oferta_id, name: w.nombre, steps: w.pasos, skip: w.omitir || [] })) });
+  S.avisos = av;
   S.opens = ap.map(a => ({ id: a.id, date: a.fecha, start: a.inicio, end: a.fin, why: a.motivo || '' }));
   E.setExtra(S.opens.reduce((m, a) => ((m[a.date] = m[a.date] || []).push([a.start, a.end]), m), {}));
   S.occ = isHost ? S.bookings : occ.map(o => ({ id: o.turno, date: o.fecha, segs: o.tramos, status: 'reservado' }));
@@ -354,6 +358,19 @@ async function loadHist(id) {
   try { const r = await q(sb.from('turnos').select('*').eq('cliente_id', id).order('fecha')); const have = new Set(S.bookings.map(b => b.id));
     S.bookings = S.bookings.concat(r.map(mapBk).filter(b => !have.has(b.id))); if (ui.cli === id) render(true); } catch (e) {}
 }
+// Hay algo escrito o a medio completar que se perdería al redibujar (Sergio 21/12: no borrar lo que se escribe).
+const escribiendo = () => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') return true;
+  return [...document.querySelectorAll('#main input, #main textarea, #sheetIn input, #sheetIn textarea')].some(e => e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.value !== e.defaultValue); };
+// Actualización sola (cada minuto y al volver a la app): nunca pisa lo que se está escribiendo.
+async function refreshSolo() {
+  if (!sb || busyN || !S.session || escribiendo()) return;
+  try { await load(); } catch (e) { return; }
+  if (busyN || escribiendo()) return;
+  const f = ui.flow; // si mientras elegía le ocuparon el horario, se lo sacamos antes de confirmar
+  if (f && f.slot != null && f.date) { const o = flowOffer(f);
+    if (o && !E.slots(occState(), f.date, o.steps, { notBefore: f.date === today() ? nowMin() : null, ignoreId: f.moveId }).includes(f.slot)) { f.slot = null; toast('Ese horario se acaba de ocupar. Elegí otro'); } }
+  render(true);
+}
 async function refresh() { if (!sb || busyN) return; try { await load(); render(true); } catch (e) {} }
 
 const me = () => S.clients.find(c => c.id === S.me);
@@ -363,6 +380,9 @@ const isOpen = d => E.hours(d) && !E.closedDay(S, d);
 const openDays = n => { const out = []; for (let i = 0; out.length < n && i < 120; i++) out.push(addDays(today(), i)); return out; };
 // Días que se pueden ver y reservar hacia adelante: dos meses desde hoy, se corre solo cada día (Sergio 17/12).
 const DIAS_AGENDA = 61;
+
+// Sergio 21/12: con membresía se reserva solo hasta el vencimiento; al registrar el pago se corre la fecha.
+const finMemb = c => (c && c.plan && c.nextPay) || null;
 
 const stepsOf = b => b.steps || E.findOffer(b.offerId).steps;
 // Libres: las que trae el protocolo cada semana (se renuevan el lunes) + las que destildó de un bloque.
@@ -388,7 +408,7 @@ function repetible(c) {
   if (!b) return null;
   const o = offerFor(c, b.offerId); if (!o) return null;
   let d = addDays(b.date, 7); while (d < today() || (d === today() && b.start <= nowMin()) || (b.plan && planChoque(c, b.offerId, d))) d = addDays(d, 7);
-  if (d > addDays(today(), DIAS_AGENDA - 1) || !isOpen(d)) return null;
+  if (d > addDays(today(), DIAS_AGENDA - 1) || (finMemb(c) && d > finMemb(c)) || !isOpen(d)) return null;
   const libre = E.slots(occState(), d, o.steps, { notBefore: d === today() ? nowMin() : null }).includes(b.start);
   return { offer: b.offerId, plan: !!b.plan, name: o.name, date: d, slot: libre ? b.start : null, start: b.start };
 }
@@ -563,9 +583,12 @@ function pushCard() {
   const p = ui.push; if (!p || p === 'on' || p === 'no' || p === 'denied' || localStorage.getItem('simviosis-push-no')) return '';
   const txt = p === 'install' ? 'Para recibirlo en iPhone, agregá la app a la pantalla de inicio: tocá Compartir y después “Agregar a inicio”. Abrila desde ahí y activalo.'
     : p === 'denied' ? 'Los avisos están bloqueados para esta app. Activalos en los ajustes de notificaciones del celular.'
-    : 'Te avisamos el día anterior, a las 18 hs, cuando tenés sesión al otro día.';
+    : 'Te avisamos el día anterior, a las 18 hs, y si tenemos que mover o cancelar una sesión tuya.';
   return `<div class="card" style="margin-top:14px"><span class="cap mute">Avisos</span><div style="font-weight:600">Recordatorio de tus sesiones</div><div class="mute xs">${txt}</div>${p === 'off' ? '<button class="btn" id="pushGo">Activar avisos</button>' : ''}<button class="link" style="display:block;margin-top:10px" id="pushNo">Ahora no</button></div>`;
 }
+// Aviso único de textos legales nuevos, para quien los aceptó antes de esa fecha (la política promete avisar en la app).
+const LEGAL = '2026-12-21';
+const legalNuevo = c => { if (!c.terms || c.terms.slice(0, 10) >= LEGAL) return false; try { return localStorage.getItem('simviosis-legal') !== LEGAL; } catch (e) { return false; } };
 function vInicio() {
   if (ui.evo) return vEvolucion();
   if (ui.reglas) return vReglas();
@@ -575,6 +598,9 @@ function vInicio() {
   const nx = mine[0];
   const pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
   let h = `<div class="row sp"><h1>hola, <span class="acc">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos">${esc(c.name[0])}</button></div><p class="mute sm" style="margin:0">${nice(d)}</p>`;
+  /* Sergio 21/12: si el host movió o canceló una sesión, el cliente lo ve apenas entra */
+  for (const a of S.avisos || []) h += `<div class="warn" style="margin-top:16px"><b>${a.tipo === 'movida' ? 'Movimos tu sesión' : 'Cancelamos tu sesión'}.</b> ${esc(a.nombre)}<div class="sm" style="margin-top:4px">${a.tipo === 'movida' ? `Ahora: <b>${nice(a.fecha)} ${E.hhmm(a.inicio)}</b> (antes: ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)})` : `Era el ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)}`}</div><button class="btn line" style="margin-top:10px" data-avisok="${a.id}">Entendido</button></div>`;
+  if (legalNuevo(c)) h += `<div class="card" style="margin-top:16px"><b>Actualizamos la privacidad y los términos</b><div class="mute xs">Sumamos el diario, los audios, las encuestas y las reglas de cada membresía. <a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></div><button class="btn line" style="margin-top:10px" id="legalOk">Entendido</button></div>`;
   if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>`;
   if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder reservar sesiones.</div>`;
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
@@ -675,9 +701,11 @@ function vReservar() {
     + (f.motivo === 'Otro' ? `<label class="f" style="margin-top:8px">Contanos cuál<input id="motivoOtro" maxlength="50" value="${esc(f.motivoOtro || '')}" placeholder="Ej.: preparación de una carrera"></label>` : '');
   if (off) {
     const cpo = cupo(c, f.date), planOver = f.tab === 'plan' && !editing && !f.credit && cpo.used >= cpo.max;
+    const fin = finMemb(editing ? S.clients.find(x => x.id === editing.client) || c : c);
     const cw = f.credit && (creditBy(f.credit) || {}).week;
     const sinLugar = d => !E.slots(occState(), d, off.steps, { notBefore: d === today() ? nowMin() : null, ignoreId: f.moveId }).length; /* Sergio 19/12: marcar días sin lugar */
-    h += '<h2>¿Qué día?</h2>' + dayStrip(f.date, 'day', cw ? d => E.weekKey(d) === cw : null, sinLugar);
+    h += '<h2>¿Qué día?</h2>' + dayStrip(f.date, 'day', d => (!cw || E.weekKey(d) === cw) && (!fin || d <= fin), sinLugar)
+      + (fin && fin < addDays(today(), DIAS_AGENDA - 1) ? `<p class="note">${f.hostFor || (editing && S.role === 'host') ? 'Su' : 'Tu'} membresía vence el ${nice(fin)}. Las fechas siguientes se habilitan al registrar el próximo pago.</p>` : '');
     const mb = editing && S.bookings.find(x => x.id === f.moveId);
     const choque = (f.tab === 'plan' && !editing && !f.credit && f.offer) ? planChoque(c, f.offer, f.date) : (mb && mb.plan && (S.clients.find(x => x.id === mb.client) || c) ? planChoque(S.clients.find(x => x.id === mb.client) || c, mb.offerId, f.date, mb.id) : null);
     if (choque && !planOver) h += `<div class="warn">${choque}</div>`;
@@ -773,7 +801,7 @@ function lanes(date) {
 function vAgenda() {
   const d = ui.hostDay, h0 = E.span(d), hr = E.hours(d);
   let h = `<div class="row sp"><h1>agenda</h1><button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newBk">+ Sesión</button></div>`;
-  if (!localStorage.getItem('simviosis-push-host') && 'serviceWorker' in navigator && 'PushManager' in window) h += `<div class="card"><div class="row sp"><div><b>Avisarme cada reserva</b><div class="mute xs">Te llega una notificación con el detalle cuando un cliente reserva.</div></div><button class="btn" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="pushHostGo">Activar</button></div></div>`;
+  if (!localStorage.getItem('simviosis-push-host') && 'serviceWorker' in navigator && 'PushManager' in window) h += `<div class="card"><div class="row sp"><div><b>Avisarme cada reserva</b><div class="mute xs">Te llega una notificación con el detalle cuando un cliente reserva, cambia o cancela.</div></div><button class="btn" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="pushHostGo">Activar</button></div></div>`;
   h += dayStrip(d, 'hday');
   if (!h0) return h + '<p class="mute">Domingo cerrado.</p>';
   const cl = S.blocks.find(k => k.date === d && k.allDay);
@@ -1102,6 +1130,7 @@ function bulkPlan(b) {
       const [y, m, dd] = d.split('-').map(Number);
       if (new Date(y, m - 1, dd, 0, r.at) < now) it.why = 'ya pasó';
       else if (o.plan && c.nextPay && d >= c.nextPay) it.why = 'después del vencimiento (' + nice(c.nextPay) + ')';
+      else if (finMemb(c) && d > finMemb(c)) it.why = 'después del vencimiento (' + nice(c.nextPay) + ')';
       else try { E.book(st, { client: c.id, date: d, offer: o, start: r.at, plan: o.plan, limit: o.plan ? (c.acum ? 99 : wkOf(c)) : null }); } catch (e) { it.why = e.message.replace(/^Ese horario ya no está disponible \((.*)\)$/, '$1'); }
       out.push(it);
     }
@@ -1182,7 +1211,7 @@ function vEquipo() {
   let h = '<h1>equipo</h1><p class="mute sm" style="margin:0">Personas con acceso de host: ven la agenda y pueden cargar, mover y eliminar sesiones y bloquear horarios.</p>' + REGLAS_BTN + '<button class="opt" id="senaGo" style="margin-top:10px"><div class="row sp"><b>Seña de sueltas y pass day</b><span class="cap">Editar</span></div><div class="mute xs">Para quién son, la seña del 20% y tus datos de transferencia.</div></button>'.replace('<span class="cap">Leer</span>', '<span class="cap">Editar</span>').replace('Reglas e higiene, qué traer y servicio de toallón.', 'El texto de reglas e higiene que ven los clientes en su Inicio.');
   h += `<div class="card"><span class="cap mute">Horarios recomendados</span><div class="mute xs" style="margin:2px 0 8px">Para ahorrar energía la app recomienda primero los horarios pegados a sesiones que ya usan el mismo equipo, sin llenarlo. Si el día está vacío, recomienda tus franjas pico:</div><div class="row" style="gap:8px"><label class="f" style="flex:1;margin:0"><input id="picoTxt" value="${esc((S.textos || {}).franjas_pico || PICO_DEF)}" placeholder="9-12, 17-20"></label><button class="btn" id="picoSave" style="width:auto;margin:0;padding:0 18px;min-height:44px">Guardar</button></div></div>`;
   const ph = localStorage.getItem('simviosis-push-host') === '1';
-  h += `<div class="card"><div class="row sp"><div><span class="cap mute">Avisos en este dispositivo</span><div style="font-weight:600">Aviso de cada reserva</div><div class="mute xs">${ph ? 'Activado: te llega una notificación cuando un cliente reserva.' : 'Desactivado.'}</div></div><button class="btn ${ph ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ph ? 'pushHostOff' : 'pushHostGo'}">${ph ? 'Desactivar' : 'Activar'}</button></div></div>`;
+  h += `<div class="card"><div class="row sp"><div><span class="cap mute">Avisos en este dispositivo</span><div style="font-weight:600">Aviso de cada reserva</div><div class="mute xs">${ph ? 'Activado: te llega una notificación cuando un cliente reserva, cambia o cancela.' : 'Desactivado.'}</div></div><button class="btn ${ph ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ph ? 'pushHostOff' : 'pushHostGo'}">${ph ? 'Desactivar' : 'Activar'}</button></div></div>`;
   h += S.team.map((m, i) => `<div class="bk row sp"><div><b>${esc(m.name || m.email)}</b><div class="mute sm">${esc(m.email)}</div></div>${m.owner ? '<span class="st">Dueño</span>' : `<button class="link" data-rmhost="${esc(m.email)}">Quitar</button>`}</div>`).join('');
   h += `<h2 class="cap">Invitar host</h2><label class="f">Nombre<input id="tname" placeholder="Ej. Recepción tarde"></label><label class="f">Mail<input id="tmail" type="email" placeholder="nombre@mail.com"></label><button class="btn" id="addHost">Dar acceso de host</button>
   <p class="note">Avisale que entre a la app con ese mail (Google o código por mail). Apenas entra, ve el panel de host.</p>`;
@@ -1193,7 +1222,7 @@ function sheetProfile() {
   const ro = (l, v) => `<div class="hrow" style="padding:7px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span class="cap mute" style="flex:none">${l}</span><span class="sm" style="text-align:right">${v ? esc(v) : '—'}</span></div>`;
   const datos = c.complete ? `<div class="card">${ro('Nombre', c.full)}${ro('Mail', c.email)}${ro('Celular', c.phoneFull)}${ro('Nacimiento', c.birth ? c.birth.split('-').reverse().join('/') : '')}${ro('Sexo', c.sex === 'mujer' ? 'Mujer' : c.sex === 'hombre' ? 'Hombre' : '')}${ro('Busca', (c.goals || []).map(objTxt).join(', '))}${c.train ? ro('Entrena', entTxt(c.train)) : ''}</div><p class="note">Si algo cambió, avisale al equipo de Simviosis y lo actualizamos.</p><button class="btn" id="closeSheet">Listo</button>`
     : `${pfFields(c, true)}<button class="btn" id="closeSheet">Guardar</button>`;
-  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${datos}${ui.push === 'on' || ui.push === 'off' ? `<div class="row sp" style="margin-top:18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div><b class="sm">Recordatorio de sesiones</b><div class="mute xs">${ui.push === 'on' ? 'Activado: te avisamos el día anterior a las 18 hs.' : 'Desactivado.'}</div></div><button class="btn ${ui.push === 'on' ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ui.push === 'on' ? 'pushOff' : 'pushGo'}">${ui.push === 'on' ? 'Desactivar' : 'Activar'}</button></div>` : ''}<button class="btn ghost" id="logout">Cerrar sesión</button>
+  return `<div class="grab"></div><span class="cap mute">Mis datos</span><h2 style="margin:4px 0 0">${esc(c.full || c.name)}</h2>${datos}${ui.push === 'on' || ui.push === 'off' ? `<div class="row sp" style="margin-top:18px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div><b class="sm">Recordatorio de sesiones</b><div class="mute xs">${ui.push === 'on' ? 'Activado: te avisamos el día anterior a las 18 hs y si movemos o cancelamos una sesión.' : 'Desactivado.'}</div></div><button class="btn ${ui.push === 'on' ? 'ghost' : ''}" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="${ui.push === 'on' ? 'pushOff' : 'pushGo'}">${ui.push === 'on' ? 'Desactivar' : 'Activar'}</button></div>` : ''}<button class="btn ghost" id="logout">Cerrar sesión</button>
   <p class="legal"><a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></p>
   <button class="link" style="display:block;margin:14px auto 0;color:#E43A22" id="delAcc">${ui.confirmAcc ? 'Tocá de nuevo para borrar tu cuenta y tus datos' : 'Borrar mi cuenta'}</button>`;
 }
@@ -1274,7 +1303,7 @@ function pfFields(c, show) {
 function vDatos() {
   const c = me();
   return `<div class="auth">${LOGO}<span class="cap mute" style="margin-top:28px;display:block">Paso 1 de ${c.onb ? 2 : 1}</span><h1 class="ah" style="margin-top:6px">completá tus datos</h1><p class="mute sm">Los necesitamos para tus sesiones. Todos son obligatorios.</p>${pfFields(c, ui.tried)}
-  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Acepto los <a href="legal/terminos.html" target="_blank">Términos</a> y la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a>, y que Simviosis use mis datos y mi registro de terapias para gestionar mis sesiones y los conserve aunque deje de ser socio.</span></label>
+  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Acepto los <a href="legal/terminos.html" target="_blank">Términos</a> y la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a>, y que Simviosis use mis datos, mi registro de terapias y mi diario como explica esa política para gestionar mis sesiones y los conserve aunque deje de ser socio.</span></label>
   <label class="chk"><input type="checkbox" id="promos" ${ui.promos !== false ? 'checked' : ''}><span>Quiero recibir novedades y promociones de Simviosis por mail o WhatsApp.</span></label>
   <button class="btn" id="pfDone">Empezar</button><button class="btn ghost" id="logout">Salir</button></div>`;
 }
@@ -1989,7 +2018,9 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'cancelFlow') { const back = f.host ? 'agenda' : 'turnos'; ui.flow = null; ui.view = back; return render(); }
   if (ds.change) { const b = S.bookings.find(x => x.id === ds.change); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, tab: b.plan ? 'plan' : 'sueltas' }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
-  if (ds.cancel) { const b = S.bookings.find(x => x.id === ds.cancel); if (!E.canChange(b, new Date())) return toast('Ya no se puede cancelar'); return act(() => q(sb.rpc('cancelar_turno', { p_id: b.id })), 'Sesión cancelada' + (b.plan ? ', la sesión vuelve a tu semana' : '')); }
+  if (ds.cancel) { const b = S.bookings.find(x => x.id === ds.cancel); if (!E.canChange(b, new Date())) return toast('Ya no se puede cancelar'); return act(() => q(sb.rpc('cancelar_turno', { p_id: b.id })), 'Sesión cancelada' + (b.plan ? ', la sesión vuelve a tu semana' : '') + (S.credits.some(x => x.from === b.id && x.used && S.bookings.some(y => y.id === x.used && y.status === 'reservado')) ? '. También se canceló la terapia libre de ese día' : '')); }
+  if (ds.avisok) return act(() => q(sb.rpc('aviso_visto', { p_id: ds.avisok })));
+  if (t.id === 'legalOk') { try { localStorage.setItem('simviosis-legal', LEGAL); } catch (e) {} return render(true); }
   if (ds.hday) { ui.hostDay = ds.hday; return render(); }
   if (ds.bk) { ui.sheet = ds.bk; ui.confirmDel = false; return render(true); }
   if (ds.mark) return act(() => q(sb.rpc('marcar_turno', { p_id: ui.sheet, p_estado: ds.mark })), ds.mark === 'ausente' ? 'Marcado ausente: la sesión queda descontada' : ds.mark === 'asistio' ? 'Asistencia registrada' : 'Marca quitada');
@@ -2164,8 +2195,8 @@ if (sb) {
   if (authErr) { history.replaceState(null, '', location.pathname); setTimeout(() => toast(/expired|invalid/i.test(authErr) ? 'El link venció o ya se usó. Pedí uno nuevo' : authErr), 300); }
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { ui.newPass = true; setTimeout(() => render(), 0); } if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') setTimeout(refresh, 0); });
   load().then(() => render()).catch(e => { S.loaded = true; render(); toast(errMsg(e)); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-  setInterval(() => { if (!document.hidden && !ui.flow && !ui.tm) refresh(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSolo(); });
+  setInterval(() => { if (!document.hidden && !ui.tm) refreshSolo(); }, 60000);
 } else { S.loaded = true; render(); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => pushState()).catch(() => {});
 }
