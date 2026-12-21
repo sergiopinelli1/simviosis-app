@@ -12,3 +12,6 @@ create function auth.jwt() returns jsonb language sql stable as $$
 grant usage on schema public, auth to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on functions to anon, authenticated;
+-- Dispositivos que reciben los avisos del host (en Supabase la crea una migración aparte, junto con la función Edge).
+create table public.push_hosts (endpoint text primary key, email text, p256dh text, auth text, created_at timestamptz default now());
+alter table public.push_hosts enable row level security;
