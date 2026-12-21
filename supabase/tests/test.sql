@@ -343,6 +343,55 @@ select igual((select nombre like 'Longevidad Plus · %' from reservar('lon-2', (
 reset role;
 \echo PROTOCOLO NOMBRE OK
 
+-- Avisos al cliente cuando el host mueve o cancela (Sergio 21/12)
+reset role; delete from turnos where cliente_id = (select id from clientes where email = 'bob@test.com'); delete from avisos;
+update clientes set protocolo = null, proximo_pago = null where email = 'bob@test.com';
+select como('bob@test.com'); set role authenticated;
+select reservar('t-luz', (select lun from dia) + 14, 600); select reservar('t-luz', (select lun from dia) + 15, 600);
+select mover_turno((select id from turnos where fecha = (select lun from dia) + 14), (select lun from dia) + 14, 660);
+select igual((select count(*)::int from avisos), 0, 'lo que cambia el propio cliente no le genera aviso');
+reset role; select como('sergio@test.com'); set role authenticated;
+select mover_turno((select id from turnos where fecha = (select lun from dia) + 14 and inicio = 660), (select lun from dia) + 16, 720);
+select marcar_turno((select id from turnos where fecha = (select lun from dia) + 16 and inicio = 720), 'asistio');
+select eliminar_turno((select id from turnos where fecha = (select lun from dia) + 15 and inicio = 600 and cliente_id = (select id from clientes where email = 'bob@test.com')));
+reset role; select como('ana@test.com'); set role authenticated;
+select igual((select count(*)::int from avisos), 0, 'otro cliente no ve avisos ajenos');
+reset role; select como('bob@test.com'); set role authenticated;
+select igual((select string_agg(tipo, ',' order by tipo) from avisos where visto_at is null), 'cancelada,movida', 'bob ve los dos avisos');
+select igual((select inicio_antes || '>' || inicio from avisos where tipo = 'movida'), '660>720', 'aviso con horario viejo y nuevo');
+select aviso_visto(id) from avisos;
+select igual((select count(*)::int from avisos where visto_at is null), 0, 'avisos vistos');
+reset role;
+\echo AVISOS DE CAMBIOS OK
+
+-- Reservar solo dentro de la membresía; al cancelar el día se cancela su libre (Sergio 21/12)
+reset role; delete from turnos where cliente_id = (select id from clientes where email = 'bob@test.com');
+update clientes set protocolo = 'longevidad', bloques = null, acumula = null, por_semana = null, extras = '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]', proximo_pago = (select lun from dia) + 9 where email = 'bob@test.com';
+select como('bob@test.com'); set role authenticated;
+select falla($$ select reservar('lon-1', (select lun from dia) + 10, 900) $$, 'La membresía vence');
+select reservar('lon-1', (select lun from dia) + 9, 900);
+select falla($$ select mover_turno((select id from turnos where estado = 'reservado' and oferta_id = 'lon-1'), (select lun from dia) + 10, 900) $$, 'La membresía vence');
+select cancelar_turno((select id from turnos where estado = 'reservado' and oferta_id = 'lon-1'));
+reset role; update clientes set proximo_pago = proximo_pago + 30 where email = 'bob@test.com'; select como('bob@test.com'); set role authenticated;
+select reservar('lon-1', (select lun from dia) + 10, 900, null, array[1]); -- con el pago registrado, entra
+select reservar(null, (select lun from dia) + 11, 900, null, '{}', (select id from libres where usado_en is null and semana = (select lun from dia) + 7));
+select falla($$ select mover_turno((select id from turnos where estado = 'reservado' and oferta_id = 'libre'), (select lun from dia) + 15, 900) $$, 'misma semana');
+select cancelar_turno((select id from turnos where estado = 'reservado' and oferta_id = 'lon-1'));
+select igual((select count(*)::int from turnos where estado = 'reservado'), 0, 'al cancelar el día se cancela su libre');
+select igual((select count(*)::int from libres where semana = (select lun from dia) + 7), 0, 'no queda ninguna libre');
+-- Si ya hizo la libre, esa cuenta como la sesión del plan
+select reservar('lon-1', (select lun from dia) + 10, 900, null, array[1]);
+select reservar(null, (select lun from dia) + 11, 900, null, '{}', (select id from libres where usado_en is null and semana = (select lun from dia) + 7));
+reset role; update turnos set estado = 'asistio' where oferta_id = 'libre' and estado = 'reservado'; select como('bob@test.com'); set role authenticated;
+select cancelar_turno((select id from turnos where estado = 'reservado' and oferta_id = 'lon-1'));
+select igual((select count(*)::int from turnos where del_plan and estado = 'asistio' and oferta_id = 'libre'), 1, 'la libre ya hecha cuenta como sesión');
+select reservar('extra-0', (select lun from dia) + 4, 600);
+select mover_turno((select id from turnos where estado = 'reservado' and oferta_id = 'extra-0'), (select lun from dia) + 14, 600);
+select reservar('extra-0', (select lun from dia) + 4, 600);
+select falla($$ select mover_turno((select id from turnos where estado = 'reservado' and oferta_id = 'extra-0' and fecha = (select lun from dia) + 4), (select lun from dia) + 15, 600) $$, 'ya está usada');
+reset role;
+\echo MEMBRESIA Y LIBRES OK
+
 -- Niveles de acceso y registro de quién hizo qué (Sergio 21/12)
 reset role; select como('sergio@test.com'); set role authenticated;
 select igual(mi_nivel(), 'dueno', 'sergio sigue siendo dueño');
