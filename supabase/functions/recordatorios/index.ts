@@ -1,6 +1,7 @@
 // Recordatorio del turno de mañana como notificación de la app (Web Push).
 // - GET  → devuelve la clave pública VAPID (la genera la primera vez).
 // - POST {tipo:'reserva', turno} → avisa a los hosts que un cliente reservó.
+// - POST {tipo:'cambio', para:'host'|'cliente', ...} → alguien movió o canceló una sesión (trigger avisar_cambio).
 // - POST {tipo:'diario'} → 21 hs, recordatorio para anotar en el diario.
 // - POST → lo llama pg_cron todos los días a las 18:00 (Argentina) con la
 //          clave de Vault en x-cron-key; avisa a cada cliente con turno mañana.
@@ -62,6 +63,35 @@ Deno.serve(async (req) => {
         // deno-lint-ignore no-explicit-any
         const code = (e as any)?.statusCode;
         if (code === 404 || code === 410) await db.from("push_hosts").delete().eq("endpoint", s.endpoint);
+      }
+    }
+    return json({ ok: true, enviados });
+  }
+
+  // Cambio o cancelación (Sergio 21/12): del cliente a los hosts, o del host al cliente. Los datos vienen
+  // en el pedido porque una sesión eliminada ya no está en la base.
+  if (body?.tipo === "cambio" && body.turno) {
+    const cuando = (f: string, i: number) => {
+      const [yy, mm, d0] = f.split("-").map(Number);
+      return `${DIAS[new Date(Date.UTC(yy, mm - 1, d0)).getUTCDay()]} ${d0}/${mm} a las ${hora(i)} hs`;
+    };
+    const host = body.para === "host", movida = body.que === "movida", antes = cuando(body.fecha_antes, body.inicio_antes);
+    const payload = JSON.stringify({
+      title: host ? `${body.quien} ${movida ? "cambió" : "canceló"} su sesión` : movida ? "Movimos tu sesión en Simviosis" : "Cancelamos tu sesión en Simviosis",
+      body: movida ? `${body.nombre} · Ahora: ${cuando(body.fecha, body.inicio)} (antes: ${antes})` : `${body.nombre} · ${antes}`,
+      tag: `cambio-${body.turno}`,
+      url: host ? "./#host" : "./",
+    });
+    const tabla = host ? "push_hosts" : "push_suscripciones";
+    const pedido = db.from(tabla).select("endpoint, p256dh, auth");
+    const { data: subs } = host ? await pedido : await pedido.eq("cliente_id", body.cliente);
+    let enviados = 0;
+    for (const s of subs || []) {
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 43200 }); enviados++; }
+      catch (e) {
+        // deno-lint-ignore no-explicit-any
+        const code = (e as any)?.statusCode;
+        if (code === 404 || code === 410) await db.from(tabla).delete().eq("endpoint", s.endpoint);
       }
     }
     return json({ ok: true, enviados });
