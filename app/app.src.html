@@ -277,7 +277,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.58.1';
+const BUILD = '1.59';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -287,7 +287,7 @@ const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, u
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, planName: (r.protocolo_nombre || '').trim() || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '' });
-const mapDia = x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null });
+const mapDia = x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, text: x.transcripcion || '', sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null });
 // La base devuelve de a 1000 filas: pide las que falten para no perder las más nuevas.
 async function paginas(mk) { const out = []; for (let i = 0; ; i += 1000) { const r = await q(mk().range(i, i + 999)); out.push(...r); if (r.length < 1000) return out; } }
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
@@ -599,7 +599,7 @@ function pushCard() {
   return `<div class="card" style="margin-top:14px"><span class="cap mute">Avisos</span><div style="font-weight:600">Recordatorio de tus sesiones</div><div class="mute xs">${txt}</div>${p === 'off' ? '<button class="btn" id="pushGo">Activar avisos</button>' : ''}<button class="link" style="display:block;margin-top:10px" id="pushNo">Ahora no</button></div>`;
 }
 // Aviso único de textos legales nuevos, para quien los aceptó antes de esa fecha (la política promete avisar en la app).
-const LEGAL = '2026-12-21';
+const LEGAL = '2026-12-22';
 const legalNuevo = c => { if (!c.terms || c.terms.slice(0, 10) >= LEGAL) return false; try { return localStorage.getItem('simviosis-legal') !== LEGAL; } catch (e) { return false; } };
 function vInicio() {
   if (ui.evo) return vEvolucion();
@@ -612,7 +612,7 @@ function vInicio() {
   let h = `<div class="row sp"><h1>hola, <span class="acc">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos">${esc(c.name[0])}</button></div><p class="mute sm" style="margin:0">${nice(d)}</p>`;
   /* Sergio 21/12: si el host movió o canceló una sesión, el cliente lo ve apenas entra */
   for (const a of S.avisos || []) h += `<div class="warn" style="margin-top:16px"><b>${a.tipo === 'movida' ? 'Movimos tu sesión' : 'Cancelamos tu sesión'}.</b> ${esc(a.nombre)}<div class="sm" style="margin-top:4px">${a.tipo === 'movida' ? `Ahora: <b>${nice(a.fecha)} ${E.hhmm(a.inicio)}</b> (antes: ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)})` : `Era el ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)}`}</div><button class="btn line" style="margin-top:10px" data-avisok="${a.id}">Entendido</button></div>`;
-  if (legalNuevo(c)) h += `<div class="card" style="margin-top:16px"><b>Actualizamos la privacidad y los términos</b><div class="mute xs">Sumamos el diario, los audios, las encuestas y las reglas de cada membresía. <a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></div><button class="btn line" style="margin-top:10px" id="legalOk">Entendido</button></div>`;
+  if (legalNuevo(c)) h += `<div class="card" style="margin-top:16px"><b>Actualizamos la privacidad y los términos</b><div class="mute xs">Sumamos el diario, los audios y su paso a texto, las encuestas y las reglas de cada membresía. <a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></div><button class="btn line" style="margin-top:10px" id="legalOk">Entendido</button></div>`;
   if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>`;
   if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder reservar sesiones.</div>`;
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
@@ -1419,7 +1419,7 @@ const tmSecs = () => { const m = ui.tm; return m ? m.acc + (m.run ? (Date.now() 
 /* ---------- Diario (Sergio 20/12, estilo Daylio): cómo te sentiste cada día + resumen para leer rápido ---------- */
 const ANIMOS = [[5, 'Excelente', '#00D96C'], [4, 'Bien', '#1E8BFF'], [3, 'Normal', '#1756E6'], [2, 'Mal', '#5B25DB'], [1, 'Muy mal', '#E43A22']];
 const animoDe = v => ANIMOS.find(a => a[0] === Math.round(v)) || ANIMOS[2];
-const ACTS = [['entrene', 'Entrené'], ['dormi', 'Dormí bien'], ['sano', 'Comí sano'], ['medite', 'Medité / respiré'], ['naturaleza', 'Aire libre'], ['social', 'Amigos / familia'], ['descanso', 'Descansé'], ['trabajo', 'Mucho trabajo'], ['estres', 'Estrés'], ['dolor', 'Dolor'], ['alcohol', 'Alcohol'], ['pantallas', 'Pantallas tarde']];
+const ACTS = [['entrene', 'Entrené'], ['sedentario', 'No me moví'], ['sano', 'Comí sano'], ['comi_mal', 'Comí mal'], ['dormi', 'Dormí bien'], ['dormi_mal', 'Dormí mal'], ['alcohol', 'Tomé alcohol'], ['fume', 'Fumé'], ['cafe', 'Mucho café'], ['poca_agua', 'Tomé poca agua'], ['medite', 'Medité / respiré'], ['naturaleza', 'Aire libre'], ['social', 'Amigos / familia'], ['descanso', 'Descansé'], ['trabajo', 'Mucho trabajo'], ['estres', 'Estrés'], ['dolor', 'Dolor'], ['pantallas', 'Pantallas tarde']]; // la base valida esta lista (diario_actividades_check)
 const actTxt = k => (ACTS.find(a => a[0] === k) || [k, k])[1];
 function cara(v, sz = 44, on = true) {
   const col = animoDe(v)[2], m = { 5: 'M14 27 Q22 36 30 27', 4: 'M15 28 Q22 33 29 28', 3: 'M15 29 L29 29', 2: 'M15 31 Q22 26 29 31', 1: 'M14 32 Q22 24 30 32' }[v];
@@ -1451,7 +1451,8 @@ function resumenDiario() {
   return out;
 }
 /* Sergio 20/12: audio del día (privado, bucket 'diario', carpeta <cliente_id>/). Más adelante la IA saca conclusiones. */
-const AUD = 'diario', AUD_MAX = 120;
+// Sergio 22/12: hasta 5 minutos. A 48 kbps pesa unos 2 MB (el bucket acepta 10 MB por audio).
+const AUD = 'diario', AUD_MAX = 300, AUD_BPS = 48000;
 const MIC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 function audUrls(paths) {
   ui.audUrl = ui.audUrl || {}; const falta = paths.filter(x => x && ui.audUrl[x] === undefined); if (!falta.length) return;
@@ -1460,26 +1461,59 @@ function audUrls(paths) {
 }
 const audPlayer = path => { const u = (ui.audUrl || {})[path]; return u ? `<audio controls preload="none" src="${esc(u)}" style="width:100%;height:36px;margin-top:6px"></audio>` : u === null ? '<div class="mute xs">No se pudo cargar el audio.</div>' : '<div class="mute xs">Cargando audio…</div>'; };
 function audioCtl(e) {
-  if (e.rec) return `<div class="row" style="gap:10px;margin-top:6px"><span style="width:12px;height:12px;border-radius:50%;background:#E43A22;flex:none"></span><b id="recv">00:00</b><span class="mute xs">de 02:00</span><button class="btn" style="margin:0 0 0 auto;width:auto;padding:0 22px" id="recStop">Listo</button></div>`;
+  if (e.rec) return `<div class="row" style="gap:10px;margin-top:6px"><span style="width:12px;height:12px;border-radius:50%;background:#E43A22;flex:none"></span><b id="recv">00:00</b><span class="mute xs">de ${mmss(AUD_MAX)}</span><button class="btn" style="margin:0 0 0 auto;width:auto;padding:0 22px" id="recStop">Listo</button></div>`;
   if (e.blob) return `<audio controls src="${e.blobUrl}" style="width:100%;height:36px;margin-top:6px"></audio><div class="row" style="gap:16px;margin-top:6px"><button class="link sm" id="recGo">Grabar de nuevo</button><button class="link sm" style="color:#E43A22" id="recDel">Quitar</button></div>`;
   if (e.audio && !e.audioDel) { audUrls([e.audio]); return audPlayer(e.audio) + '<div class="row" style="gap:16px;margin-top:6px"><button class="link sm" id="recGo">Grabar otro</button><button class="link sm" style="color:#E43A22" id="recDel">Quitar audio</button></div>'; }
-  return `<button class="btn ghost" style="margin:6px 0 0;display:flex;align-items:center;justify-content:center;gap:8px" id="recGo">${MIC}Grabar audio</button><div class="mute xs" style="margin-top:6px">Contá por qué te sentís así o qué hiciste hoy, hasta 2 minutos. Solo lo escuchás vos.</div>`;
+  return `<button class="btn ghost" style="margin:6px 0 0;display:flex;align-items:center;justify-content:center;gap:8px" id="recGo">${MIC}Grabar audio</button><div class="mute xs" style="margin-top:6px">Contá por qué te sentís así o qué hiciste hoy, hasta ${AUD_MAX / 60} minutos. Solo lo escuchás vos.</div>`;
 }
+/* Sergio 22/12: el audio también queda como texto, que se puede corregir y copiar. Lo hace la función 'transcribir'
+   (Cloudflare, plan gratis). La primera vez lo pide la persona con un toque; después sale solo en ese celular. */
+const TXT_KEY = 'simviosis-texto', TXT_MAX = 10000;
+function textoCtl(e) {
+  if (e.rec) return '';
+  const hay = e.blob || (e.audio && !e.audioDel);
+  if (e.pasando) return '<div class="mute xs" style="margin-top:8px" role="status">Pasando a texto… Podés guardar, se completa solo.</div>';
+  const caja = e.text || e.textoVer ? `<label class="f" style="margin-top:8px">Lo que dijiste <span class="mute xs">(podés corregirlo)</span><textarea id="diaTexto" rows="5" maxlength="${TXT_MAX}" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.text)}</textarea></label><button class="link sm" id="diaCopiar">Copiar texto</button>` : '';
+  if (caja || !hay || !CFG.texto) return caja;
+  return `<button class="btn ghost" style="margin:8px 0 0" id="diaPasar">Pasar a texto</button><div class="mute xs" style="margin-top:6px">Lo hace un servicio automático (Cloudflare) que no guarda tu audio. Nadie de Simviosis lo escucha ni lo lee. Desde ahora sale solo en este celular.</div>`;
+}
+const textoBox = e => { const b = document.getElementById('textoBox'); if (b && ui.dia === e) b.innerHTML = textoCtl(e); };
+async function pedirTexto(blob) {
+  const { data, error } = await sb.functions.invoke('transcribir', { body: blob, headers: { 'Content-Type': blob.type || 'audio/webm' } });
+  if (error) throw error; return ((data && data.texto) || '').trim().slice(0, TXT_MAX);
+}
+function pasarATexto(e) {
+  const id = e.pasando = {};
+  textoBox(e);
+  e.listo = (async () => {
+    let tx = null;
+    try {
+      let b = e.blob; if (!b) { const { data, error } = await sb.storage.from(AUD).download(e.audio); if (error) throw error; b = data; }
+      tx = await pedirTexto(b);
+      if (e.pasando === id && !tx) toast('No se escuchó nada para pasar a texto');
+    } catch (x) { if (e.pasando === id) toast('No se pudo pasar a texto. El audio no se pierde: probá más tarde.'); }
+    if (e.pasando !== id) return null; // grabó otro o lo quitó
+    e.pasando = null; if (tx) e.text = tx; textoBox(e); return tx;
+  })();
+}
+document.addEventListener('input', ev => { if (!ui.dia) return; if (ev.target.id === 'diaTexto') { ui.dia.text = ev.target.value; ui.dia.textoVer = true; } if (ev.target.id === 'diaNota') ui.dia.note = ev.target.value; });
 function recKill() { const r = ui.dia && ui.dia.rec; if (r) { r.drop = true; try { r.mr.stop(); } catch (x) {} ui.dia.rec = null; } }
 async function recStart() {
   const e = ui.dia; if (!e || e.rec) return; const n = $('#diaNota'); if (n) e.note = n.value;
   if (!navigator.mediaDevices || !window.MediaRecorder) return toast('Tu celular no deja grabar audio desde acá.');
   let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (x) { return toast('No pudimos usar el micrófono. Revisá el permiso.'); }
   const mime = ['audio/webm', 'audio/mp4', 'audio/ogg'].find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m));
-  const mr = new MediaRecorder(st, mime ? { mimeType: mime } : undefined), ch = [], r = { mr, t0: Date.now() };
+  const mr = new MediaRecorder(st, { audioBitsPerSecond: AUD_BPS, ...(mime ? { mimeType: mime } : {}) }), ch = [], r = { mr, t0: Date.now() };
   mr.ondataavailable = ev => ev.data && ev.data.size && ch.push(ev.data);
-  mr.onstop = () => { st.getTracks().forEach(t => t.stop()); if (r.drop || ui.dia !== e) return; const b = new Blob(ch, { type: (mr.mimeType || mime || 'audio/webm').split(';')[0] });
-    e.rec = null; if (b.size) { if (e.blobUrl) URL.revokeObjectURL(e.blobUrl); e.blob = b; e.blobUrl = URL.createObjectURL(b); } render(true); };
+  // Si la pantalla se apaga, el celular corta la grabación: la dejamos prendida mientras graba.
+  const luz = navigator.wakeLock ? navigator.wakeLock.request('screen').catch(() => null) : null;
+  mr.onstop = () => { st.getTracks().forEach(t => t.stop()); if (luz) luz.then(l => l && l.release()).catch(() => {}); if (r.drop || ui.dia !== e) return; const b = new Blob(ch, { type: (mr.mimeType || mime || 'audio/webm').split(';')[0] });
+    e.rec = null; if (b.size) { if (e.blobUrl) URL.revokeObjectURL(e.blobUrl); e.blob = b; e.blobUrl = URL.createObjectURL(b); e.text = ''; e.textoVer = false; e.pasando = null; if (CFG.texto && lsGet(TXT_KEY)) pasarATexto(e); } render(true); };
   mr.start(); e.rec = r; render(true);
 }
 setInterval(() => { const r = ui.dia && ui.dia.rec; if (!r) return; const s = (Date.now() - r.t0) / 1000;
   if (s >= AUD_MAX) { try { r.mr.stop(); } catch (x) {} return; } const el = document.getElementById('recv'); if (el) el.textContent = mmss(s); }, 250);
-const diaNuevo = (f, mood) => { const e = diaDe(f); return { date: f, mood: mood != null ? mood : e ? e.mood : null, acts: e ? [...e.acts] : [], note: e ? e.note : '', audio: e ? e.audio : null, sleep: e ? e.sleep : null, energy: e ? e.energy : null }; };
+const diaNuevo = (f, mood) => { const e = diaDe(f); return { date: f, mood: mood != null ? mood : e ? e.mood : null, acts: e ? [...e.acts] : [], note: e ? e.note : '', audio: e ? e.audio : null, text: e ? e.text : '', sleep: e ? e.sleep : null, energy: e ? e.energy : null }; };
 /* Sergio 20/12: dos toques opcionales para tener mejores datos */
 const SUENO = [[4, 'Menos de 5 h'], [5.5, '5 a 6 h'], [6.5, '6 a 7 h'], [7.5, '7 a 8 h'], [8.5, 'Más de 8 h']];
 const suenoTxt = v => (SUENO.find(x => x[0] === +v) || [v, String(v).replace('.', ',') + ' h'])[1];
@@ -1489,9 +1523,9 @@ function diarioEditor(f) {
     <div class="row sp" style="margin:10px 0 4px">${ANIMOS.map(([v, l]) => `<button class="moodb" data-mood="${v}" aria-label="${l}">${cara(v, 46, e.mood === v)}<span class="xs ${e.mood === v ? '' : 'mute'}">${l}</span></button>`).join('')}</div>
     <div class="f" style="margin-top:10px"><span>¿Cuánto dormiste? <span class="mute xs">(opcional)</span></span><div class="goals">${SUENO.map(([v, l]) => `<button type="button" class="goal ${e.sleep === v ? 'on' : ''}" data-sue="${v}">${l}</button>`).join('')}</div></div>
     <div class="f"><span>Tu energía hoy <span class="mute xs">(opcional, de 1 a 5)</span></span><div class="goals">${[1, 2, 3, 4, 5].map(v => `<button type="button" class="goal ${e.energy === v ? 'on' : ''}" data-ene="${v}" style="min-width:44px">${v}</button>`).join('')}</div></div>
-    <div class="f" style="margin-top:10px"><span>Contalo en un audio <span class="mute xs">(opcional)</span></span>${audioCtl(e)}</div>
-    ${e.more || e.acts.length || e.note ? `<div class="f" style="margin-top:8px"><span>¿Qué hiciste? <span class="mute xs">Opcional, podés elegir varias</span></span><div class="goals">${ACTS.map(([k, l]) => `<button type="button" class="goal ${e.acts.includes(k) ? 'on' : ''}" data-dact="${k}">${l}</button>`).join('')}</div></div>
-    <label class="f">Nota <span class="mute xs">(opcional, solo la ves vos)</span><textarea id="diaNota" rows="2" maxlength="500" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.note)}</textarea></label>` : '<button class="link sm" style="display:block;margin:12px 0 4px" id="diaMas">+ Sumar qué hiciste o una nota</button>'}
+    <div class="f" style="margin-top:10px"><span>Contalo en un audio <span class="mute xs">(opcional)</span></span>${audioCtl(e)}<div id="textoBox">${textoCtl(e)}</div></div>
+    <div class="f" style="margin-top:8px"><span>¿Qué hiciste? <span class="mute xs">Opcional, podés elegir varias</span></span><div class="goals">${ACTS.map(([k, l]) => `<button type="button" class="goal ${e.acts.includes(k) ? 'on' : ''}" data-dact="${k}">${l}</button>`).join('')}</div></div>
+    <label class="f">Nota <span class="mute xs">(opcional, solo la ves vos)</span><textarea id="diaNota" rows="2" maxlength="500" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.note)}</textarea></label>
     <div class="grid2"><button class="btn" style="margin:0" id="diaSave" ${e.mood && !e.rec ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="diaNo">Cancelar</button></div>
     ${diaDe(f) ? '<button class="link xs" style="display:block;margin:10px auto 0;color:#E43A22" id="diaDel">Borrar este día</button>' : ''}</div>`;
 }
@@ -1544,7 +1578,7 @@ function diarioBody() {
 }
 function diasHtml(l) {
   audUrls(l.map(e => e.audio).filter(Boolean));
-  return l.map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${[e.sleep != null ? 'Dormí ' + suenoTxt(e.sleep).toLowerCase() : '', e.energy ? 'Energía ' + e.energy + '/5' : ''].concat(e.acts.map(actTxt)).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).filter(Boolean).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}</span></button>${e.audio ? audPlayer(e.audio) : ''}`).join('');
+  return l.map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${[e.sleep != null ? 'Dormí ' + suenoTxt(e.sleep).toLowerCase() : '', e.energy ? 'Energía ' + e.energy + '/5' : ''].concat(e.acts.map(actTxt)).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).filter(Boolean).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}${e.text ? `<span class="sm" style="display:block;margin-top:2px;white-space:pre-wrap">“${esc(e.text.length > 160 ? e.text.slice(0, 160).trim() + '…' : e.text)}”</span>` : ''}</span></button>${e.audio ? audPlayer(e.audio) : ''}`).join('');
 }
 /* Sergio 22/12: todo el historial del diario, de a un mes (solo meses con algo anotado) */
 const mesTxt = k => cap1(MESES[+k.slice(5, 7) - 1]) + ' ' + k.slice(0, 4);
@@ -1570,9 +1604,9 @@ function diarioDescargas(D) {
 function diarioLeerHtml(D, vino) {
   const f = today().split('-').reverse().join('/'), ks = [...new Set(D.map(x => x.date.slice(0, 7)))];
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mi diario</title><style>body{font:16px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#111;background:#fff;max-width:680px;margin:0 auto;padding:24px 16px}h1{font-size:26px;margin:0}h2{font-size:18px;margin:32px 0 4px}.d{border-top:1px solid #ddd;padding:12px 0;break-inside:avoid}.g{color:#666;font-size:14px}p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body><h1>Mi diario</h1><div class="g">Simviosis · ${D.length} día${D.length > 1 ? 's' : ''} · descargado el ${f}</div>`
-    + ks.map(k => `<h2>${mesTxt(k)}</h2>` + D.filter(x => x.date.slice(0, 7) === k).map(e => `<div class="d"><i style="background:${animoDe(e.mood)[2]}"></i><b>${nice(e.date)}: ${animoDe(e.mood)[1]}</b><div class="g">${[e.sleep != null ? 'Dormí ' + suenoTxt(e.sleep).toLowerCase() : '', e.energy ? 'Energía ' + e.energy + '/5' : '', ...e.acts.map(actTxt), vino.has(e.date) ? 'Sesión en Simviosis' : '', e.audio ? 'Audio: ' + esc(audNombre(e)) : ''].filter(Boolean).join(' · ')}</div>${e.note ? `<p>${esc(e.note)}</p>` : ''}</div>`).join('')).join('') + '</body></html>';
+    + ks.map(k => `<h2>${mesTxt(k)}</h2>` + D.filter(x => x.date.slice(0, 7) === k).map(e => `<div class="d"><i style="background:${animoDe(e.mood)[2]}"></i><b>${nice(e.date)}: ${animoDe(e.mood)[1]}</b><div class="g">${[e.sleep != null ? 'Dormí ' + suenoTxt(e.sleep).toLowerCase() : '', e.energy ? 'Energía ' + e.energy + '/5' : '', ...e.acts.map(actTxt), vino.has(e.date) ? 'Sesión en Simviosis' : '', e.audio ? 'Audio: ' + esc(audNombre(e)) : ''].filter(Boolean).join(' · ')}</div>${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.text ? `<p>Del audio: ${esc(e.text)}</p>` : ''}</div>`).join('')).join('') + '</body></html>';
 }
-const diarioCsv = (D, vino) => aCsv(D.map(e => ({ fecha: e.date, animo: e.mood, animo_texto: animoDe(e.mood)[1], energia: e.energy, horas_sueno: e.sleep, actividades: e.acts.map(actTxt).join(' | '), nota: e.note, sesion_en_simviosis: vino.has(e.date) ? 1 : 0, audio: e.audio ? audNombre(e) : '' })));
+const diarioCsv = (D, vino) => aCsv(D.map(e => ({ fecha: e.date, animo: e.mood, animo_texto: animoDe(e.mood)[1], energia: e.energy, horas_sueno: e.sleep, actividades: e.acts.map(actTxt).join(' | '), nota: e.note, texto_del_audio: e.text, sesion_en_simviosis: vino.has(e.date) ? 1 : 0, audio: e.audio ? audNombre(e) : '' })));
 // En iPhone abre "Compartir" (Guardar en Archivos, mail...); en el resto baja el archivo. Devuelve false si hace falta otro toque.
 async function entregar(blob, nombre) {
   const files = IOS && window.File ? [new File([blob], nombre, { type: blob.type })] : null;
@@ -2234,10 +2268,11 @@ document.addEventListener('click', e => {
   if (ds.diaedit) { recKill(); ui.dia = diaNuevo(ds.diaedit); render(); scrollTo(0, 0); return; }
   if (ds.sue && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; ui.dia.sleep = ui.dia.sleep === +ds.sue ? null : +ds.sue; return render(true); }
   if (ds.ene && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; ui.dia.energy = ui.dia.energy === +ds.ene ? null : +ds.ene; return render(true); }
-  if (t.id === 'diaMas' && ui.dia) { ui.dia.more = true; return render(true); }
   if (t.id === 'recGo' && ui.dia) return recStart();
   if (t.id === 'recStop' && ui.dia && ui.dia.rec) { try { ui.dia.rec.mr.stop(); } catch (x) {} return; }
-  if (t.id === 'recDel' && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; if (ui.dia.blob) { ui.dia.blob = null; ui.dia.blobUrl = null; } else ui.dia.audioDel = true; return render(true); }
+  if (t.id === 'diaPasar' && ui.dia) { lsSet(TXT_KEY, '1'); return pasarATexto(ui.dia); }
+  if (t.id === 'diaCopiar' && ui.dia) { const v = ui.dia.text; return (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => toast('Texto copiado'), () => { const x = $('#diaTexto'); if (x) { x.focus(); x.select(); } toast('Mantené apretado el texto para copiarlo'); }); }
+  if (t.id === 'recDel' && ui.dia) { ui.dia.pasando = null; const n = $('#diaNota'); if (n) ui.dia.note = n.value; if (ui.dia.blob) { ui.dia.blob = null; ui.dia.blobUrl = null; } else ui.dia.audioDel = true; return render(true); }
   if (ds.mood && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; ui.dia.mood = +ds.mood; return render(true); }
   if (ds.dact && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; const k = ds.dact, l = ui.dia.acts; ui.dia.acts = l.includes(k) ? l.filter(x => x !== k) : l.concat(k); return render(true); }
   if (t.id === 'diaNo') { recKill(); ui.dia = null; return render(true); }
@@ -2245,8 +2280,12 @@ document.addEventListener('click', e => {
     return act(async () => { let path = e.audioDel ? null : e.audio;
       if (e.blob) { const ty = e.blob.type || 'audio/webm', ext = /mp4|m4a|aac/.test(ty) ? 'm4a' : /ogg/.test(ty) ? 'ogg' : 'webm'; path = `${S.me}/${e.date}-${Date.now()}.${ext}`;
         const { error } = await sb.storage.from(AUD).upload(path, e.blob, { contentType: ty }); if (error) throw error; }
-      await q(sb.from('diario').upsert({ cliente_id: S.me, fecha: e.date, animo: e.mood, actividades: e.acts, nota: e.note || null, audio: path, sueno: e.sleep, energia: e.energy }, { onConflict: 'cliente_id,fecha' }));
-      if (e.audio && e.audio !== path) await sb.storage.from(AUD).remove([e.audio]).catch(() => {}); }, 'Guardado en tu diario'); }
+      const pend = e.pasando && path ? e.listo : null;
+      await q(sb.from('diario').upsert({ cliente_id: S.me, fecha: e.date, animo: e.mood, actividades: e.acts, nota: e.note || null, audio: path, transcripcion: e.text.trim() || null, sueno: e.sleep, energia: e.energy }, { onConflict: 'cliente_id,fecha' }));
+      if (e.audio && e.audio !== path) await sb.storage.from(AUD).remove([e.audio]).catch(() => {});
+      // Guardó antes de que terminara el texto: se suma después, sin pisar lo que haya corregido mientras tanto.
+      if (pend) pend.then(async tx => { if (!tx) return; const { data } = await sb.from('diario').update({ transcripcion: tx }).eq('cliente_id', S.me).eq('fecha', e.date).eq('audio', path).is('transcripcion', null).select('id');
+        const d = diaDe(e.date); if (data && data.length && d) { d.text = tx; if (ui.dia && ui.dia.date === e.date && !ui.dia.text && !ui.dia.blob) { ui.dia.text = tx; textoBox(ui.dia); } else if (!ui.dia) render(true); } }).catch(() => {}); }, 'Guardado en tu diario'); }
   if (t.id === 'diaDel' && ui.dia) { ui.diaListo = null; const f = ui.dia.date, a = (diaDe(f) || {}).audio; recKill(); ui.dia = null; return act(async () => { await q(sb.from('diario').delete().eq('cliente_id', S.me).eq('fecha', f)); if (a) await sb.storage.from(AUD).remove([a]).catch(() => {}); }, 'Día borrado'); }
   if (ds.encgo) { const e = encDe(ds.encgo); ui.enc = { bk: ds.encgo, ben: e ? [...e.ben] : [] }; return render(true); }
   if (ds.ben && ui.enc) { const k = ds.ben, l = ui.enc.ben; ui.enc.ben = k === 'nada' ? (l.includes('nada') ? [] : ['nada']) : l.includes(k) ? l.filter(x => x !== k) : l.filter(x => x !== 'nada').concat(k); return render(true); }
