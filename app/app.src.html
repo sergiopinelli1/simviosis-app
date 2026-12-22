@@ -277,7 +277,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.57.2';
+const BUILD = '1.58';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -287,6 +287,7 @@ const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, u
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, planName: (r.protocolo_nombre || '').trim() || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
 const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '' });
+const mapDia = x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null });
 // La base devuelve de a 1000 filas: pide las que falten para no perder las más nuevas.
 async function paginas(mk) { const out = []; for (let i = 0; ; i += 1000) { const r = await q(mk().range(i, i + 999)); out.push(...r); if (r.length < 1000) return out; } }
 async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
@@ -328,7 +329,7 @@ async function load() {
   const [pr, pg] = dueno ? await Promise.all([q(sb.from('precios').select('*')).catch(() => []), paginas(() => sb.from('pagos').select('*').gte('fecha', addDays(t, -400)).order('fecha').order('id')).catch(() => [])]) : [await q(sb.from('precios').select('*')).catch(() => []), []];
   const tx = await q(sb.from('textos').select('id, contenido')).catch(() => []);
   const en = await paginas(() => sb.from('encuestas').select('*').order('id')).catch(() => []);
-  const dy = mine ? await q(sb.from('diario').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(400)).catch(() => []) : [];
+  const dy = mine ? await paginas(() => sb.from('diario').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false })).catch(() => []) : [];
   const av = mine ? await q(sb.from('avisos').select('*').eq('cliente_id', mine.id).is('visto_at', null).order('created_at', { ascending: false }).limit(10)).catch(() => []) : [];
   const rd = dueno ? await q(sb.rpc('resumen_diario', { p_desde: addDays(t, -29) })).catch(() => null) : null;
   const ap = await q(sb.from('aperturas').select('*').gte('fecha', addDays(t, -1)).order('fecha').order('inicio')).catch(() => []);
@@ -336,7 +337,7 @@ async function load() {
   const occ = isHost ? null : await paginas(() => sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, DIAS_AGENDA) }).order('fecha').order('turno'));
   const firstHost = isHost && !S.isHost;
   Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, nivel, hasHosts, loaded: true,
-    me: mine ? mine.id : null, diario: dy.map(x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null })), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
+    me: mine ? mine.id : null, diario: dy.map(mapDia), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
     prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto, medio: x.medio || null })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
     credits: lb.map(c => ({ id: c.id, client: c.cliente_id, week: c.semana, step: c.paso, used: c.usado_en, from: c.origen })),
@@ -748,7 +749,7 @@ function vHistorial() {
     return `<h2 class="cap">${MESES[m - 1]} ${y} · ${fue} ${fue === 1 ? 'sesión' : 'sesiones'}${aus ? ' · ' + aus + ' no vino' : ''}</h2>` + l.map(b => `<div class="bk"><div class="row sp"><span>${esc(b.name)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)}</div></div>`).join(''); }).join('');
   return h + '<button class="btn ghost" id="histBack">Volver</button>';
 }
-async function loadMine() { try { ui.allMine = (await q(sb.from('turnos').select('*').eq('cliente_id', S.me).order('fecha'))).map(mapBk); } catch (e) { ui.allMine = []; } if (ui.histOn || ui.evo) render(true); }
+async function loadMine() { try { ui.allMine = (await q(sb.from('turnos').select('*').eq('cliente_id', S.me).order('fecha'))).map(mapBk); } catch (e) { ui.allMine = []; } if (ui.histOn || ui.evo || ui.diaHist) render(true); }
 /* Sergio 19/12: encuesta opcional después de cada sesión: qué beneficios sintió */
 const BENEF = [['energia', 'Más energía'], ['fatiga', 'Menos fatiga'], ['relajado', 'Más relajado'], ['claridad', 'Más claridad mental'], ['dolor', 'Menos dolor'], ['sueno', 'Mejor sueño'], ['rendimiento', 'Mejor rendimiento'], ['nada', 'Nada en especial']];
 const benTxt = k => (BENEF.find(x => x[0] === k) || [k, k])[1];
@@ -1425,7 +1426,8 @@ function cara(v, sz = 44, on = true) {
   return `<svg width="${sz}" height="${sz}" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="${on ? col : 'none'}" stroke="${col}" stroke-width="2"/><circle cx="16" cy="18" r="2.2" fill="${on ? '#fff' : col}"/><circle cx="28" cy="18" r="2.2" fill="${on ? '#fff' : col}"/><path d="${m}" fill="none" stroke="${on ? '#fff' : col}" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 }
 const diaDe = f => (S.diario || []).find(x => x.date === f);
-const vinoEl = f => S.bookings.some(b => b.client === S.me && b.date === f && hecha(b));
+// S.bookings trae solo los últimos meses: para días más viejos usa el historial completo (loadMine), si ya se cargó.
+const vinoEl = f => (f < addDays(today(), -59) && ui.allMine || S.bookings).some(b => b.client === S.me && b.date === f && hecha(b));
 const promedio = l => l.length ? l.reduce((a, x) => a + x.mood, 0) / l.length : null;
 function resumenDiario() {
   const D = S.diario || [], hoy = today(), out = [];
@@ -1536,14 +1538,74 @@ function diarioBody() {
   const cnt = ANIMOS.map(([v, l, c]) => [l, c, D.filter(x => x.date > addDays(hoy, -30) && x.mood === v).length]).filter(x => x[2]);
   if (cnt.length) { const mx = Math.max(...cnt.map(x => x[2])); h += '<div class="card">' + cnt.map(([l, c, n]) => `<div class="wbar"><span>${l}</span><div><i style="width:${n * 100 / mx}%;background:${c}"></i></div><b>${n} día${n > 1 ? 's' : ''}</b></div>`).join('') + '</div>'; }
   h += diarioGraficos();
-  audUrls(D.slice(0, 20).map(e => e.audio).filter(Boolean));
   h += diarioAviso();
-  h += '<h2 class="cap">Tus días</h2>' + (D.length ? D.slice(0, 20).map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${[e.sleep != null ? 'Dormí ' + suenoTxt(e.sleep).toLowerCase() : '', e.energy ? 'Energía ' + e.energy + '/5' : ''].concat(e.acts.map(actTxt)).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).filter(Boolean).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}</span></button>${e.audio ? audPlayer(e.audio) : ''}`).join('') : '<p class="mute">Todavía no anotaste ningún día.</p>');
+  h += '<h2 class="cap">Tus días</h2>' + (D.length ? diasHtml(D.slice(0, 20)) + '<button class="btn ghost" style="margin-top:16px" id="diaHistGo">Ver todo tu historial</button>' + diarioDescargas(D) : '<p class="mute">Todavía no anotaste ningún día.</p>');
   return h;
+}
+function diasHtml(l) {
+  audUrls(l.map(e => e.audio).filter(Boolean));
+  return l.map(e => `<button class="bk hrow" data-diaedit="${e.date}" style="width:100%;text-align:left;align-items:flex-start;gap:12px"><span style="flex:none">${cara(e.mood, 34)}</span><span style="flex:1;min-width:0"><b>${animoDe(e.mood)[1]}</b> <span class="mute xs">· ${nice(e.date)}</span><span class="mute xs" style="display:block">${[e.sleep != null ? 'Dormí ' + suenoTxt(e.sleep).toLowerCase() : '', e.energy ? 'Energía ' + e.energy + '/5' : ''].concat(e.acts.map(actTxt)).concat(vinoEl(e.date) ? ['Sesión en Simviosis'] : []).filter(Boolean).join(' · ')}</span>${e.note ? `<span class="sm" style="display:block;margin-top:2px">${esc(e.note)}</span>` : ''}</span></button>${e.audio ? audPlayer(e.audio) : ''}`).join('');
+}
+/* Sergio 22/12: todo el historial del diario, de a un mes (solo meses con algo anotado) */
+const mesTxt = k => cap1(MESES[+k.slice(5, 7) - 1]) + ' ' + k.slice(0, 4);
+function vDiaHist() {
+  const D = S.diario || [], ks = [...new Set(D.map(x => x.date.slice(0, 7)))].sort();
+  let h = '<button class="link sm" id="diaHistBack">‹ Volver</button><h1>tu historial</h1>';
+  if (ui.dia) h += diarioEditor(ui.dia.date);
+  if (!ks.length) return h + '<p class="mute">Todavía no anotaste ningún día.</p>';
+  const i = ks.includes(ui.diaMes) ? ks.indexOf(ui.diaMes) : ks.length - 1, l = D.filter(x => x.date.slice(0, 7) === ks[i]);
+  const fl = (k, t, l) => `<button class="link" style="font-size:26px;min-width:44px;min-height:44px;text-decoration:none;${k ? '' : 'visibility:hidden'}" data-diames="${k || ''}" aria-label="${l}">${t}</button>`;
+  h += `<div class="row sp" style="margin-top:12px">${fl(ks[i - 1], '‹', 'Mes anterior')}<div style="text-align:center"><b>${mesTxt(ks[i])}</b><div class="mute xs">${l.length} día${l.length > 1 ? 's' : ''} · en promedio, ${animoDe(promedio(l))[1].toLowerCase()}</div></div>${fl(ks[i + 1], '›', 'Mes siguiente')}</div>`;
+  return h + diasHtml(l) + diarioDescargas(D);
+}
+/* Descargar el diario: para leer (.html), planilla (.csv) y audios (.zip, de a 60 para no llenar la memoria del celular) */
+const AUD_PARTE = 60, conAudio = D => D.filter(x => x.audio).sort((a, b) => a.date < b.date ? -1 : 1);
+const audNombre = e => e.date + '.' + e.audio.split('.').pop();
+function diarioDescargas(D) {
+  const n = conAudio(D).length, b = (k, t) => `<button class="btn ghost" style="margin:10px 0 0" data-diadl="${k}">${t}</button>`;
+  let h = '<h2 class="cap">Descargar tu diario</h2><div class="mute xs">Te llevás todos los días que anotaste. El archivo es tuyo y tiene tus notas: guardalo donde solo lo veas vos.</div>' + b('leer', 'Para leer o imprimir') + b('csv', 'Planilla (Excel)');
+  for (let i = 0; i < n; i += AUD_PARTE) h += b('aud' + i, n > AUD_PARTE ? `Audios ${i + 1} a ${Math.min(n, i + AUD_PARTE)}` : `Audios (${n})`);
+  return h;
+}
+function diarioLeerHtml(D, vino) {
+  const f = today().split('-').reverse().join('/'), ks = [...new Set(D.map(x => x.date.slice(0, 7)))];
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mi diario</title><style>body{font:16px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#111;background:#fff;max-width:680px;margin:0 auto;padding:24px 16px}h1{font-size:26px;margin:0}h2{font-size:18px;margin:32px 0 4px}.d{border-top:1px solid #ddd;padding:12px 0;break-inside:avoid}.g{color:#666;font-size:14px}p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body><h1>Mi diario</h1><div class="g">Simviosis · ${D.length} día${D.length > 1 ? 's' : ''} · descargado el ${f}</div>`
+    + ks.map(k => `<h2>${mesTxt(k)}</h2>` + D.filter(x => x.date.slice(0, 7) === k).map(e => `<div class="d"><i style="background:${animoDe(e.mood)[2]}"></i><b>${nice(e.date)}: ${animoDe(e.mood)[1]}</b><div class="g">${[e.sleep != null ? 'Dormí ' + suenoTxt(e.sleep).toLowerCase() : '', e.energy ? 'Energía ' + e.energy + '/5' : '', ...e.acts.map(actTxt), vino.has(e.date) ? 'Sesión en Simviosis' : '', e.audio ? 'Audio: ' + esc(audNombre(e)) : ''].filter(Boolean).join(' · ')}</div>${e.note ? `<p>${esc(e.note)}</p>` : ''}</div>`).join('')).join('') + '</body></html>';
+}
+const diarioCsv = (D, vino) => aCsv(D.map(e => ({ fecha: e.date, animo: e.mood, animo_texto: animoDe(e.mood)[1], energia: e.energy, horas_sueno: e.sleep, actividades: e.acts.map(actTxt).join(' | '), nota: e.note, sesion_en_simviosis: vino.has(e.date) ? 1 : 0, audio: e.audio ? audNombre(e) : '' })));
+// En iPhone abre "Compartir" (Guardar en Archivos, mail...); en el resto baja el archivo. Devuelve false si hace falta otro toque.
+async function entregar(blob, nombre) {
+  const files = IOS && window.File ? [new File([blob], nombre, { type: blob.type })] : null;
+  if (!files || !navigator.canShare || !navigator.canShare({ files })) { bajar(blob, nombre); toast('Diario descargado'); return true; }
+  try { await navigator.share({ files }); } catch (e) { if (e.name === 'NotAllowedError') return false; if (e.name !== 'AbortError') throw e; }
+  return true;
+}
+async function descargarDiario(k) {
+  if (ui.bajando) return; ui.bajando = true;
+  try {
+    let l = ui.diaListo && ui.diaListo.k === k ? ui.diaListo : null; ui.diaListo = null;
+    if (!l) {
+      toast('Preparando tu diario…');
+      // Lee todo de nuevo: si algo falla, avisa en vez de dar un archivo incompleto.
+      const D = (await paginas(() => sb.from('diario').select('*').eq('cliente_id', S.me).order('fecha', { ascending: false }))).map(mapDia), f = today();
+      if (!D.length) return toast('Todavía no anotaste ningún día');
+      if (k.startsWith('aud')) {
+        const files = [], i = +k.slice(3), p = conAudio(D).slice(i, i + AUD_PARTE);
+        for (const e of p) { const { data, error } = await sb.storage.from(AUD).download(e.audio); if (error) throw error; files.push([audNombre(e), new Uint8Array(await data.arrayBuffer())]); }
+        if (!files.length) return toast('No hay audios para descargar');
+        l = { k, blob: hacerZip(files), nombre: `mi-diario-audios-${p[0].date}-a-${p[p.length - 1].date}.zip` };
+      } else {
+        const bk = await paginas(() => sb.from('turnos').select('*').eq('cliente_id', S.me).order('fecha').order('id')), vino = new Set(bk.map(mapBk).filter(hecha).map(b => b.date));
+        l = k === 'csv' ? { k, blob: new Blob([diarioCsv(D, vino)], { type: 'text/csv;charset=utf-8' }), nombre: 'mi-diario-' + f + '.csv' } : { k, blob: new Blob([diarioLeerHtml(D, vino)], { type: 'text/html;charset=utf-8' }), nombre: 'mi-diario-' + f + '.html' };
+      }
+    }
+    if (!await entregar(l.blob, l.nombre)) { ui.diaListo = l; toast('Listo. Tocá el botón otra vez para guardarlo'); }
+  } catch (e) { toast('No se pudo descargar. Probá de nuevo.'); } finally { ui.bajando = false; }
 }
 /* Sergio 20/12: el Diario vive dentro de Registro (Diario | Terapias) */
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 function vRegistro() {
+  if (ui.diaHist && !ui.tm) return vDiaHist();
   const tab = ui.tm ? 'terapias' : ui.regTab || lsGet('simviosis-regtab') || 'diario';
   return '<h1>registro</h1><div class="tabs" style="margin-bottom:12px">' + [['diario', 'Diario'], ['terapias', 'Terapias']].map(([id, n]) => `<button data-regtab="${id}" class="${id === tab ? 'on' : ''}" ${ui.tm && id !== tab ? 'disabled' : ''}>${n}</button>`).join('') + '</div>'
     + (tab === 'diario' ? diarioBody() : regTerapias());
@@ -1995,7 +2057,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.hecha = null; if (v !== 'registro') { recKill(); ui.dia = null; ui.man = null; } ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.acti = null; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.hecha = null; ui.diaHist = false; ui.diaListo = null; if (v !== 'registro') { recKill(); ui.dia = null; ui.man = null; } ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.acti = null; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -2163,7 +2225,11 @@ document.addEventListener('click', e => {
   if (ds.sincargo != null && t.closest('#main')) { const c = S.clients.find(x => x.id === ui.cli); if (!c) return; const v = ds.sincargo || null;
     const upd = { sin_cargo: v }; if (!v && c.plan && c.nextPay && c.nextPay < today()) upd.proximo_pago = addMonth(today());
     return act(() => q(sb.from('clientes').update(upd).eq('id', c.id)), v ? 'Sin cargo: ' + sinCargoTxt(v) : 'Vuelve a pagar' + (upd.proximo_pago ? ': habilitado hasta el ' + nice(upd.proximo_pago) : '')); }
-  if (ds.regtab) { recKill(); ui.dia = null; ui.regTab = ds.regtab; lsSet('simviosis-regtab', ds.regtab); if (ui.view !== 'registro') return go('registro'); render(true); return; }
+  if (t.id === 'diaHistGo') { recKill(); ui.dia = null; ui.diaHist = true; ui.diaMes = null; if (!ui.allMine) loadMine(); render(); scrollTo(0, 0); return; }
+  if (t.id === 'diaHistBack') { recKill(); ui.dia = null; ui.diaHist = false; render(); scrollTo(0, 0); return; }
+  if (ds.diames) { recKill(); ui.dia = null; ui.diaMes = ds.diames; render(true); return; }
+  if (ds.diadl) return descargarDiario(ds.diadl);
+  if (ds.regtab) { recKill(); ui.dia = null; ui.diaHist = false; ui.regTab = ds.regtab; lsSet('simviosis-regtab', ds.regtab); if (ui.view !== 'registro') return go('registro'); render(true); return; }
   if (ds.moodgo) { ui.dia = diaNuevo(today(), +ds.moodgo); ui.regTab = 'diario'; go('registro'); return; }
   if (ds.diaedit) { recKill(); ui.dia = diaNuevo(ds.diaedit); render(); scrollTo(0, 0); return; }
   if (ds.sue && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; ui.dia.sleep = ui.dia.sleep === +ds.sue ? null : +ds.sue; return render(true); }
@@ -2175,13 +2241,13 @@ document.addEventListener('click', e => {
   if (ds.mood && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; ui.dia.mood = +ds.mood; return render(true); }
   if (ds.dact && ui.dia) { const n = $('#diaNota'); if (n) ui.dia.note = n.value; const k = ds.dact, l = ui.dia.acts; ui.dia.acts = l.includes(k) ? l.filter(x => x !== k) : l.concat(k); return render(true); }
   if (t.id === 'diaNo') { recKill(); ui.dia = null; return render(true); }
-  if (t.id === 'diaSave' && ui.dia && !ui.dia.rec) { const e = ui.dia, n = $('#diaNota'); if (n) e.note = n.value.trim().slice(0, 500); ui.dia = null;
+  if (t.id === 'diaSave' && ui.dia && !ui.dia.rec) { ui.diaListo = null; const e = ui.dia, n = $('#diaNota'); if (n) e.note = n.value.trim().slice(0, 500); ui.dia = null;
     return act(async () => { let path = e.audioDel ? null : e.audio;
       if (e.blob) { const ty = e.blob.type || 'audio/webm', ext = /mp4|m4a|aac/.test(ty) ? 'm4a' : /ogg/.test(ty) ? 'ogg' : 'webm'; path = `${S.me}/${e.date}-${Date.now()}.${ext}`;
         const { error } = await sb.storage.from(AUD).upload(path, e.blob, { contentType: ty }); if (error) throw error; }
       await q(sb.from('diario').upsert({ cliente_id: S.me, fecha: e.date, animo: e.mood, actividades: e.acts, nota: e.note || null, audio: path, sueno: e.sleep, energia: e.energy }, { onConflict: 'cliente_id,fecha' }));
       if (e.audio && e.audio !== path) await sb.storage.from(AUD).remove([e.audio]).catch(() => {}); }, 'Guardado en tu diario'); }
-  if (t.id === 'diaDel' && ui.dia) { const f = ui.dia.date, a = (diaDe(f) || {}).audio; recKill(); ui.dia = null; return act(async () => { await q(sb.from('diario').delete().eq('cliente_id', S.me).eq('fecha', f)); if (a) await sb.storage.from(AUD).remove([a]).catch(() => {}); }, 'Día borrado'); }
+  if (t.id === 'diaDel' && ui.dia) { ui.diaListo = null; const f = ui.dia.date, a = (diaDe(f) || {}).audio; recKill(); ui.dia = null; return act(async () => { await q(sb.from('diario').delete().eq('cliente_id', S.me).eq('fecha', f)); if (a) await sb.storage.from(AUD).remove([a]).catch(() => {}); }, 'Día borrado'); }
   if (ds.encgo) { const e = encDe(ds.encgo); ui.enc = { bk: ds.encgo, ben: e ? [...e.ben] : [] }; return render(true); }
   if (ds.ben && ui.enc) { const k = ds.ben, l = ui.enc.ben; ui.enc.ben = k === 'nada' ? (l.includes('nada') ? [] : ['nada']) : l.includes(k) ? l.filter(x => x !== k) : l.filter(x => x !== 'nada').concat(k); return render(true); }
   if (t.id === 'encNo') { const id = ui.enc && ui.enc.bk; ui.enc = null; try { const sk = JSON.parse(localStorage.getItem('simviosis-enc-skip') || '[]'); if (id && !sk.includes(id)) localStorage.setItem('simviosis-enc-skip', JSON.stringify(sk.concat(id).slice(-100))); } catch (e) {} return render(true); }
