@@ -1473,7 +1473,7 @@ function textoCtl(e) {
   if (e.rec) return '';
   const hay = e.blob || (e.audio && !e.audioDel);
   if (e.pasando) return '<div class="mute xs" style="margin-top:8px" role="status">Pasando a texto… Podés guardar, se completa solo.</div>';
-  const caja = e.text || e.textoVer ? `<label class="f" style="margin-top:8px">Lo que dijiste <span class="mute xs">(podés corregirlo)</span><textarea id="diaTexto" rows="5" maxlength="${TXT_MAX}" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.text)}</textarea></label><button class="link sm" id="diaCopiar">Copiar texto</button>` : '';
+  const caja = e.text || e.textoVer ? `<label class="f" style="margin-top:8px">Lo que dijiste <span class="mute xs">(podés corregirlo)</span><textarea id="diaTexto" rows="5" maxlength="${TXT_MAX}" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-weight:400;font-size:14px">${esc(e.text)}</textarea></label><button class="link sm" id="diaCopiar">Copiar texto</button>` : '';
   if (caja || !hay || !CFG.texto) return caja;
   return `<button class="btn ghost" style="margin:8px 0 0" id="diaPasar">Pasar a texto</button><div class="mute xs" style="margin-top:6px">Lo hace un servicio automático (Cloudflare) que no guarda tu audio. Nadie de Simviosis lo escucha ni lo lee. Desde ahora sale solo en este celular.</div>`;
 }
@@ -1525,7 +1525,7 @@ function diarioEditor(f) {
     <div class="f"><span>Tu energía hoy <span class="mute xs">(opcional, de 1 a 5)</span></span><div class="goals">${[1, 2, 3, 4, 5].map(v => `<button type="button" class="goal ${e.energy === v ? 'on' : ''}" data-ene="${v}" style="min-width:44px">${v}</button>`).join('')}</div></div>
     <div class="f" style="margin-top:10px"><span>Contalo en un audio <span class="mute xs">(opcional)</span></span>${audioCtl(e)}<div id="textoBox">${textoCtl(e)}</div></div>
     <div class="f" style="margin-top:8px"><span>¿Qué hiciste? <span class="mute xs">Opcional, podés elegir varias</span></span><div class="goals">${ACTS.map(([k, l]) => `<button type="button" class="goal ${e.acts.includes(k) ? 'on' : ''}" data-dact="${k}">${l}</button>`).join('')}</div></div>
-    <label class="f">Nota <span class="mute xs">(opcional, solo la ves vos)</span><textarea id="diaNota" rows="2" maxlength="500" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-size:14px">${esc(e.note)}</textarea></label>
+    <label class="f">Nota <span class="mute xs">(opcional, solo la ves vos)</span><textarea id="diaNota" rows="2" maxlength="500" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:10px;font:inherit;font-weight:400;font-size:14px">${esc(e.note)}</textarea></label>
     <div class="grid2"><button class="btn" style="margin:0" id="diaSave" ${e.mood && !e.rec ? '' : 'disabled'}>Guardar</button><button class="btn ghost" style="margin:0" id="diaNo">Cancelar</button></div>
     ${diaDe(f) ? '<button class="link xs" style="display:block;margin:10px auto 0;color:#E43A22" id="diaDel">Borrar este día</button>' : ''}</div>`;
 }
