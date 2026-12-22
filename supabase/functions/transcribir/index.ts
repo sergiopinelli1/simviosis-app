@@ -3,6 +3,7 @@
 // Usa Whisper en Cloudflare Workers AI, plan gratis: 10.000 neuronas por día (unos 210 minutos de audio).
 // Si se pasan, Cloudflare responde error y no cobra. Acá no se guarda ni se registra nada del audio ni del texto.
 // Claves en Supabase → Edge Functions → Secrets: CF_ACCOUNT_ID y CF_AI_TOKEN (plantilla "Workers AI": Read y Edit).
+// Se publica con verify_jwt = false: la sesión la valida la base (mi_cliente_id), que acepta todos los tipos de firma.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 
@@ -17,9 +18,11 @@ Deno.serve(async (req) => {
 
   // Solo clientes con sesión iniciada.
   const auth = req.headers.get("authorization") ?? "";
+  if (!auth) return json({ error: "no autorizado" }, 401);
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
-  const { data: cliente } = await db.rpc("mi_cliente_id");
-  if (!cliente) return json({ error: "no autorizado" }, 401);
+  const { data: cliente, error } = await db.rpc("mi_cliente_id");
+  if (error) console.error("sesion", error.code, error.message);
+  if (error || !cliente) return json({ error: "no autorizado", codigo: error?.code ?? null }, 401);
 
   const cuenta = Deno.env.get("CF_ACCOUNT_ID"), token = Deno.env.get("CF_AI_TOKEN");
   if (!cuenta || !token) return json({ error: "falta configurar" }, 503);
