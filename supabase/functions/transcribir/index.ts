@@ -2,7 +2,7 @@
 // POST con el audio en el cuerpo y la sesión del cliente → { texto }.
 // Usa Whisper en Cloudflare Workers AI, plan gratis: 10.000 neuronas por día (unos 210 minutos de audio).
 // Si se pasan, Cloudflare responde error y no cobra. Acá no se guarda ni se registra nada del audio ni del texto.
-// Claves en Supabase → Edge Functions → Secrets: CF_ACCOUNT_ID y CF_AI_TOKEN (permiso "Workers AI: Read").
+// Claves en Supabase → Edge Functions → Secrets: CF_ACCOUNT_ID y CF_AI_TOKEN (plantilla "Workers AI": Read y Edit).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 
