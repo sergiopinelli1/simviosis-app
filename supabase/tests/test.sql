@@ -507,3 +507,26 @@ select igual(mi_nivel(), null::text, 'recepción ya no entra');
 select falla('select equipo_turnos(current_date)', 'Solo para el equipo');
 reset role;
 \echo NIVELES Y REGISTRO OK
+
+-- Sergio 23/12: tope por período de 30 días = 4 × por semana, aunque toque 5 semanas; libres incluidas, 4.
+reset role; select como('sergio@test.com'); set role authenticated;
+insert into clientes (email, nombre, estado, protocolo, proximo_pago) values
+  ('tope@test.com', 'Tope', 'activo', 'm-hiper-1', (select lun from dia) + 32),
+  ('tope2@test.com', 'Tope Dos', 'activo', 'deporte-base', (select lun from dia) + 32);
+create temp table tp as select (select id from clientes where email = 'tope@test.com') a, (select id from clientes where email = 'tope2@test.com') b;
+grant select on tp to authenticated;
+select reservar('m-hiper-1-s', (select lun from dia) + 2, 1140, (select a from tp));
+select reservar('m-hiper-1-s', (select lun from dia) + 9, 1140, (select a from tp));
+select reservar('m-hiper-1-s', (select lun from dia) + 16, 1140, (select a from tp));
+select reservar('m-hiper-1-s', (select lun from dia) + 23, 1140, (select a from tp));
+select falla($$ select reservar('m-hiper-1-s', (select lun from dia) + 30, 1140, (select a from tp)) $$, 'sesiones de tu mes');
+select igual((select count(*)::int from turnos where cliente_id = (select a from tp) and estado <> 'cancelado'), 4, 'cámara 1x: 4 en el mes aunque toque 5 semanas');
+select reservar('m-hiper-1-s', (select lun from dia) + 32, 1140, (select a from tp)); -- arranca el período siguiente
+select falla($$ select mover_turno((select id from turnos where cliente_id = (select a from tp) and fecha = (select lun from dia) + 32), (select lun from dia) + 29, 1140) $$, 'sesiones en ese mes');
+select reservar('extra-0', (select lun from dia) + 2, 1140, (select b from tp));
+select reservar('extra-0', (select lun from dia) + 9, 1140, (select b from tp));
+select reservar('extra-0', (select lun from dia) + 16, 1140, (select b from tp));
+select reservar('extra-0', (select lun from dia) + 23, 1140, (select b from tp));
+select falla($$ select reservar('extra-0', (select lun from dia) + 30, 1140, (select b from tp)) $$, 'esa sesión libre en tu mes');
+reset role;
+\echo TOPE MENSUAL OK

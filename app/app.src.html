@@ -261,7 +261,10 @@ const wkOf = c => (c && c.perWeek) || E.weekly(c && c.plan);
 /* Sergio 19/12: si el host le permite acumular, el tope es por período de 30 días (alineado con su vencimiento) y no por semana */
 const periodoIni = (c, d) => { if (!c.nextPay) return d.slice(0, 8) + '01'; const n = Math.floor((E.parse(d) - E.parse(c.nextPay)) / 864e5 / 30); return addDays(c.nextPay, 30 * n); };
 const cupo = (c, d) => { if (c && c.acum) { const ini = periodoIni(c, d), fin = addDays(ini, 30); return { mes: true, max: c.acum, used: S.bookings.filter(b => b.client === c.id && b.plan && b.status !== 'cancelado' && b.date >= ini && b.date < fin).length, ini, fin }; }
-  return { mes: false, max: c && c.plan ? wkOf(c) : 3, used: E.weekUsed(S, c.id, d) }; };
+  const max = c && c.plan ? wkOf(c) : 3; let used = E.weekUsed(S, c.id, d);
+  if (c && c.plan) { const ini = periodoIni(c, d), fin = addDays(ini, 30), resto = 4 * max - S.bookings.filter(b => b.client === c.id && b.plan && b.status !== 'cancelado' && b.date >= ini && b.date < fin).length;
+    if (max - used > resto) used = max - Math.max(0, resto); } /* Sergio 23/12: no pasar 4 semanas por período de 30 días */
+  return { mes: false, max, used }; };
 // Días del protocolo: el personal que armó el host o el estándar.
 const planBlocks = c => !c || !c.plan ? [] : c.custom ? c.custom.map((b, i) => ({ id: 'mio-' + i, name: E.CIRCUITOS[c.plan].name + ' · ' + b.name, block: b.name, steps: b.steps, mine: true }))
   : E.CIRCUITOS[c.plan].blocks.map(b => ({ ...E.findOffer(b.id), block: b.name }));
@@ -277,7 +280,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.59.1';
+const BUILD = '1.60';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -400,7 +403,9 @@ const stepsOf = b => b.steps || E.findOffer(b.offerId).steps;
 // Libres: las que trae el protocolo cada semana (se renuevan el lunes) + las que destildó de un bloque.
 const myCredits = id => { const c = S.clients.find(x => x.id === id), wk = E.weekKey(today());
   const inc = overdue(c) ? [] : extrasOf(c).map((st, i) => ({ id: 'x' + i, extra: i, step: st, week: wk, client: id }))
-    .filter(x => !S.bookings.some(b => b.client === id && b.offerId === 'extra-' + x.extra && b.status !== 'cancelado' && E.weekKey(b.date) === wk));
+    .filter(x => !S.bookings.some(b => b.client === id && b.offerId === 'extra-' + x.extra && b.status !== 'cancelado' && E.weekKey(b.date) === wk))
+    .filter(x => { const ini = periodoIni(c, today()), fin = addDays(ini, 30); /* Sergio 23/12: cada libre incluida, como máximo 4 por período de 30 días */
+      return S.bookings.filter(b => b.client === id && b.offerId === 'extra-' + x.extra && b.status !== 'cancelado' && b.date >= ini && b.date < fin).length < 4; });
   return inc.concat(S.credits.filter(c => c.client === id && !c.used && c.week >= wk)); };
 const creditBy = id => myCredits(flowCli() ? flowCli().id : S.me).find(x => x.id === id);
 /* Sergio 19/12: cada día del protocolo una vez por semana y como máximo una sesión del protocolo por día (también lo valida el servidor) */
@@ -408,6 +413,9 @@ function planChoque(c, offerId, date, ignoreId) {
   if (!c) return null;
   const mias = S.bookings.filter(b => b.client === c.id && b.plan && b.status !== 'cancelado' && b.id !== ignoreId);
   if (mias.some(b => b.date === date)) return 'Ya tenés una sesión de tu protocolo ese día. Elegí otro día.';
+  /* Sergio 23/12: la membresía dura 30 días y puede tocar 5 semanas: como máximo 4 semanas de sesiones por período (también lo valida el servidor) */
+  if (!c.acum) { const ini = periodoIni(c, date), fin = addDays(ini, 30), tope = 4 * wkOf(c);
+    if (mias.filter(b => b.date >= ini && b.date < fin).length >= tope) return `Ya usaste las ${tope} sesiones de tu mes (del ${nice(ini)} al ${nice(addDays(fin, -1))}). Se renuevan el ${nice(fin)}.`; }
   const bl = planBlocks(c), o = bl.find(x => x.id === offerId);
   if (!c.acum && bl.length >= wkOf(c) && mias.some(b => b.offerId === offerId && E.weekKey(b.date) === E.weekKey(date))) return `${esc(o ? o.block || o.name : 'Ese día del protocolo')} ya está reservado la semana del ${nice(E.weekKey(date))}. Elegí otro día de tu protocolo u otra semana.`;
   return null;
