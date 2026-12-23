@@ -158,6 +158,8 @@ input:disabled{background:var(--soft);color:var(--mute)}
 .login .auth .btn{min-height:clamp(44px,6.4vh,52px);margin-top:clamp(6px,1.2vh,10px)}
 .login .auth .btn.line:first-of-type{margin-top:clamp(10px,2.4vh,22px)}
 .login .legal{margin-top:clamp(8px,1.6vh,16px)}
+.avisomail{background:#f4f4f4;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.4;margin-top:clamp(6px,1.4vh,14px)}
+@media(max-height:600px){.login .auth .ah+p.mute:has(+.avisomail){display:none}}
 .demo{display:block;margin:6px auto 0;font-size:12px}
 .auth{display:flex;flex-direction:column;min-height:calc(100vh - 90px);padding-top:10px}
 .auth .ah{font-size:36px;margin-top:auto}
@@ -469,7 +471,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.60';
+const BUILD = '1.60.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -1540,6 +1542,7 @@ function vLogin() {
     <button class="link" style="display:block;margin:10px auto 0" data-auth="start">Volver</button></div>`; }
   return `<div class="auth">${LOGO}${ISO}<h1 class="ah">Construido para quienes buscan rendir y <span class="acc">vivir</span> mejor</h1>
     <p class="mute">Reservá tus circuitos y terapias, mirá tus sesiones de la semana y tu membresía.</p>
+    ${CFG.google || CFG.apple ? '' : '<div class="avisomail"><b>Registrate con tu email.</b> El registro con Google o Apple todavía no está disponible.</div>'}
     <button class="btn line" data-login="google">${G} Continuar con Google</button>
     <button class="btn line" data-login="apple">${AP} Continuar con Apple</button>
     <button class="btn" data-auth="email">✉︎ Continuar con mail</button>
