@@ -325,7 +325,7 @@ nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbad
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-  const hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  const hhmm = m => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
   // Horario (Sergio, 16/12): L-V 8-13 y 15-22, sáb 10-20, dom cerrado. Devuelve los tramos abiertos.
   // Aperturas extra del host (Sergio 19/12): { 'AAAA-MM-DD': [[inicio, fin], ...] } que se suman al horario base.
   let EXTRA = {};
@@ -346,23 +346,28 @@ nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbad
     return steps.map(s => { const seg = { k: s.k, label: s.label, res: s.res, start: t, end: t + s.min }; t += s.min; return seg; });
   }
   const active = b => b.status !== 'cancelado';
+  // Minutos que separan otra fecha de ésta, si es la misma o la de al lado (una sesión del dueño puede pasar la medianoche).
+  const corre = (date, otra) => { if (otra === date) return 0; const n = Math.round((parse(otra) - parse(date)) / 864e5); return Math.abs(n) === 1 ? n * 1440 : null; };
   // Ocupación máxima de un recurso dentro de [a,b) en una fecha.
   function maxLoad(state, date, res, a, b, ignoreId) {
     const iv = [];
     for (const bk of state.bookings) {
-      if (bk.date !== date || !active(bk) || bk.id === ignoreId) continue;
-      for (const sg of bk.segs) if (sg.res.includes(res) && sg.start < b && sg.end > a) iv.push([Math.max(a, sg.start), Math.min(b, sg.end)]);
+      if (!active(bk) || bk.id === ignoreId) continue;
+      const m = corre(date, bk.date); if (m == null) continue;
+      for (const sg of bk.segs) if (sg.res.includes(res) && sg.start + m < b && sg.end + m > a) iv.push([Math.max(a, sg.start + m), Math.min(b, sg.end + m)]);
     }
     let max = 0;
     for (const [p] of iv.concat([[a]])) { let c = 0; for (const [x, y] of iv) if (x <= p && y > p) c++; if (c > max) max = c; }
     return max;
   }
   function blocked(state, date, res, a, b) {
-    return state.blocks.some(k => k.date === date && (k.res === 'all' || k.res === res) && k.start < b && k.end > a);
+    return state.blocks.some(k => { if (k.allDay || (k.res !== 'all' && k.res !== res)) return false;
+      const m = corre(date, k.date); return m != null && m >= 0 && k.start + m < b && k.end + m > a; });
   }
   // ¿Entra esta secuencia empezando a "start"? Devuelve null si sí, o el motivo si no.
+  // state.free (solo el dueño, Sergio 24/12): vale cualquier hora del día; cupos y bloqueos siguen contando.
   function check(state, date, steps, start, ignoreId) {
-    const h = hours(date);
+    const h = state.free ? [[0, Infinity]] : hours(date);
     if (!h || closedDay(state, date)) return 'cerrado';
     const segs = segments(steps, start), end = segs[segs.length - 1].end;
     if (!h.some(([a, b]) => start >= a && end <= b)) return 'fuera de horario';
@@ -373,7 +378,7 @@ nav.bot .nbadge{position:absolute;top:2px;right:2px;margin:0}.desk nav.bot .nbad
     return null;
   }
   function slots(state, date, steps, opts = {}) {
-    const h = hours(date); if (!h || closedDay(state, date)) return [];
+    const h = state.free ? [[0, 1440]] : hours(date); if (!h || closedDay(state, date)) return [];
     const out = [];
     for (const [a, z] of h) for (let t = a; t < z; t += RULES.slotStep) {
       if (opts.notBefore != null && t < opts.notBefore) continue;
@@ -471,7 +476,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.60.5';
+const BUILD = '1.61.1';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -480,7 +485,7 @@ const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, u
   recDia: !!r.recordar_diario, train: r.entrena || '', plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, planName: (r.protocolo_nombre || '').trim() || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
-const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '' });
+const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '', fuera: !!r.fuera_horario });
 const mapDia = x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, text: x.transcripcion || '', sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null });
 // La base devuelve de a 1000 filas: pide las que falten para no perder las más nuevas.
 async function paginas(mk) { const out = []; for (let i = 0; ; i += 1000) { const r = await q(mk().range(i, i + 999)); out.push(...r); if (r.length < 1000) return out; } }
@@ -546,6 +551,8 @@ async function load() {
   else if (firstHost) { let pref = null; try { pref = localStorage.getItem('simviosis-rol'); } catch (e) {} S.role = location.hash === '#host' || innerWidth >= 900 ? 'host' : pref || 'host'; }
 }
 const occState = () => ({ bookings: S.occ, blocks: S.blocks });
+/* Sergio 24/12: el dueño reserva a cualquier hora (la base lo permite solo a él); el resto, dentro del horario */
+const reservaState = () => ({ ...occState(), free: esDueno() });
 let busyN = 0;
 const busy = on => { busyN += on ? 1 : -1; document.body.classList.toggle('busy', busyN > 0); };
 async function act(fn, ok) {
@@ -571,7 +578,7 @@ async function refreshSolo() {
   if (busyN || escribiendo()) return;
   const f = ui.flow; // si mientras elegía le ocuparon el horario, se lo sacamos antes de confirmar
   if (f && f.slot != null && f.date) { const o = flowOffer(f);
-    if (o && !E.slots(occState(), f.date, o.steps, { notBefore: f.date === today() ? nowMin() : null, ignoreId: f.moveId }).includes(f.slot)) { f.slot = null; toast('Ese horario se acaba de ocupar. Elegí otro'); } }
+    if (o && !E.slots(reservaState(), f.date, o.steps, { notBefore: f.date === today() ? nowMin() : null, ignoreId: f.moveId }).includes(f.slot)) { f.slot = null; toast('Ese horario se acaba de ocupar. Elegí otro'); } }
   render(true);
 }
 async function refresh() { if (!sb || busyN) return; try { await load(); render(true); } catch (e) {} }
@@ -583,6 +590,7 @@ const me = () => S.clients.find(c => c.id === S.me);
 const cname = id => (S.clients.find(c => c.id === id) || {}).name || '—';
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600); };
 const isOpen = d => E.hours(d) && !E.closedDay(S, d);
+const puedeDia = d => isOpen(d) || (esDueno() && !E.closedDay(S, d)); /* el dueño también los domingos */
 const openDays = n => { const out = []; for (let i = 0; out.length < n && i < 120; i++) out.push(addDays(today(), i)); return out; };
 // Días que se pueden ver y reservar hacia adelante: dos meses desde hoy, se corre solo cada día (Sergio 17/12).
 const DIAS_AGENDA = 61;
@@ -619,8 +627,8 @@ function repetible(c) {
   if (!b) return null;
   const o = offerFor(c, b.offerId); if (!o) return null;
   let d = addDays(b.date, 7); while (d < today() || (d === today() && b.start <= nowMin()) || (b.plan && planChoque(c, b.offerId, d))) d = addDays(d, 7);
-  if (d > addDays(today(), DIAS_AGENDA - 1) || (finMemb(c) && d > finMemb(c)) || !isOpen(d)) return null;
-  const libre = E.slots(occState(), d, o.steps, { notBefore: d === today() ? nowMin() : null }).includes(b.start);
+  if (d > addDays(today(), DIAS_AGENDA - 1) || (finMemb(c) && d > finMemb(c)) || !puedeDia(d)) return null;
+  const libre = E.slots(reservaState(), d, o.steps, { notBefore: d === today() ? nowMin() : null }).includes(b.start);
   return { offer: b.offerId, plan: !!b.plan, name: o.name, date: d, slot: libre ? b.start : null, start: b.start };
 }
 function flowOffer(f) {
@@ -631,7 +639,7 @@ function flowOffer(f) {
   return { ...o, steps: o.steps.filter((_, i) => !skip.includes(i)), skipped: o.steps.filter((_, i) => skip.includes(i)) };
 }
 function dayStrip(sel, attr, ok, lleno) {
-  return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d), full = lleno && isOpen(d) && lleno(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}${full ? ' lleno' : ''}" ${(attr === 'bday' && ui.blk && ui.blk.mode === 'abrir') || (E.hours(d) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d))) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${full ? 'lleno' : MON[x.getMonth()]}</small></button>`; }).join('') + '</div>' + (desk() ? '<div class="dnav"><button data-dscroll="-1" aria-label="Días anteriores">‹</button><button data-dscroll="1" aria-label="Días siguientes">›</button></div>' : '');
+  return '<div class="days">' + openDays(DIAS_AGENDA).map(d => { const x = E.parse(d), full = lleno && isOpen(d) && lleno(d); return `<button data-${attr}="${d}" class="${d === sel ? 'on' : ''}${full ? ' lleno' : ''}" ${(attr === 'bday' && ui.blk && ui.blk.mode === 'abrir') || ((E.hours(d) || (attr === 'day' && esDueno()) || (attr === 'hday' && (esDueno() || S.bookings.some(b => b.date === d && b.status !== 'cancelado')))) && (attr === 'bday' || !E.closedDay(S, d)) && (!ok || ok(d))) ? '' : 'disabled'}><small>${DOW[x.getDay()]}</small><b>${x.getDate()}</b><small>${full ? 'lleno' : MON[x.getMonth()]}</small></button>`; }).join('') + '</div>' + (desk() ? '<div class="dnav"><button data-dscroll="-1" aria-label="Días anteriores">‹</button><button data-dscroll="1" aria-label="Días siguientes">›</button></div>' : '');
 }
 /* Sergio 19/12: recomendar horarios para ahorrar energía. Primero los que se pegan (≤20 min) a turnos del mismo equipo ese día,
    sin llenar un equipo de más de un lugar. Si el día está vacío, las franjas pico que marca el host (textos 'franjas_pico'). Nada se bloquea. */
@@ -652,21 +660,27 @@ function recomendados(date, steps, list, ignoreId) {
   return out.sort((a, b) => a - b).map(t => ({ t }));
 }
 function slotPicker(date, steps, sel, ignoreId) {
-  if (!E.hours(date)) return '<p class="mute">Domingo cerrado.</p>';
+  if (!E.hours(date) && !esDueno()) return '<p class="mute">Domingo cerrado.</p>';
   if (E.closedDay(S, date)) return '<p class="mute">Ese día el centro está cerrado.</p>';
   const nb = date === today() ? nowMin() : null;
   /* Sergio 19/12: nunca dos sesiones propias superpuestas, y primero los horarios pegados a su sesión de ese día */
   const who = (ui.flow && ui.flow.hostFor) || S.me, segs = E.segments(steps, 0), dur = segs[segs.length - 1].end;
   const mine = who ? S.bookings.filter(b => b.client === who && b.date === date && b.status !== 'cancelado' && b.id !== ignoreId) : [];
-  const list = E.slots(occState(), date, steps, { notBefore: nb, ignoreId }).filter(t => !mine.some(b => t < b.end && t + dur > b.start));
+  const list = E.slots(reservaState(), date, steps, { notBefore: nb, ignoreId }).filter(t => !mine.some(b => t < b.end && t + dur > b.start));
+  const normal = new Set(E.slots(occState(), date, steps, { notBefore: nb, ignoreId })), dentro = list.filter(t => normal.has(t)), fuera = list.filter(t => !normal.has(t));
   if (!list.length) return '<p class="mute">No quedan horarios para esa secuencia este día. Probá otro.</p>';
   const peg = []; for (const b of mine.sort((a, z) => a.start - z.start)) for (const [t, l] of [[Math.max(...list.filter(x => x + dur <= b.start && x + dur >= b.start - 10)), 'antes'], [Math.min(...list.filter(x => x >= b.end && x <= b.end + 10)), 'después']]) if (Number.isFinite(t) && !peg.some(x => x.t === t)) peg.push({ t, l });
   peg.sort((a, z) => a.t - z.t);
   const pegH = peg.length ? `<h2 style="font-size:15px;margin:16px 0 8px">Pegado a tu sesión <span class="mute sm">de ese día</span></h2><div class="slots" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">` + peg.map(({ t, l }) => `<button data-slot="${t}" class="rec ${t === sel ? 'on' : ''}">${E.hhmm(t)} · justo ${l}</button>`).join('') + '</div>' : '';
   const groups = [['Mañana', 0, 720], ['Tarde', 720, 1080], ['Noche', 1080, 1440]];
-  const rec = recomendados(date, steps, list, ignoreId);
+  const rec = recomendados(date, steps, dentro, ignoreId);
   const recH = rec.length ? `<h2 style="font-size:15px;margin:16px 0 8px">Recomendados <span class="mute sm">${rec[0].pico ? 'los horarios más elegidos' : 'ya hay equipos en uso a esa hora'}</span></h2><div class="slots">` + rec.map(({ t }) => `<button data-slot="${t}" class="rec ${t === sel ? 'on' : ''}">${E.hhmm(t)}</button>`).join('') + '</div>' : '';
-  return pegH + recH + groups.map(([g, a, b]) => { const l = list.filter(t => t >= a && t < b); return l.length ? `<h2 style="font-size:15px;margin:16px 0 8px">${g} <span class="mute sm">${l.length} horarios</span></h2><div class="slots">` + l.map(t => `<button data-slot="${t}" class="${t === sel ? 'on' : ''}">${E.hhmm(t)}</button>`).join('') + '</div>' : ''; }).join('');
+  const grupos = (src, gs) => gs.map(([g, a, b]) => { const l = src.filter(t => t >= a && t < b); return l.length ? `<h2 style="font-size:15px;margin:16px 0 8px">${g} <span class="mute sm">${l.length} horarios</span></h2><div class="slots">` + l.map(t => `<button data-slot="${t}" class="${t === sel ? 'on' : ''}">${E.hhmm(t)}</button>`).join('') + '</div>' : ''; }).join('');
+  /* Sergio 24/12: fuera del horario del centro, solo para el dueño, plegado para no llenar la pantalla */
+  const verFuera = ui.fuera || !dentro.length || fuera.includes(sel);
+  const fueraH = !fuera.length ? '' : (verFuera ? '<h2 class="cap">Fuera de horario · solo vos</h2>' : '<button class="btn line" id="fueraGo" style="margin-top:16px">Reservar fuera de horario</button>')
+    + (verFuera ? `<p class="note" style="margin:0">Los clientes no ven estas horas. Las 00:00 son la medianoche en que empieza el ${nice(date)}.</p>` + grupos(fuera, [['Madrugada', 0, 480], ['Día', 480, 1200], ['Noche', 1200, 1440]]) : '');
+  return pegH + recH + grupos(dentro, groups) + fueraH;
 }
 function timeline(steps, start) {
   const segs = E.segments(steps, start);
@@ -997,7 +1011,11 @@ function vTurnos() {
 /* ---------- HOST ---------- */
 let PX = 2; const OPEN = 480;
 const desk = () => S.role === 'host' && innerWidth >= 900;
-const gaps = d => { const h = E.hours(d), g = []; for (let i = 1; i < h.length; i++) g.push([h[i - 1][1], h[i][0]]); if (h[0][0] > OPEN) g.unshift([OPEN, h[0][0]]); return g; };
+/* Tramo que muestra la grilla: el horario del día, estirado a horas en punto si el dueño dio sesiones más temprano o más tarde (Sergio 24/12). */
+const agRango = d => { const h = E.span(d) || [600, 1200]; let a = Math.min(OPEN, h[0]), z = h[1];
+  for (const b of S.bookings) if (b.date === d && b.status !== 'cancelado') { a = Math.min(a, Math.floor(b.start / 60) * 60); z = Math.max(z, Math.ceil(b.end / 60) * 60); }
+  return [a, z]; };
+const gaps = (d, a, z) => { const g = []; let t = a; for (const [x, y] of E.hours(d) || []) { if (x > t) g.push([t, x]); t = y; } if (z > t) g.push([t, z]); return g; };
 function lanes(date) {
   const rows = [];
   for (const [k, r] of Object.entries(R)) {
@@ -1011,30 +1029,30 @@ function lanes(date) {
   return rows;
 }
 function vAgenda() {
-  const d = ui.hostDay, h0 = E.span(d), hr = E.hours(d);
+  const d = ui.hostDay, hr = E.hours(d) || [], [A, Z] = agRango(d);
   let h = `<div class="row sp"><h1>agenda</h1>${puedeAgenda() ? '<button class="btn" style="width:auto;padding:0 18px;margin:18px 0 0;min-height:44px" id="newBk">+ Sesión</button>' : ''}</div>`;
   if (puedeAgenda() && !localStorage.getItem('simviosis-push-host') && 'serviceWorker' in navigator && 'PushManager' in window) h += `<div class="card"><div class="row sp"><div><b>Avisarme cada reserva</b><div class="mute xs">Te llega una notificación con el detalle cuando un cliente reserva, cambia o cancela.</div></div><button class="btn" style="width:auto;margin:0 0 0 10px;padding:0 16px;min-height:40px" id="pushHostGo">Activar</button></div></div>`;
   h += dayStrip(d, 'hday');
-  if (!h0) return h + '<p class="mute">Domingo cerrado.</p>';
+  if (!hr.length && !S.bookings.some(b => b.date === d && b.status !== 'cancelado')) return h + '<p class="mute">Domingo cerrado.</p>';
   const cl = S.blocks.find(k => k.date === d && k.allDay);
   if (cl) return h + `<div class="warn"><b>Centro cerrado todo el día.</b> ${esc(cl.why || '')}</div>`;
   const openMin = hr.reduce((a, [x, y]) => a + y - x, 0);
   const day = S.bookings.filter(b => b.date === d && b.status !== 'cancelado').sort((a, b) => a.start - b.start);
-  const hiperMin = day.reduce((a, b) => a + b.segs.filter(s => s.res.includes('hiper')).reduce((x, s) => x + s.end - s.start, 0), 0);
-  h += `<div class="figs"><div><b>${day.length}</b><span class="xs mute">sesiones</span></div><div><b>${new Set(day.map(b => b.client)).size}</b><span class="xs mute">clientes</span></div>${esDueno() ? `<div><b>${Math.round(hiperMin * 100 / openMin)}%</b><span class="xs mute">cámara ocupada</span></div>` : ''}</div>`;
-  const W = (h0[1] - OPEN) * PX;
+  const hiperMin = day.filter(b => !b.fuera).reduce((a, b) => a + b.segs.filter(s => s.res.includes('hiper')).reduce((x, s) => x + s.end - s.start, 0), 0);
+  h += `<div class="figs"><div><b>${day.length}</b><span class="xs mute">sesiones</span></div><div><b>${new Set(day.map(b => b.client)).size}</b><span class="xs mute">clientes</span></div>${esDueno() && openMin ? `<div><b>${Math.round(hiperMin * 100 / openMin)}%</b><span class="xs mute">cámara ocupada</span></div>` : ''}</div>`;
+  const W = (Z - A) * PX;
   const blocks = S.blocks.filter(k => k.date === d);
   h += '<div class="gridwrap"><div class="agenda" style="width:' + (86 + W) + 'px">';
-  h += `<div class="ag-hrs"><div class="ag-lab"></div><div class="ag-track" style="width:${W}px">` + Array.from({ length: (h0[1] - OPEN) / 60 }, (_, i) => `<span style="position:absolute;left:${i * 60 * PX}px">${8 + i}:00</span>`).join('') + '</div></div>';
+  h += `<div class="ag-hrs"><div class="ag-lab"></div><div class="ag-track" style="width:${W}px">` + Array.from({ length: Math.ceil((Z - A) / 60) }, (_, i) => `<span style="position:absolute;left:${i * 60 * PX}px">${(A / 60 + i) % 24}:00</span>`).join('') + '</div></div>';
   for (const row of lanes(d)) {
     h += `<div class="ag-row"><div class="ag-lab"><i style="background:${R[row.k].color}"></i>${row.label}</div><div class="ag-track" style="width:${W}px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px ${60 * PX}px)">`;
-    h += gaps(d).map(([a, b]) => `<div class="ag-gap" style="left:${(a - OPEN) * PX}px;width:${(b - a) * PX}px"></div>`).join('');
-    h += blocks.filter(k => k.res === 'all' || k.res === row.k).map(k => `<div class="ag-blk" style="left:${(k.start - OPEN) * PX}px;width:${(k.end - k.start) * PX}px" title="${esc(k.why || 'Bloqueado')}"></div>`).join('');
-    h += row.segs.map(s => `<button class="ag-bar ${s.b.status}" data-bk="${s.b.id}" style="left:${(s.start - OPEN) * PX}px;width:${(s.end - s.start) * PX - 2}px;background:${segColor(s)}">${esc(cname(s.b.client))}</button>`).join('');
+    h += gaps(d, A, Z).map(([a, b]) => `<div class="ag-gap" style="left:${(a - A) * PX}px;width:${(b - a) * PX}px"></div>`).join('');
+    h += blocks.filter(k => k.res === 'all' || k.res === row.k).map(k => `<div class="ag-blk" style="left:${(k.start - A) * PX}px;width:${(k.end - k.start) * PX}px" title="${esc(k.why || 'Bloqueado')}"></div>`).join('');
+    h += row.segs.map(s => `<button class="ag-bar ${s.b.status}" data-bk="${s.b.id}" style="left:${(s.start - A) * PX}px;width:${(s.end - s.start) * PX - 2}px;background:${segColor(s)}">${esc(cname(s.b.client))}</button>`).join('');
     h += '</div></div>';
   }
-  if (d === today() && nowMin() > OPEN && nowMin() < h0[1]) h += `<div class="ag-now" style="left:${86 + (nowMin() - OPEN) * PX}px"></div>`;
-  h += '</div></div><p class="note">Deslizá la grilla para ver todo el día. ' + (puedeAgenda() ? 'Tocá una sesión para moverla, marcarla o eliminarla.' : 'Tocá una sesión para ver el detalle.') + ' Gris = centro cerrado (corte del mediodía). Rayado = horario bloqueado.</p>';
+  if (d === today() && nowMin() > A && nowMin() < Z) h += `<div class="ag-now" style="left:${86 + (nowMin() - A) * PX}px"></div>`;
+  h += '</div></div><p class="note">Deslizá la grilla para ver todo el día. ' + (puedeAgenda() ? 'Tocá una sesión para moverla, marcarla o eliminarla.' : 'Tocá una sesión para ver el detalle.') + ' Gris = centro cerrado. Rayado = horario bloqueado.</p>';
   h += '<h2>Sesiones del día</h2>' + (day.length ? day.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${E.hhmm(b.start)}</b> ${esc(cname(b.client))}</span><span class="st ${b.status}">${b.status}</span></div><div class="mute sm">${esc(b.name)} · hasta ${E.hhmm(b.end)}${b.motivo ? ' · ' + esc(b.motivo) : ''}</div>${stepsDots(b.segs)}</button>`).join('') : '<p class="mute">Sin sesiones.</p>');
   return h;
 }
@@ -1360,6 +1378,7 @@ function vCliente(id) {
 }
 /* ---------- Agendar varias semanas (host) ---------- */
 const DOWS = [[1, 'Lunes'], [2, 'Martes'], [3, 'Miércoles'], [4, 'Jueves'], [5, 'Viernes'], [6, 'Sábado']];
+const dowsDe = () => esDueno() ? DOWS.concat([[0, 'Domingo']]) : DOWS;
 const PICKS = { 1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5] };
 const bulkOffers = c => planBlocks(c).map(o => ({ ...o, plan: true })).concat(E.SUELTAS.map(o => ({ ...o, plan: false })));
 function bulkNew(c) {
@@ -1372,7 +1391,7 @@ function bulkNew(c) {
 }
 function bulkPlan(b) {
   const c = S.clients.find(x => x.id === b.cli), offers = bulkOffers(c), out = [];
-  const st = { bookings: S.bookings.slice(), blocks: S.blocks };
+  const st = { bookings: S.bookings.slice(), blocks: S.blocks, free: esDueno() };
   const now = new Date();
   for (let d = b.from; d <= b.to; d = addDays(d, 1)) {
     const wd = E.parse(d).getDay();
@@ -1392,12 +1411,12 @@ function bulkPlan(b) {
 function vAgendar() {
   const b = ui.bulk, c = S.clients.find(x => x.id === b.cli), offers = bulkOffers(c);
   // Para cada día elegido, solo se ofrecen horarios donde ese bloque entra (y en cuántas semanas).
-  const st = { bookings: S.bookings, blocks: S.blocks };
+  const st = { bookings: S.bookings, blocks: S.blocks, free: esDueno() };
   const fits = r => { const o = offers.find(x => x.id === r.offer), ds = []; for (let d = b.from; d <= b.to; d = addDays(d, 1)) if (E.parse(d).getDay() === r.dow) ds.push(d);
-    const out = []; if (!o || !E.hours(ds[0] || '2026-12-14')) return out;
-    for (let t = 480; t < 1320; t += 10) { const n = ds.filter(d => !E.check(st, d, o.steps, t)).length; if (n || t === r.at) out.push([t, n, ds.length]); } return out; };
+    const out = []; if (!o || (!st.free && !E.hours(ds[0] || '2026-12-14'))) return out;
+    for (let t = st.free ? 0 : 480; t < (st.free ? 1440 : 1320); t += 10) { const n = ds.filter(d => !E.check(st, d, o.steps, t)).length; if (n || t === r.at) out.push([t, n, ds.length]); } return out; };
   let h = `<h1>agendar semanas</h1><p class="mute sm" style="margin:0">${esc(c.full || c.name)}${c.plan ? ' · ' + esc(protNom(c)) + (E.CIRCUITOS[c.plan].single ? '' : ' · ' + wkOf(c) + ' por semana') : ' · terapias sueltas'}</p>`;
-  h += '<h2 class="cap">Qué días y a qué hora</h2>' + b.rows.map((r, i) => `<div class="blrow"><label class="f">Día<select data-bl="${i}:dow">${DOWS.map(([v, l]) => `<option value="${v}" ${r.dow === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="f">Hora<select data-bl="${i}:at">${fits(r).map(([t, n, m]) => `<option value="${t}" ${r.at === t ? 'selected' : ''}>${E.hhmm(t)}${n < m ? ` · ${n ? 'libre ' + n + ' de ' + m : 'ocupado'}` : ''}</option>`).join('')}</select></label><button class="x" data-bldel="${i}" aria-label="Quitar" ${b.rows.length < 2 ? 'disabled' : ''}>×</button>
+  h += '<h2 class="cap">Qué días y a qué hora</h2>' + b.rows.map((r, i) => `<div class="blrow"><label class="f">Día<select data-bl="${i}:dow">${dowsDe().map(([v, l]) => `<option value="${v}" ${r.dow === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="f">Hora<select data-bl="${i}:at">${fits(r).map(([t, n, m]) => `<option value="${t}" ${r.at === t ? 'selected' : ''}>${E.hhmm(t)}${n < m ? ` · ${n ? 'libre ' + n + ' de ' + m : 'ocupado'}` : ''}</option>`).join('')}</select></label><button class="x" data-bldel="${i}" aria-label="Quitar" ${b.rows.length < 2 ? 'disabled' : ''}>×</button>
     <label class="f wide">Qué hace<select data-bl="${i}:offer">${offers.map(o => `<option value="${o.id}" ${r.offer === o.id ? 'selected' : ''}>${esc(o.name)}${o.plan ? '' : ' (suelta)'} · ${total(o.steps)} min</option>`).join('')}</select></label></div>`).join('');
   h += '<button class="link" id="blAdd" style="display:block;margin:12px 0 0">+ Otro día</button>';
   h += `<div class="grid2"><label class="f" style="margin:0">Desde<input type="date" id="blfrom" value="${b.from}"></label><label class="f" style="margin:0">Hasta<input type="date" id="blto" value="${b.to}"></label></div>`;
@@ -1444,7 +1463,7 @@ function sheetBk(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return '';
   const c = S.clients.find(x => x.id === b.client);
   return `<div class="grab"></div><div class="row sp"><h2 style="margin:0">${esc(c.name)}</h2><span class="st ${b.status}">${b.status}</span></div>
-  <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : 'suelta'}</div>${b.motivo ? `<div class="sm" style="margin-top:4px">Motivo: <b>${esc(b.motivo)}</b></div>` : ''}
+  <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : 'suelta'}</div>${b.motivo ? `<div class="sm" style="margin-top:4px">Motivo: <b>${esc(b.motivo)}</b></div>` : ''}${b.fuera && esDueno() ? '<div class="mute xs" style="margin-top:4px">Fuera de horario: no cuenta en Números.</div>' : ''}
   ${timeline(stepsOf(b), b.start)}` + (!puedeAgenda() ? '' : `
   <div class="grid2"><button class="btn ${b.status === 'asistio' ? '' : 'ghost'}" style="margin:0" data-mark="asistio">${b.status === 'asistio' ? '✓ ' : ''}Asistió</button><button class="btn ${b.status === 'ausente' ? 'danger' : 'ghost'}" style="margin:0" data-mark="ausente">${b.status === 'ausente' ? '✓ ' : ''}No vino</button></div>
   ${b.status === 'asistio' || b.status === 'ausente' ? '<button class="link" style="display:block;margin:10px auto 0" data-mark="reservado">Me equivoqué: desmarcar</button>' : ''}
@@ -1918,11 +1937,13 @@ function precioTurno(b) {
 }
 const tipoSuelta = b => String(b.offerId || '').startsWith('pd') ? 'passday' : 'suelta';
 // ---------- Números del host: cómo se usan las membresías y el lugar (lógica de gimnasio) ----------
+/* Sergio 24/12: lo que el dueño da fuera de horario no entra en las estadísticas */
+const cuentan = () => S.bookings.filter(b => !b.fuera);
 const NUM_DIAS = 28, NUM_META = 0.8;
 function numeros() {
   const hoy = today(), nm = nowMin(), desde = addDays(hoy, -NUM_DIAS + 1), past = b => b.date < hoy || (b.date === hoy && b.end <= nm);
   const enVentana = b => b.status !== 'cancelado' && b.date >= desde && b.date <= hoy && past(b);
-  const bk = S.bookings.filter(enVentana);
+  const bk = cuentan().filter(enVentana);
   // Uso de cada socio: sesiones de su membresía (vino o no vino cuenta, como dice la regla) vs. las incluidas.
   const socios = clientesReales().filter(c => c.plan && !overdue(c));
   const filas = socios.map(c => {
@@ -1948,7 +1969,7 @@ function numeros() {
   const cuello = equipos.filter(e => e.pct > 0).sort((a, b) => b.pct - a.pct)[0];
   const extra = cuello && socios.length && bk.length >= 20 && cuello.pct >= 0.05 ? Math.max(0, Math.floor(socios.length * (NUM_META / cuello.pct - 1))) : null;
   const horas = Object.keys(porHora).map(Number).sort((a, b) => a - b).map(hr => ({ hr, pct: porHora[hr][1] ? porHora[hr][0] / porHora[hr][1] : 0 }));
-  const prox = S.bookings.filter(b => b.status !== 'cancelado' && b.date >= hoy && b.date < addDays(hoy, 7) && !past(b)).length;
+  const prox = cuentan().filter(b => b.status !== 'cancelado' && b.date >= hoy && b.date < addDays(hoy, 7) && !past(b)).length;
   return { desde, socios, filas, medibles, usadas, incl, grupos, vino, aus, equipos, cuello, extra, horas, prox, total: bk.length };
 }
 const pct = x => x > 0 && x < 0.01 ? '<1%' : Math.round(x * 100) + '%';
@@ -1965,7 +1986,7 @@ function segGrupos(c, seg, desde) {
   if (seg === 'edad') { const a = c.age; return [a === '' || a == null ? 'Sin dato' : a < 25 ? 'Menos de 25' : a < 35 ? '25 a 34' : a < 45 ? '35 a 44' : a < 55 ? '45 a 54' : '55 o más']; }
   if (seg === 'libres') {
     if (!c.plan) return ['No tiene libres'];
-    const usadas = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado' && b.date >= desde && (String(b.offerId || '').startsWith('extra-'))).length
+    const usadas = cuentan().filter(b => b.client === c.id && b.status !== 'cancelado' && b.date >= desde && (String(b.offerId || '').startsWith('extra-'))).length
       + S.credits.filter(x => x.client === c.id && x.used && x.week >= E.weekKey(desde)).length;
     return [usadas >= 4 ? 'Las usa casi siempre (4 o más)' : usadas ? 'Las usa a veces (1 a 3)' : 'No usa sus libres'];
   }
@@ -2049,7 +2070,7 @@ function cruceHtml(seg, filas) {
   const desde = addDays(today(), -NUM_DIAS + 1), hoy = today(), todos = clientesReales(), g = {};
   for (const c of todos) for (const k of new Set(segGrupos(c, seg, desde))) (g[k] = g[k] || []).push(c);
   const uso = {}; for (const f of filas) if (!f.nuevo) uso[f.c.id] = f;
-  const bk = S.bookings.filter(b => b.status !== 'cancelado' && b.date >= desde && (b.date < hoy || (b.date === hoy && b.end <= nowMin())));
+  const bk = cuentan().filter(b => b.status !== 'cancelado' && b.date >= desde && (b.date < hoy || (b.date === hoy && b.end <= nowMin())));
   const rows = Object.entries(g).map(([k, l]) => {
     const fs = l.filter(fueSocio), act = l.filter(c => c.plan && !overdue(c)), us = l.map(c => uso[c.id]).filter(Boolean);
     const u = us.reduce((a, f) => a + f.incl, 0), ant = act.filter(c => c.start), mb = l.filter(c => c.baja), tb = bk.filter(b => l.some(c => c.id === b.client));
@@ -2082,7 +2103,7 @@ function riesgo(filas) {
     const ref = ult || c.start; if (ref && ref < addDays(hoy, -14)) why.push(ult ? `no viene desde el ${nice(ult)}` : ref < addDays(hoy, -55) ? 'no viene hace más de 2 meses' : 'no vino desde que empezó');
     const fut = S.bookings.some(b => b.client === c.id && b.status !== 'cancelado' && b.date >= hoy);
     if (c.nextPay && c.nextPay <= addDays(hoy, 7) && (why.length || !fut)) why.push(`vence el ${nice(c.nextPay)}${fut ? '' : ' y no tiene sesiones'}`);
-    const tb = S.bookings.filter(b => b.client === c.id && b.date >= addDays(hoy, -27) && b.date <= hoy && b.status !== 'cancelado'), aus = tb.filter(b => b.status === 'ausente').length;
+    const tb = cuentan().filter(b => b.client === c.id && b.date >= addDays(hoy, -27) && b.date <= hoy && b.status !== 'cancelado'), aus = tb.filter(b => b.status === 'ausente').length;
     if (aus >= 2 && aus / tb.length >= 0.3) why.push(`faltó ${aus} de ${tb.length} sesiones`);
     return { c, why };
   }).filter(x => x.why.length).sort((a, b) => b.why.length - a.why.length);
@@ -2141,7 +2162,7 @@ function vPrecios() {
 // ---------- Facturación (con los precios cargados) ----------
 // ---------- Beneficios percibidos (encuesta opcional después de cada sesión, Sergio 19/12) ----------
 function beneficiosHtml() {
-  const en = S.encuestas || [], n = en.length;
+  const fuera = new Set(S.bookings.filter(b => b.fuera).map(b => b.id)), en = (S.encuestas || []).filter(e => !fuera.has(e.bk)), n = en.length;
   let h = '<h2 class="cap">Mayores beneficios percibidos</h2>';
   if (!n) return h + '<div class="card"><div class="mute sm">Todavía no hay respuestas. Después de cada sesión, el cliente puede contar qué sintió (más energía, menos fatiga, mejor sueño...). Es opcional.</div></div>';
   const cnt = k => en.filter(e => e.ben.includes(k)).length;
@@ -2181,7 +2202,7 @@ function facturacionHtml(n) {
   const sinP = act.filter(c => precio(c.plan) == null), mrr = act.reduce((a, c) => a + (precio(c.plan) || 0), 0), conP = act.length - sinP.length;
   // Cobrado: pagos registrados (membresías) + turnos sueltos y pass day pasados a los que vinieron (estimado con el precio).
   const gratisIds = new Set(S.clients.filter(c => sinCosto(c)).map(c => c.id)), pagos = (S.pagos || []).filter(x => !gratisIds.has(x.client)), cob = (a, b) => pagos.filter(x => x.date >= a && x.date <= b).reduce((t, x) => t + x.monto, 0);
-  const sueltos = (a, b) => S.bookings.filter(x => !gratisIds.has(x.client) && !x.plan && x.status !== 'cancelado' && x.status !== 'ausente' && x.date >= a && x.date <= b && (x.date < hoy || x.end <= nowMin()) && !String(x.offerId || '').startsWith('extra-') && !String(x.offerId || '').startsWith('mio-'));
+  const sueltos = (a, b) => cuentan().filter(x => !gratisIds.has(x.client) && !x.plan && x.status !== 'cancelado' && x.status !== 'ausente' && x.date >= a && x.date <= b && (x.date < hoy || x.end <= nowMin()) && !String(x.offerId || '').startsWith('extra-') && !String(x.offerId || '').startsWith('mio-'));
   const suma = l => { let t = 0, sin = 0; for (const x of l) { const p = precioTurno(x); if (p == null) sin++; else t += p; } return { t, sin, n: l.length }; };
   const s30 = sueltos(d30, hoy), sv = suma(s30.filter(x => tipoSuelta(x) === 'suelta')), pd = suma(s30.filter(x => tipoSuelta(x) === 'passday'));
   const m30 = cob(d30, hoy), m60 = cob(d60, addDays(d30, -1)), s60 = suma(sueltos(d60, addDays(d30, -1)));
@@ -2216,7 +2237,7 @@ function facturacionHtml(n) {
 }
 /* Motivos de sueltas y pass day (Sergio 19/12), mismas 4 semanas que el resto de Números y lo ya reservado */
 function motivosHtml(desde) {
-  const l = S.bookings.filter(b => !b.plan && b.status !== 'cancelado' && b.date >= desde && b.motivo), cnt = {};
+  const l = cuentan().filter(b => !b.plan && b.status !== 'cancelado' && b.date >= desde && b.motivo), cnt = {};
   for (const b of l) { const k = b.motivo.startsWith('Otro') ? 'Otro' : b.motivo; cnt[k] = (cnt[k] || 0) + 1; }
   const rows = Object.entries(cnt).sort((a, z) => z[1] - a[1]);
   const otros = l.filter(b => b.motivo.startsWith('Otro: ')).map(b => b.motivo.slice(6));
@@ -2225,7 +2246,7 @@ function motivosHtml(desde) {
 function vNumeros() {
   if (ui.precios) return vPrecios();
   const n = numeros(), cl = clientesReales();
-  let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada sesión.</p><div class="row" style="gap:16px;margin-top:6px;flex-wrap:wrap"><button class="link sm" id="numCsv">Descargar planilla (CSV)</button><button class="link sm" id="numDl">Descargar para imprimir</button></div>`;
+  let h = `<h1>números</h1><p class="mute sm" style="margin:0">Últimas 4 semanas (desde el ${nice(n.desde)}). Se actualiza solo con cada sesión. Las que das fuera de horario no cuentan.</p><div class="row" style="gap:16px;margin-top:6px;flex-wrap:wrap"><button class="link sm" id="numCsv">Descargar planilla (CSV)</button><button class="link sm" id="numDl">Descargar para imprimir</button></div>`;
   const cl2 = clientesReales(); const tiles = [['Socios activos', n.socios.length], ['Vencidos', cl.filter(overdue).length], ['Pendientes', cl2.filter(c => c.pending || c.onb).length], ['Sesiones próx. 7 días', n.prox]];
   h += `<div class="ntiles">${tiles.map(([l, v]) => `<div class="ntile"><span class="cap mute">${l}</span><b>${v}</b></div>`).join('')}</div>`;
   const libresN = S.clients.filter(c => c.free && !c.baja); if (libresN.length) h += `<p class="mute xs" style="margin:6px 0 0">No cuentan acá ${libresN.length} cliente${libresN.length > 1 ? 's' : ''} sin cargo (${SIN_CARGO.map(([v, l]) => [l, libresN.filter(c => c.free === v).length]).filter(x => x[1]).map(([l, k]) => l.toLowerCase() + ' ' + k).join(', ')}).</p>`;
@@ -2278,13 +2299,13 @@ function render(keepScroll) {
   const gate = !S.loaded ? vCargando : !S.session ? vLogin : ui.newPass ? vNuevaClave : S.role === 'cliente' && (!me() ? vSinFicha : !me().complete && !ui.prof ? vDatos : me().onb ? vElegir : null);
   document.body.classList.toggle('nohost', !S.isHost);
   document.body.classList.toggle('desk', desk());
-  if (desk()) { const w = Math.min(innerWidth, 1480) - 240 - 64 - 86 - 24; PX = Math.max(1, w / (1320 - OPEN)); } else PX = 2;
+  if (desk()) { const w = Math.min(innerWidth, 1480) - 240 - 64 - 86 - 24; const [a, z] = agRango(ui.hostDay); PX = Math.max(0.6, w / Math.max(1320 - OPEN, z - a)); } else PX = 2;
   document.body.classList.toggle('gated', !!gate); document.body.classList.toggle('login', gate === vLogin);
   $('#main').innerHTML = gate ? gate() : VIEWS[ui.view]();
   $('#nav').innerHTML = (desk() ? `<img class="navlogo" src="${document.querySelector('.hlogo').src}" alt=""><span class="cap mute navcap">Panel de host</span>` : '') + navDe().map(([k, l]) => { const nb = k === 'clientes' ? S.clients.filter(c => c.pending).length : 0; return `<button data-go="${k}" class="${ui.view === k ? 'on' : ''}">${l}${nb ? `<span class="nbadge" aria-label="${nb} pendiente${nb > 1 ? 's' : ''}">${nb}</span>` : ''}</button>`; }).join('');
   $('#r-cliente').classList.toggle('on', S.role === 'cliente'); $('#r-host').classList.toggle('on', S.role === 'host');
   if (keepScroll) { scrollTo(0, y); if (gx != null && $('.gridwrap')) $('.gridwrap').scrollLeft = gx; }
-  else if (ui.view === 'agenda' && $('.gridwrap')) $('.gridwrap').scrollLeft = Math.max(0, (Math.max(nowMin(), OPEN) - OPEN - 60) * PX);
+  else if (ui.view === 'agenda' && $('.gridwrap')) $('.gridwrap').scrollLeft = Math.max(0, (Math.max(nowMin(), OPEN) - agRango(ui.hostDay)[0] - 60) * PX);
   document.querySelectorAll('.days').forEach(el => { if (dx != null) el.scrollLeft = dx; const on = el.querySelector('.on'); if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - el.offsetLeft - 8; });
   const cr = S.role === 'cliente' && S.session && me() ? myCredits(S.me) : [];
   const ear = $('#ear'); ear.hidden = true; // Sin oreja lateral (Sergio 17/12): las libres se ven en Inicio. ear.innerHTML = 'Libres <b>' + cr.length + '</b>';
@@ -2292,7 +2313,7 @@ function render(keepScroll) {
   if (ui.sheet || ui.ear || ui.prof) { $('#sheetIn').innerHTML = ui.prof ? sheetProfile() : ui.ear ? sheetEar(cr) : sheetBk(ui.sheet); $('#sheet').classList.add('open'); } else $('#sheet').classList.remove('open');
   save();
 }
-const go = v => { ui.hecha = null; ui.diaHist = false; ui.diaListo = null; if (v !== 'registro') { recKill(); ui.dia = null; ui.man = null; } ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.acti = null; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
+const go = v => { ui.fuera = false; ui.hecha = null; ui.diaHist = false; ui.diaListo = null; if (v !== 'registro') { recKill(); ui.dia = null; ui.man = null; } ui.hostDatos = null; ui.editPago = null; ui.renewAsk = null; ui.medio = null; ui.reglas = false; ui.acti = null; ui.view = v; ui.cli = null; ui.monto = null; ui.precios = false; ui.protList = false; ui.bulk = null; ui.edit = null; ui.evo = false; ui.histOn = false; if (v === 'reservar' && S.role === 'cliente') ui.flow = null; render(); scrollTo(0, 0); };
 
 document.addEventListener('wheel', e => { const el = e.target.closest && e.target.closest('.days'); if (el && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 document.addEventListener('click', e => {
@@ -2394,6 +2415,7 @@ document.addEventListener('click', e => {
   if (ds.tpick) { const p = f.pick || (f.pick = []), i = p.indexOf(ds.tpick); if (i >= 0) p.splice(i, 1); else { const otra = { hiper: 'hiperlarga', hiperlarga: 'hiper' }[ds.tpick], j = p.indexOf(otra); if (j >= 0) p.splice(j, 1); p.push(ds.tpick); p.sort((a, b) => ORDEN_TERAPIAS.indexOf(a.replace('hiperlarga', 'hiper')) - ORDEN_TERAPIAS.indexOf(b.replace('hiperlarga', 'hiper'))); } f.offer = p.length ? (p.length > 1 ? 'combo:' + p.join(',') : 't-' + p[0]) : null; f.slot = null; f.skip = []; return render(true); }
   if (ds.offer) { f.pick = []; f.offer = ds.offer; f.slot = null; f.skip = []; render(true); document.querySelector('.days')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (ds.day) { f.date = ds.day; f.slot = null; return render(true); }
+  if (t.id === 'fueraGo') { ui.fuera = true; return render(true); }
   if (ds.slot) { f.slot = +ds.slot; render(true); $('#confirm')?.scrollIntoView({ behavior: 'smooth', block: 'end' }); return; }
   if (t.id === 'confirm') {
     const off = flowOffer(f), who = f.hostFor || S.me;
@@ -2421,7 +2443,7 @@ document.addEventListener('click', e => {
   if (t.id === 'delBk') { if (!ui.confirmDel) { ui.confirmDel = true; return render(true); } const id = ui.sheet; ui.sheet = null; ui.confirmDel = false; return act(() => q(sb.rpc('eliminar_turno', { p_id: id })), 'Sesión eliminada, el horario quedó libre'); }
   if (t.id === 'moveBk') { const b = S.bookings.find(x => x.id === ui.sheet); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, host: true }; ui.sheet = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (t.id === 'newBkFor') { const c = S.clients.find(x => x.id === ui.cli); ui.flow = { hostFor: c.id, host: true, tab: c.plan ? 'plan' : 'sueltas', offer: null, date: null, slot: null }; ui.cli = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
-  if (t.id === 'newBk') { const c0 = S.clients.find(c => esDueno() || c.estado === 'activo'); if (!c0) return toast(esDueno() ? 'Primero da de alta un cliente' : 'Todavía no hay clientes habilitados'); ui.flow = { hostFor: c0.id, host: true, tab: c0.plan ? 'plan' : 'sueltas', offer: null, date: isOpen(ui.hostDay) ? ui.hostDay : null, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
+  if (t.id === 'newBk') { const c0 = S.clients.find(c => esDueno() || c.estado === 'activo'); if (!c0) return toast(esDueno() ? 'Primero da de alta un cliente' : 'Todavía no hay clientes habilitados'); ui.flow = { hostFor: c0.id, host: true, tab: c0.plan ? 'plan' : 'sueltas', offer: null, date: puedeDia(ui.hostDay) ? ui.hostDay : null, slot: null }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.bday) { ui.blk.date = ds.bday; return render(true); }
   if (t.id === 'addBlk') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: k.res, inicio: k.start, fin: k.end, motivo: why || null })), 'Horario bloqueado'); }
   if (t.id === 'addOpen') { const k = ui.blk, a = k.ab, why = k.why; k.why = ''; return act(() => q(sb.from('aperturas').insert({ fecha: a.date, inicio: a.start, fin: a.end, motivo: why || null })), 'Horario abierto: ya se puede reservar'); }

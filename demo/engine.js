@@ -88,7 +88,7 @@
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-  const hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  const hhmm = m => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
   // Horario (Sergio, 16/12): L-V 8-13 y 15-22, sáb 10-20, dom cerrado. Devuelve los tramos abiertos.
   // Aperturas extra del host (Sergio 19/12): { 'AAAA-MM-DD': [[inicio, fin], ...] } que se suman al horario base.
   let EXTRA = {};
@@ -109,23 +109,28 @@
     return steps.map(s => { const seg = { k: s.k, label: s.label, res: s.res, start: t, end: t + s.min }; t += s.min; return seg; });
   }
   const active = b => b.status !== 'cancelado';
+  // Minutos que separan otra fecha de ésta, si es la misma o la de al lado (una sesión del dueño puede pasar la medianoche).
+  const corre = (date, otra) => { if (otra === date) return 0; const n = Math.round((parse(otra) - parse(date)) / 864e5); return Math.abs(n) === 1 ? n * 1440 : null; };
   // Ocupación máxima de un recurso dentro de [a,b) en una fecha.
   function maxLoad(state, date, res, a, b, ignoreId) {
     const iv = [];
     for (const bk of state.bookings) {
-      if (bk.date !== date || !active(bk) || bk.id === ignoreId) continue;
-      for (const sg of bk.segs) if (sg.res.includes(res) && sg.start < b && sg.end > a) iv.push([Math.max(a, sg.start), Math.min(b, sg.end)]);
+      if (!active(bk) || bk.id === ignoreId) continue;
+      const m = corre(date, bk.date); if (m == null) continue;
+      for (const sg of bk.segs) if (sg.res.includes(res) && sg.start + m < b && sg.end + m > a) iv.push([Math.max(a, sg.start + m), Math.min(b, sg.end + m)]);
     }
     let max = 0;
     for (const [p] of iv.concat([[a]])) { let c = 0; for (const [x, y] of iv) if (x <= p && y > p) c++; if (c > max) max = c; }
     return max;
   }
   function blocked(state, date, res, a, b) {
-    return state.blocks.some(k => k.date === date && (k.res === 'all' || k.res === res) && k.start < b && k.end > a);
+    return state.blocks.some(k => { if (k.allDay || (k.res !== 'all' && k.res !== res)) return false;
+      const m = corre(date, k.date); return m != null && m >= 0 && k.start + m < b && k.end + m > a; });
   }
   // ¿Entra esta secuencia empezando a "start"? Devuelve null si sí, o el motivo si no.
+  // state.free (solo el dueño, Sergio 24/12): vale cualquier hora del día; cupos y bloqueos siguen contando.
   function check(state, date, steps, start, ignoreId) {
-    const h = hours(date);
+    const h = state.free ? [[0, Infinity]] : hours(date);
     if (!h || closedDay(state, date)) return 'cerrado';
     const segs = segments(steps, start), end = segs[segs.length - 1].end;
     if (!h.some(([a, b]) => start >= a && end <= b)) return 'fuera de horario';
@@ -136,7 +141,7 @@
     return null;
   }
   function slots(state, date, steps, opts = {}) {
-    const h = hours(date); if (!h || closedDay(state, date)) return [];
+    const h = state.free ? [[0, 1440]] : hours(date); if (!h || closedDay(state, date)) return [];
     const out = [];
     for (const [a, z] of h) for (let t = a; t < z; t += RULES.slotStep) {
       if (opts.notBefore != null && t < opts.notBefore) continue;

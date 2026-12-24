@@ -271,6 +271,7 @@ select igual((select count(*)::int from clientes where email = 'c1@test.com'), 0
 \echo TODAS LAS PRUEBAS PASARON
 
 -- ---------- Aperturas (Sergio 19/12): abrir domingo y el corte de 13 a 15 ----------
+select como('bob@test.com'); -- como cliente: el dueño no tiene límite de horario (24/12)
 do $$
 declare dom date := (ahora_ar()::date + 7) - (extract(isodow from ahora_ar()::date + 7)::int - 7);
         lun date := dom + 1;
@@ -530,3 +531,41 @@ select reservar('extra-0', (select lun from dia) + 23, 1140, (select b from tp))
 select falla($$ select reservar('extra-0', (select lun from dia) + 30, 1140, (select b from tp)) $$, 'esa sesión libre en tu mes');
 reset role;
 \echo TOPE MENSUAL OK
+
+-- Sergio 24/12: el dueño reserva a cualquier hora; clientes y resto del equipo, no. Cupos y bloqueos valen igual.
+reset role; select como('sergio@test.com'); set role authenticated;
+insert into clientes (email, nombre, estado) values ('n1@test.com', 'N1', 'activo'), ('n2@test.com', 'N2', 'activo'), ('n3@test.com', 'N3', 'activo');
+create temp table noche as select (select lun from dia) + 21 as l, (select id from clientes where email = 'n1@test.com') c1,
+  (select id from clientes where email = 'n2@test.com') c2, (select id from clientes where email = 'n3@test.com') c3;
+grant select on noche to authenticated;
+select igual((reservar('t-hiper', (select l from noche), 0, (select c1 from noche))).inicio, 0, 'dueño a medianoche');
+select igual((reservar('t-luz', (select l from noche), 780, (select c1 from noche))).inicio, 780, 'dueño al mediodía');
+select igual((reservar('t-luz', (select l from noche) + 6, 600, (select c1 from noche))).inicio, 600, 'dueño un domingo');
+select falla($$ select reservar('t-hiper', (select l from noche), 30, (select c2 from noche)) $$, 'Hiperbárica completo');
+select falla($$ select reservar('t-luz', (select l from noche), 1440, (select c2 from noche)) $$, 'fuera de horario');
+-- Pasa la medianoche: ocupa la cámara hasta las 00:40 del día siguiente
+select igual((reservar('t-hiper', (select l from noche) + 2, 1410, (select c1 from noche))).fin, 1480, 'cruza la medianoche');
+select falla($$ select reservar('t-hiper', (select l from noche) + 3, 30, (select c2 from noche)) $$, 'Hiperbárica completo');
+select reservar('t-hiper', (select l from noche) + 3, 40, (select c2 from noche));
+select falla($$ select reservar('t-hiper', (select l from noche) + 2, 1420, (select c3 from noche)) $$, 'Hiperbárica completo');
+select igual((mover_turno((select id from turnos where fecha = (select l from noche) and inicio = 0), (select l from noche) + 1, 1380)).inicio, 1380, 'dueño mueve a las 23');
+select igual((select fuera_horario from turnos where fecha = (select l from noche) + 1 and inicio = 1380), true, 'a las 23 no cuenta en Números');
+select igual((mover_turno((select id from turnos where fecha = (select l from noche) + 1 and inicio = 1380), (select l from noche) + 1, 600)).fuera_horario, false, 'movida a las 10 cuenta');
+select igual((reservar('t-luz', (select l from noche) + 1, 756, (select c2 from noche))).fuera_horario, false, 'hasta las 13 justo cuenta');
+insert into bloqueos (fecha, recurso, dia_entero, inicio, fin) values ((select l from noche) + 4, 'all', true, 0, 1440);
+select falla($$ select reservar('t-luz', (select l from noche) + 4, 0, (select c2 from noche)) $$, 'cerrado');
+-- "Ya lo hice" sin hora respeta el horario normal también para el dueño (o avisa que no hay)
+do $$ declare t turnos; begin
+  t := cargar_hecha('t-botas', current_date - 7, null, (select c3 from noche));
+  if not exists (select 1 from unnest(franjas(t.fecha)) f where t.inicio >= lower(f) and t.fin <= upper(f)) then raise exception 'FALLÓ: ya lo hice cayó a las %', t.inicio; end if;
+exception when others then if sqlerrm not like '%cerrado%' then raise; end if; end $$;
+update hosts set nivel = 'total' where email = 'socio@test.com';
+reset role; select como('socio@test.com'); set role authenticated;
+select igual(es_host(), true, 'socio agenda');
+select falla($$ select reservar('t-luz', (select l from noche) + 1, 0, (select c2 from noche)) $$, 'fuera de horario');
+select falla($$ select reservar('t-luz', (select l from noche) + 6, 600, (select c2 from noche)) $$, 'cerrado');
+reset role; select como('bob@test.com'); set role authenticated;
+select falla($$ select reservar('t-luz', (select l from noche) + 1, 0) $$, 'fuera de horario');
+select falla($$ select reservar('t-luz', (select l from noche) + 6, 600) $$, 'cerrado');
+reset role;
+\echo DUEÑO SIN HORARIO OK
