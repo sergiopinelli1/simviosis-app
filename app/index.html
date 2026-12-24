@@ -471,7 +471,7 @@ const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<opt
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.60.3';
+const BUILD = '1.60.4';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -1899,7 +1899,7 @@ function vElegir() {
     ${!S.hasHosts ? `<div class="card"><span class="cap mute">Primera vez</span><div style="font-weight:600">¿Sos el dueño de Simviosis?</div><div class="mute xs">Activá el panel de host con esta cuenta. Solo funciona una vez.</div><button class="btn" id="ownerGo">Activar panel de host</button></div>` : ''}
     ${planCards(sel)}<button class="opt ${sel === 'sueltas' ? 'on' : ''}" data-pick="sueltas"><b>Terapias sueltas o pass day</b><div class="mute xs">Sin membresía: reservo cada visita, una o varias terapias, o el pass day con o sin cámara.</div></button>
     <button class="btn" id="pickGo" ${sel ? '' : 'disabled'}>Pedir el alta</button>
-    <button class="btn line" id="asGuest">Entrar como invitado</button><p class="note" style="text-align:center">Como invitado registrás tus terapias donde estés. Podés hacerte socio cuando quieras.</p></div>`;
+    <div class="card" style="margin-top:28px"><span class="cap mute">Invitado</span><div style="font-weight:600;margin-top:2px">¿No sos miembro de Simviosis?</div><div class="mute sm" style="margin-top:4px">Esta opción es solo para quienes no son miembros y van a usar el registro de terapias y el diario. No incluye reservar sesiones.</div><button class="btn line" id="asGuest">Entrar como invitado</button></div></div>`;
 }
 // ---------- Precios y cobros (solo host, Sergio 18/12) ----------
 /* Sergio 19/12: por dónde fue cada cobro */
