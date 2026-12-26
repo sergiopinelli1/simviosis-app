@@ -281,8 +281,12 @@ const MEMBS = () => { const g = {}; for (const [k, c] of Object.entries(E.CIRCUI
 const planOpts = sel => `<optgroup label="Circuitos">${CIRC().map(([k]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${PLAN_NAMES[k]}</option>`).join('')}</optgroup><optgroup label="Membresía por terapia">${MEMBS().map(([, l]) => l.map(([k]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${PLAN_NAMES[k]}</option>`).join('')).join('')}</optgroup>`;
 
 const CFG = window.SIMVIOSIS_CONFIG || {};
-const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
-const BUILD = '1.61';
+// Al renovar la sesión, si el servidor está saturado o caído se trata como falta de conexión: si no, la librería borra la sesión y pide entrar de nuevo.
+const fetchSesion = async (u, o) => { const r = await fetch(u, o); if ((r.status === 429 || r.status >= 500) && /grant_type=refresh_token/.test(String(u && u.url || u))) throw new TypeError('servidor ocupado'); return r; };
+const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }, global: { fetch: fetchSesion } }) : null;
+// ¿Este dispositivo tiene una sesión guardada? Si la tiene y no se pudo usar, es un problema de conexión: no hay que pedir la contraseña.
+const haySesion = () => { try { return !!localStorage.getItem(sb.auth.storageKey); } catch (e) { return false; } };
+const BUILD = '1.61.2';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -314,7 +318,8 @@ async function load() {
   if (!sb) { S.loaded = true; return; }
   const { data: { session } } = await sb.auth.getSession();
   const user = session && session.user;
-  if (!user) { S = { ...S, session: false, isHost: false, nivel: null, me: null, clients: [], bookings: [], occ: [], credits: [], log: [], team: [], loaded: true }; return; }
+  if (!user && haySesion()) throw new Error('No hay conexión. Probá de nuevo');
+  if (!user) { S = { ...S, sinRed: false, session: false, isHost: false, nivel: null, me: null, clients: [], bookings: [], occ: [], credits: [], log: [], team: [], loaded: true }; return; }
   const t = today();
   const [nivel, hasHosts] = await Promise.all([q(sb.rpc('mi_nivel')), q(sb.rpc('hay_hosts'))]);
   const isHost = !!nivel, dueno = nivel === 'dueno';
@@ -341,7 +346,7 @@ async function load() {
   const lg = mine ? await q(sb.from('registros').select('*').eq('cliente_id', mine.id).order('fecha', { ascending: false }).limit(300)) : [];
   const occ = isHost ? null : await paginas(() => sb.rpc('ocupacion', { p_desde: t, p_hasta: addDays(t, DIAS_AGENDA) }).order('fecha').order('turno'));
   const firstHost = isHost && !S.isHost;
-  Object.assign(S, { session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, nivel, hasHosts, loaded: true,
+  Object.assign(S, { sinRed: false, session: true, uid: user.id, email: (user.email || '').toLowerCase(), isHost, nivel, hasHosts, loaded: true,
     me: mine ? mine.id : null, diario: dy.map(mapDia), resDiario: rd, encuestas: en.map(x => ({ id: x.id, bk: x.turno_id, client: x.cliente_id, ben: x.beneficios || [], at: x.created_at })), clients: cl.map(mapCli), bookings: bk.map(mapBk), textos: Object.fromEntries(tx.map(x => [x.id, x.contenido])),
     prices: Object.fromEntries(pr.map(x => [x.id, { monto: x.monto, promo: x.promo }])), pagos: pg.map(x => ({ id: x.id, client: x.cliente_id, date: x.fecha, plan: x.protocolo, monto: x.monto, medio: x.medio || null })),
     blocks: bl.map(k => ({ id: k.id, date: k.fecha, res: k.recurso, start: k.inicio, end: k.fin, allDay: k.dia_entero, why: k.motivo || '' })),
@@ -2097,12 +2102,13 @@ function vNumeros() {
 const NAV = { cliente: [['inicio', 'Inicio'], ['reservar', 'Reservar'], ['turnos', 'Sesiones'], ['registro', 'Registro']], host: [['agenda', 'Agenda'], ['bloqueos', 'Bloqueos'], ['clientes', 'Clientes'], ['numeros', 'Números'], ['equipo', 'Equipo']] };
 const navDe = () => S.role !== 'host' || esDueno() ? NAV[S.role] : NAV.host.filter(n => n[0] !== 'numeros' && (puedeAgenda() || n[0] === 'agenda' || n[0] === 'bloqueos')).map(n => n[0] === 'equipo' ? ['equipo', 'Ajustes'] : n);
 const VIEWS = { diario: vRegistro, registro: vRegistro, inicio: vInicio, reservar: vReservar, turnos: vTurnos, agenda: vAgenda, bloqueos: vBloqueos, clientes: vClientes, numeros: vNumeros, equipo: vEquipo };
+const vSinRed = () => `<div class="auth">${LOGO}<h1 class="ah">no pudimos conectar</h1><p class="mute">Revisá tu internet. Tu sesión sigue abierta: no hace falta que vuelvas a entrar.</p><button class="btn" id="reintentar">Reintentar</button><button class="link" style="display:block;margin:14px auto 0" id="logout">Cerrar sesión</button></div>`;
 const vCargando = () => `<div class="auth">${LOGO}<p class="mute" style="text-align:center;margin-top:40px">Cargando…</p></div>`;
 const vSinFicha = () => `<div class="auth">${LOGO}<h1 class="ah">no encontramos tu ficha</h1><p class="mute">Cerrá sesión y volvé a entrar. Si sigue pasando, avisá en recepción.</p><button class="btn" id="logout">Cerrar sesión</button></div>`;
 function render(keepScroll) {
   if (!ui.view || !navDe().some(n => n[0] === ui.view) && !(ui.view === 'reservar' && ui.flow)) ui.view = navDe()[0][0];
   const y = scrollY, gx = $('.gridwrap')?.scrollLeft, dx = $('.days')?.scrollLeft;
-  const gate = !S.loaded ? vCargando : !S.session ? vLogin : ui.newPass ? vNuevaClave : S.role === 'cliente' && (!me() ? vSinFicha : !me().complete && !ui.prof ? vDatos : me().onb ? vElegir : null);
+  const gate = !S.loaded ? vCargando : S.sinRed ? vSinRed : !S.session ? vLogin : ui.newPass ? vNuevaClave : S.role === 'cliente' && (!me() ? vSinFicha : !me().complete && !ui.prof ? vDatos : me().onb ? vElegir : null);
   document.body.classList.toggle('nohost', !S.isHost);
   document.body.classList.toggle('desk', desk());
   if (desk()) { const w = Math.min(innerWidth, 1480) - 240 - 64 - 86 - 24; const [a, z] = agRango(ui.hostDay); PX = Math.max(0.6, w / Math.max(1320 - OPEN, z - a)); } else PX = 2;
@@ -2203,7 +2209,8 @@ document.addEventListener('click', e => {
   if (t.id === 'lnewgo') { const pw = $('#lnewpass').value; if (pw.length < 6) return toast('La contraseña tiene que tener al menos 6 caracteres');
     return act(async () => { const { error } = await sb.auth.updateUser({ password: pw }); if (error) throw error; ui.newPass = false; }, 'Listo, ya tenés tu contraseña nueva'); }
   if (t.id === 'pfDone') { const c = me(); if (Object.keys(pfErrors(c)).length) { ui.tried = true; render(true); return toast('Completá todos los datos'); } if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(() => q(sb.rpc('guardar_mis_datos', { p_nombre: c.full.trim(), p_nacimiento: c.birth, p_sexo: c.sex, p_objetivos: c.goals, p_conocio: c.found, p_conocio_otro: c.found === 'otro' ? String(c.foundOther || '').trim() : null, p_celular: telDe(c), p_acepta: true, p_promos: ui.promos !== false, p_entrena: c.train || null })), () => '¡Listo, ' + c.full.trim().split(' ')[0] + '!'); }
-  if (t.id === 'logout') { ui.prof = false; ui.auth = 'start'; ui.flow = null; ui.view = null; scrollTo(0, 0); return act(() => sb.auth.signOut()); }
+  if (t.id === 'reintentar') return location.reload();
+  if (t.id === 'logout') { ui.prof = false; ui.auth = 'start'; ui.flow = null; ui.view = null; scrollTo(0, 0); return act(() => sb.auth.signOut({ scope: 'local' })); /* solo este dispositivo: los demás siguen con la sesión abierta */ }
   if (ds.bmode) { ui.blk.mode = ds.bmode; return render(true); }
   if (t.id === 'addDay') { const k = ui.blk, why = k.why; k.why = ''; return act(() => q(sb.from('bloqueos').insert({ fecha: k.date, recurso: 'all', dia_entero: true, inicio: 0, fin: 1440, motivo: why || null })), 'Centro cerrado el ' + nice(k.date)); }
   if (t.id === 'addHost') { const m = $('#tmail').value.trim().toLowerCase(), n = $('#tname').value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) return toast('Escribí un mail válido'); if (S.team.some(x => x.email === m)) return toast('Ese mail ya está en el equipo'); const nv = $('#tnivel').value; return act(async () => { await q(sb.from('hosts').insert({ email: m, nombre: n || null, nivel: nv })); ui.tname = ui.tmail = ui.tnivel = null; }, 'Listo: ' + (n || m) + ' tiene acceso de ' + nivTxt(nv).toLowerCase()); }
@@ -2427,9 +2434,12 @@ if (sb) {
   const authErr = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get('error_description');
   if (authErr) { history.replaceState(null, '', location.pathname); setTimeout(() => toast(/expired|invalid/i.test(authErr) ? 'El link venció o ya se usó. Pedí uno nuevo' : authErr), 300); }
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { ui.newPass = true; setTimeout(() => render(), 0); } if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') setTimeout(refresh, 0); });
-  load().then(() => render()).catch(e => { S.loaded = true; render(); toast(errMsg(e)); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSolo(); });
-  setInterval(() => { if (!document.hidden && !ui.tm) refreshSolo(); }, 60000);
+  load().then(() => { render(); if (S.session && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); })
+    .catch(e => { S.loaded = true; if (S.session) return; S.sinRed = haySesion(); render(); if (!S.sinRed) toast(errMsg(e)); });
+  const actualizar = () => S.sinRed ? refresh() : refreshSolo();
+  addEventListener('online', () => { if (S.sinRed) location.reload(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizar(); });
+  setInterval(() => { if (!document.hidden && !ui.tm) actualizar(); }, 60000);
 } else { S.loaded = true; render(); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => pushState()).catch(() => {});
 })();
