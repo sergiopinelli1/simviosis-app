@@ -569,3 +569,26 @@ select falla($$ select reservar('t-luz', (select l from noche) + 1, 0) $$, 'fuer
 select falla($$ select reservar('t-luz', (select l from noche) + 6, 600) $$, 'cerrado');
 reset role;
 \echo DUEÑO SIN HORARIO OK
+
+-- Sergio 26/12: sueltas sin cobrar para clientes con protocolo, solo el dueño.
+reset role; select como('sergio@test.com'); set role authenticated;
+create temp table sc as select id from clientes where email = 'tope2@test.com';
+grant select on sc to authenticated;
+create temp table sc_t as select (reservar('t-luz', (select lun from dia) + 3, 600, (select id from sc))).id suelta,
+  (select t.id from turnos t where t.del_plan and t.estado <> 'cancelado' limit 1) plan;
+grant select on sc_t to authenticated;
+select igual((select sin_cargo from turnos where id = (select suelta from sc_t)), false, 'por defecto se cobra');
+select turno_sin_cargo((select suelta from sc_t), true);
+select igual((select sin_cargo from turnos where id = (select suelta from sc_t)), true, 'queda sin cobrar');
+select igual((mover_turno((select suelta from sc_t), (select lun from dia) + 3, 660)).sin_cargo, true, 'al moverla sigue sin cobrar');
+select igual((select count(*)::int from actividad where accion = 'Marcó la sesión sin cobrar'), 1, 'queda en el registro');
+select falla($$ select turno_sin_cargo((select plan from sc_t), true) $$, 'es del protocolo');
+reset role; select como('socio@test.com'); set role authenticated;
+select falla($$ select turno_sin_cargo((select suelta from sc_t), false) $$, 'Solo el dueño');
+select igual((select count(*)::int from jsonb_array_elements(equipo_turnos((select lun from dia))) x where x ? 'sin_cargo'), 0, 'el equipo no ve si se cobra');
+reset role; select como('bob@test.com'); set role authenticated;
+select falla($$ select turno_sin_cargo((select suelta from sc_t), false) $$, 'Solo el dueño');
+update turnos set sin_cargo = false where id = (select suelta from sc_t);
+reset role;
+select igual((select sin_cargo from turnos where id = (select suelta from sc_t)), true, 'un cliente no lo cambia a mano');
+\echo SUELTA SIN COBRAR OK
