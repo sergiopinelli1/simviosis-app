@@ -286,7 +286,7 @@ const fetchSesion = async (u, o) => { const r = await fetch(u, o); if ((r.status
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }, global: { fetch: fetchSesion } }) : null;
 // ¿Este dispositivo tiene una sesión guardada? Si la tiene y no se pudo usar, es un problema de conexión: no hay que pedir la contraseña.
 const haySesion = () => { try { return !!localStorage.getItem(sb.auth.storageKey); } catch (e) { return false; } };
-const BUILD = '1.62';
+const BUILD = '1.63';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -295,7 +295,7 @@ const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, u
   recDia: !!r.recordar_diario, train: r.entrena || '', plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, planName: (r.protocolo_nombre || '').trim() || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
-const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '', fuera: !!r.fuera_horario, gift: !!r.sin_cargo });
+const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '', fuera: !!r.fuera_horario, gift: !!r.sin_cargo, noHechas: r.no_hechas || [] });
 const mapDia = x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, text: x.transcripcion || '', sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null });
 // La base devuelve de a 1000 filas: pide las que falten para no perder las más nuevas.
 async function paginas(mk) { const out = []; for (let i = 0; ; i += 1000) { const r = await q(mk().range(i, i + 999)); out.push(...r); if (r.length < 1000) return out; } }
@@ -493,8 +493,8 @@ function slotPicker(date, steps, sel, ignoreId) {
     + (verFuera ? `<p class="note" style="margin:0">Los clientes no ven estas horas. Las 00:00 son la medianoche en que empieza el ${nice(date)}.</p>` + grupos(fuera, [['Madrugada', 0, 480], ['Día', 480, 1200], ['Noche', 1200, 1440]]) : '');
   return pegH + recH + grupos(dentro, groups) + fueraH;
 }
-function timeline(steps, start) {
-  const segs = E.segments(steps, start);
+function timeline(steps, start, tramos) { // tramos: los guardados, cuando se sacó una terapia y quedó un hueco
+  const segs = tramos || E.segments(steps, start);
   return '<div class="tl">' + segs.map((s, i) => `<div style="--c:${segColor(s)}"><b>${E.hhmm(s.start)}</b> · ${s.label} <span class="mute sm">${verMin(s, s.end - s.start)} min · ${s.res.map(r => R[r].short).join(' + ')}${cicloTxt(steps[i]) ? ' · ' + cicloTxt(steps[i]) : ''}</span></div>`).join('') + `<div class="end"><b>${E.hhmm(segs[segs.length - 1].end)}</b> <span class="mute sm">· Optimizás y seguís con tu día</span></div></div>`;
 }
 
@@ -1280,14 +1280,26 @@ const ordenTerapias = steps => steps.map((x, i) => [x, i]).sort((a, b) => (ORDEN
 const edList = path => { const e = ui.edit; if (path === 'x' || path.startsWith('x.')) return e.extras; return e.blocks[+path.slice(1).split('.')[0]].steps; };
 const edIdx = path => +path.split('.')[1];
 const renewTo = c => { const n = addMonth(c.nextPay); return n < today() ? addMonth(today()) : n; };
+/* Sergio 26/12: vino pero no hizo alguna terapia. Se saca de la sesión y se elige si le queda libre esa semana. */
+function noHizoTxt(b) {
+  const empezo = b.status === 'asistio' || (b.status === 'reservado' && (b.date < today() || (b.date === today() && b.start <= nowMin())));
+  if (!empezo || stepsOf(b).length + b.noHechas.length < 2) return '';
+  const rest = stepsOf(b).slice(), todos = Array.from({ length: rest.length + b.noHechas.length }, (_, i) => { const no = b.noHechas.find(x => x.i === i); return { i, no, st: no ? no.paso : rest.shift() }; });
+  const libre = b.plan && E.weekKey(b.date) >= E.weekKey(today()), queda = todos.filter(x => !x.no).length;
+  return '<div class="card" style="margin:14px 0"><b class="sm">¿No hizo alguna terapia?</b>' + todos.map(({ i, no, st }) => {
+    if (no) return `<div class="row sp" style="margin-top:10px"><span class="mute sm"><s>${esc(st.label)}</s> · ${no.libre ? 'le quedó libre' : 'no la hizo'}</span><button class="link" data-nohizo="${i}:volver">Volver a poner</button></div>`;
+    if (ui.noHizo === i) return `<div style="margin-top:10px"><span class="sm">Sacar <b>${esc(st.label)}</b></span><div class="grid2" style="margin-top:6px">${libre ? `<button class="btn" style="margin:0" data-nohizo="${i}:libre">Queda libre</button><button class="btn ghost" style="margin:0" data-nohizo="${i}:pierde">No la recupera</button>` : `<button class="btn" style="margin:0" data-nohizo="${i}:pierde">Confirmar</button><button class="btn ghost" style="margin:0" data-nohizo="${i}:cancelar">Cancelar</button>`}</div>${libre ? `<div class="mute xs" style="margin-top:6px">Libre: la puede reservar otro día hasta el domingo.</div><button class="link" style="display:block;margin:8px auto 0" data-nohizo="${i}:cancelar">Cancelar</button>` : ''}</div>`;
+    return `<div class="row sp" style="margin-top:10px"><span class="sm">${esc(st.label)}</span>${queda > 1 ? `<button class="link" data-nohizo="${i}:elegir">No la hizo</button>` : ''}</div>`; }).join('') + '</div>';
+}
 function sheetBk(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return '';
   const c = S.clients.find(x => x.id === b.client);
   return `<div class="grab"></div><div class="row sp"><h2 style="margin:0">${esc(c.name)}</h2><span class="st ${b.status}">${b.status}</span></div>
   <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : b.gift && esDueno() ? 'suelta sin cobrar' : 'suelta'}</div>${b.motivo ? `<div class="sm" style="margin-top:4px">Motivo: <b>${esc(b.motivo)}</b></div>` : ''}${b.fuera && esDueno() ? '<div class="mute xs" style="margin-top:4px">Fuera de horario: no cuenta en Números.</div>' : ''}
-  ${timeline(stepsOf(b), b.start)}` + (!puedeAgenda() ? '' : `
+  ${timeline(stepsOf(b), b.start, b.noHechas.length ? b.segs : null)}` + (!puedeAgenda() ? '' : `
   <div class="grid2"><button class="btn ${b.status === 'asistio' ? '' : 'ghost'}" style="margin:0" data-mark="asistio">${b.status === 'asistio' ? '✓ ' : ''}Asistió</button><button class="btn ${b.status === 'ausente' ? 'danger' : 'ghost'}" style="margin:0" data-mark="ausente">${b.status === 'ausente' ? '✓ ' : ''}No vino</button></div>
   ${b.status === 'asistio' || b.status === 'ausente' ? '<button class="link" style="display:block;margin:10px auto 0" data-mark="reservado">Me equivoqué: desmarcar</button>' : ''}
+  ${noHizoTxt(b)}
   <p class="note">"No vino" mantiene la sesión descontada${b.plan ? ' de su semana' : ''}.</p>
   ${!b.plan && !/^(extra-|libre)/.test(b.offerId) && (puedeRegalar(c) || (b.gift && esDueno())) ? `<div style="margin:0 0 14px"><b class="sm">¿Se cobra?</b>${cobroPick(!b.gift, 'data-bkcobro')}</div>` : ''}<button class="btn" id="moveBk">Mover sesión</button>
   ${ui.confirmDel ? '<div class="grid2"><button class="btn danger" style="margin:0" id="delBk">Confirmar eliminar</button><button class="btn ghost" style="margin:0" id="delBkNo">Cancelar</button></div>' : '<button class="btn danger" id="delBk">Eliminar sesión</button>'}
@@ -2265,9 +2277,13 @@ document.addEventListener('click', e => {
   if (ds.avisok) return act(() => q(sb.rpc('aviso_visto', { p_id: ds.avisok })));
   if (t.id === 'legalOk') { try { localStorage.setItem('simviosis-legal', LEGAL); } catch (e) {} return render(true); }
   if (ds.hday) { ui.hostDay = ds.hday; return render(); }
-  if (ds.bk) { ui.sheet = ds.bk; ui.confirmDel = false; return render(true); }
+  if (ds.bk) { ui.sheet = ds.bk; ui.confirmDel = false; ui.noHizo = null; return render(true); }
   if (ds.mark) return act(() => q(sb.rpc('marcar_turno', { p_id: ui.sheet, p_estado: ds.mark })), ds.mark === 'ausente' ? 'Marcado ausente: la sesión queda descontada' : ds.mark === 'asistio' ? 'Asistencia registrada' : 'Marca quitada');
   if (ds.bkcobro) { const si = ds.bkcobro === 'no', b = S.bookings.find(x => x.id === ui.sheet); if (!b || b.gift === si) return; return act(() => q(sb.rpc('turno_sin_cargo', { p_id: b.id, p_si: si })), si ? 'Quedó sin cobrar' : 'Quedó para cobrar'); }
+  if (ds.nohizo) { const [i, que] = ds.nohizo.split(':'), b = S.bookings.find(x => x.id === ui.sheet); if (!b) return;
+    if (que === 'elegir' || que === 'cancelar') { ui.noHizo = que === 'elegir' ? +i : null; return render(true); }
+    ui.noHizo = null;
+    return act(() => q(sb.rpc('terapia_no_hecha', { p_id: b.id, p_i: +i, p_sacar: que !== 'volver', p_libre: que === 'libre' })), que === 'volver' ? 'La terapia volvió a la sesión' : que === 'libre' ? 'Listo: le queda libre hasta el domingo' : 'Terapia sacada de la sesión'); }
   if (t.id === 'delBkNo') { ui.confirmDel = false; return render(true); }
   if (t.id === 'delBk') { if (!ui.confirmDel) { ui.confirmDel = true; return render(true); } const id = ui.sheet; ui.sheet = null; ui.confirmDel = false; return act(() => q(sb.rpc('eliminar_turno', { p_id: id })), 'Sesión eliminada, el horario quedó libre'); }
   if (t.id === 'moveBk') { const b = S.bookings.find(x => x.id === ui.sheet); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, host: true }; ui.sheet = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
