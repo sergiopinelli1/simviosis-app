@@ -592,3 +592,40 @@ update turnos set sin_cargo = false where id = (select suelta from sc_t);
 reset role;
 select igual((select sin_cargo from turnos where id = (select suelta from sc_t)), true, 'un cliente no lo cambia a mano');
 \echo SUELTA SIN COBRAR OK
+
+-- Sergio 26/12: vino pero no hizo alguna terapia: se saca, queda libre o no, y se puede volver a poner.
+reset role; select como('sergio@test.com'); set role authenticated;
+insert into clientes (email, nombre, estado, protocolo, proximo_pago) values ('nohizo@test.com', 'No Hizo', 'activo', 'deporte-base', (select lun from dia) + 29);
+create temp table nh as select id as c, null::uuid as t, null::jsonb as pasos, null::jsonb as tramos, null::int as fin from clientes where email = 'nohizo@test.com';
+grant all on nh to authenticated;
+with r as (select (reservar((select id from ofertas where protocolo_id = 'deporte-base' order by orden limit 1), (select lun from dia) + 1, 1140, (select c from nh))) as x) update nh set t = (r.x).id, pasos = (r.x).pasos, tramos = (r.x).tramos, fin = (r.x).fin from r;
+select igual((select jsonb_array_length(pasos) >= 3 from nh), true, 'el día tiene 3 terapias o más');
+select falla($$ select terapia_no_hecha((select t from nh), 1, true, true) $$, 'a la que vino');
+select marcar_turno((select t from nh), 'asistio');
+select terapia_no_hecha((select t from nh), 1, true, true);
+select igual((select pasos from turnos where id = (select t from nh)), (select pasos - 1 from nh), 'sacó la del medio');
+select igual((select tramos from turnos where id = (select t from nh)), (select tramos - 1 from nh), 'las demás no cambian de hora');
+select igual((select paso from libres where origen = (select t from nh)), (select pasos->1 from nh), 'quedó libre');
+select igual((select count(*)::int from turnos where cliente_id = (select c from nh) and del_plan), 1, 'sigue contando una sesión');
+select terapia_no_hecha((select t from nh), 0, true, false);
+select igual((select count(*)::int from libres where origen = (select t from nh)), 1, 'sacada sin recuperar no queda libre');
+select falla($$ select marcar_turno((select t from nh), 'ausente') $$, 'volvé a ponerla');
+select falla($$ select terapia_no_hecha((select t from nh), 99, true) $$, 'no es de la sesión');
+-- con la libre ya reservada no se puede volver a poner
+create temp table nh_l as select (reservar(null, (select lun from dia) + 3, 1140, (select c from nh), '{}', (select id from libres where origen = (select t from nh)))).id;
+grant select on nh_l to authenticated;
+select falla($$ select terapia_no_hecha((select t from nh), 1, false) $$, 'Ya reservó esa terapia libre');
+select marcar_turno((select id from nh_l), 'asistio');
+select falla($$ select terapia_no_hecha((select id from nh_l), 0, true) $$, 'única terapia');
+select eliminar_turno((select id from nh_l));
+select terapia_no_hecha((select t from nh), 1, false);
+select terapia_no_hecha((select t from nh), 0, false);
+select igual((select pasos from turnos where id = (select t from nh)), (select pasos from nh), 'vuelve a estar completa');
+select igual((select tramos from turnos where id = (select t from nh)), (select tramos from nh), 'con los mismos horarios');
+select igual((select no_hechas from turnos where id = (select t from nh)), '[]'::jsonb, 'sin terapias sacadas');
+select igual((select count(*)::int from libres where origen = (select t from nh)), 0, 'y sin la libre');
+select igual((select count(*)::int from actividad where accion = 'Sacó una terapia que no hizo'), 2, 'queda en el registro');
+reset role; select como('bob@test.com'); set role authenticated;
+select falla($$ select terapia_no_hecha((select t from nh), 0, true) $$, 'Solo para hosts');
+reset role;
+\echo TERAPIA NO HECHA OK
