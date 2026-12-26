@@ -480,7 +480,7 @@ const fetchSesion = async (u, o) => { const r = await fetch(u, o); if ((r.status
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }, global: { fetch: fetchSesion } }) : null;
 // ¿Este dispositivo tiene una sesión guardada? Si la tiene y no se pudo usar, es un problema de conexión: no hay que pedir la contraseña.
 const haySesion = () => { try { return !!localStorage.getItem(sb.auth.storageKey); } catch (e) { return false; } };
-const BUILD = '1.61.2';
+const BUILD = '1.62';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -489,7 +489,7 @@ const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, u
   recDia: !!r.recordar_diario, train: r.entrena || '', plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, planName: (r.protocolo_nombre || '').trim() || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
-const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '', fuera: !!r.fuera_horario });
+const mapBk = r => ({ id: r.id, client: r.cliente_id, date: r.fecha, start: r.inicio, end: r.fin, offerId: r.oferta_id, name: r.nombre, plan: r.del_plan, status: r.estado, steps: r.pasos, segs: r.tramos, motivo: r.motivo || '', fuera: !!r.fuera_horario, gift: !!r.sin_cargo });
 const mapDia = x => ({ id: x.id, date: x.fecha, mood: x.animo, acts: x.actividades || [], note: x.nota || '', audio: x.audio || null, text: x.transcripcion || '', sleep: x.sueno != null ? +x.sueno : null, energy: x.energia ?? null });
 // La base devuelve de a 1000 filas: pide las que falten para no perder las más nuevas.
 async function paginas(mk) { const out = []; for (let i = 0; ; i += 1000) { const r = await q(mk().range(i, i + 999)); out.push(...r); if (r.length < 1000) return out; } }
@@ -887,7 +887,8 @@ function vReservar() {
       + '<h2 class="cap">Protocolos</h2>' + planCards(null, true) + (c.guest ? '<button class="btn" data-go="inicio">Quiero ser socio</button>' : '');
   }
   const f = ui.flow || (ui.flow = { tab: c.plan ? 'plan' : 'sueltas', offer: null, date: null, slot: null });
-  ui.gratis = sinCosto(c) || (!f.hostFor && S.isHost);
+  const regala = !!f.hostFor && puedeRegalar(c);
+  ui.gratis = sinCosto(c) || (!f.hostFor && S.isHost) || (regala && !f.cobrar);
   if (!f.date) f.date = openDays(14).find(isOpen);
   const editing = f.moveId ? S.bookings.find(b => b.id === f.moveId) : null;
   let h = `<h1>${editing ? 'cambiar sesión' : f.hostFor ? 'nueva sesión' : 'reservá tu sesión'}</h1>`;
@@ -906,8 +907,9 @@ function vReservar() {
     if (f.tab !== 'plan' || !c.plan) {
       const pick = f.pick || [];
       if (!f.hostFor && !ui.gratis) h += `<div style="margin-top:14px">${senaHtml()}</div>`;
+      else if (regala) h += `<div class="card" style="margin-top:14px"><b>¿Le cobrás esta sesión?</b><div class="mute xs">Es aparte de su protocolo y no le descuenta sesiones.${f.cobrar ? '' : ' Sin cobrar, no suma en tu facturación.'}</div>${cobroPick(f.cobrar, 'data-cobro')}</div>`;
       else if (ui.gratis) h += `<div class="card" style="margin-top:14px"><b>Sin cargo</b><div class="mute xs">${f.hostFor ? 'Este cliente' : 'Vos'} no paga${f.hostFor ? '' : 's'} las terapias sueltas ni el pass day: no hace falta seña.</div></div>`;
-      h += '<h2 class="cap">Terapias sueltas</h2><p class="mute sm" style="margin:0">Elegí una o varias. Se hacen en este orden: cámara, luz roja, botas, crio y sauna.</p><div class="goals">' + E.SUELTAS.map(t => { const k = t.id.slice(2), i = pick.indexOf(k); return `<button type="button" class="goal ${i >= 0 ? 'on' : ''}" data-tpick="${k}">${i >= 0 && pick.length > 1 ? (i + 1) + '. ' : ''}${esc(t.name)} · ${total(t.steps)}′${precio(t.id) != null ? ` · ${plata(precio(t.id))}` : ''}</button>`; }).join('') + '</div>';
+      h += '<h2 class="cap">Terapias sueltas</h2><p class="mute sm" style="margin:0">Elegí una o varias. Se hacen en este orden: cámara, luz roja, botas, crio y sauna.</p><div class="goals">' + E.SUELTAS.map(t => { const k = t.id.slice(2), i = pick.indexOf(k); return `<button type="button" class="goal ${i >= 0 ? 'on' : ''}" data-tpick="${k}">${i >= 0 && pick.length > 1 ? (i + 1) + '. ' : ''}${esc(t.name)} · ${total(t.steps)}′${precio(t.id) != null && !(regala && !f.cobrar) ? ` · ${plata(precio(t.id))}` : ''}</button>`; }).join('') + '</div>';
       const sel = pick.length ? E.findOffer(pick.length > 1 ? 'combo:' + pick.join(',') : 't-' + pick[0]) : null;
       if (sel) h += `<div class="card"><div class="row sp"><b>${esc(sel.name)}</b><span class="mute sm">${total(sel.steps)} min</span></div>${stepsDots(sel.steps)}${precioTxt(sel.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(sel.id)}</b></div>` : ''}</div>`;
       h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + E.PASES.map(o => card(o).replace(/<\/button>$/, (precioTxt(o.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(o.id)}</b></div>` : '') + '</button>')).join('');
@@ -989,6 +991,7 @@ function hechaForm(c, host) {
   return `<div class="card" style="margin-top:14px"><span class="cap mute">${host ? 'Cargar una sesión que ya hizo' : 'Cargar una sesión que ya hiciste'}</span><div class="mute xs">Queda como Asistió y cuenta ${c.plan ? 'en el protocolo, ' : ''}en el Registro y en Números.${host ? '' : ' Hasta 2 semanas atrás.'}</div>
     <label class="f" style="margin-top:10px">${host ? "Qué hizo" : "Qué hiciste"}<select id="hcO">${opts.map(([v, l]) => `<option value="${esc(v)}" ${e.offer === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     <div class="grid2"><label class="f" style="margin:0">Día<input type="date" id="hcF" value="${e.date}" max="${today()}" ${host ? '' : `min="${addDays(today(), -14)}"`}></label><label class="f" style="margin:0">Hora<input type="time" id="hcT" value="${e.time}" step="600"></label></div>
+    ${host && puedeRegalar(c) ? '<label class="f" style="margin-top:10px">Si es suelta o pass day<select id="hcC"><option value="no">Sin cobrar</option><option value="si">Cobrar</option></select></label>' : ''}
     <div class="grid2" style="margin-top:12px"><button class="btn" style="margin:0" id="hcSave">Guardar</button><button class="btn ghost" style="margin:0" id="hcNo">Cancelar</button></div></div>`;
 }
 function vTurnos() {
@@ -1002,7 +1005,7 @@ function vTurnos() {
   let h = '<h1>mis sesiones</h1>';
   h += '<h2>Próximos</h2>' + (up.length ? up.map(b => {
     const ok = E.canChange(b, now);
-    return `<div class="card"><div class="row sp"><b>${esc(b.name)}</b><span class="st">${b.plan ? 'del plan' : 'suelta'}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)}</div>${chips(b.segs)}
+    return `<div class="card"><div class="row sp"><b>${esc(b.name)}</b><span class="st">${b.plan ? 'del plan' : b.gift ? 'sin cargo' : 'suelta'}</span></div><div class="mute sm">${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)}</div>${chips(b.segs)}
     ${ok ? `<div class="grid2"><button class="btn ghost" style="margin:0" data-change="${b.id}">Cambiar</button><button class="btn ghost" style="margin:0" data-cancel="${b.id}">Cancelar</button></div>`
       : `<div class="warn">Faltan menos de ${E.RULES.minChangeHours} h: ya no se puede cambiar ni cancelar. Si no venís, la sesión se descuenta.</div>`}</div>`;
   }).join('') : '<p class="mute">No tenés sesiones reservadas.</p>');
@@ -1116,6 +1119,12 @@ const SIN_CARGO = [['dueno', 'Dueño'], ['canje', 'Canje'], ['empleado', 'Emplea
 const sinCargoTxt = v => (SIN_CARGO.find(x => x[0] === v) || [v, 'Sin cargo'])[1];
 /* Sergio 19/12: los hosts se reservan terapias sueltas sin costo (sin precio ni seña) */
 const esHostCli = c => !!(c && c.email && (S.team || []).some(m => (m.email || '').toLowerCase() === c.email.toLowerCase()));
+/* Sergio 26/12: a quien tiene protocolo, el dueño le agrega sueltas sin cobrar (por sesión; la membresía la sigue pagando) */
+const puedeRegalar = c => !!(c && c.plan && esDueno() && !sinCosto(c));
+const cobroPick = (cobrar, attr) => `<div class="goals"><button type="button" class="goal ${cobrar ? '' : 'on'}" ${attr}="no">Sin cobrar</button><button type="button" class="goal ${cobrar ? 'on' : ''}" ${attr}="si">Cobrar</button></div>`;
+// Marca las recién agendadas; si falla, la sesión ya quedó dada y hay que avisarlo.
+const marcarSinCobrar = async id => { try { await q(sb.rpc('turno_sin_cargo', { p_id: id, p_si: true })); return true; } catch (e) { return false; } };
+const NO_MARCO = 'La sesión quedó agendada, pero no se pudo marcar "Sin cobrar". Tocala en la agenda y marcala ahí';
 const sinCosto = c => !!(c && (c.free || esHostCli(c)));
 // La membresía dura 30 días corridos (Sergio 17/12), cuenten o no los días que el centro está cerrado.
 const DIAS_MEMB = 30, addMonth = s => addDays(s, DIAS_MEMB);
@@ -1424,6 +1433,7 @@ function vAgendar() {
   h += '<h2 class="cap">Qué días y a qué hora</h2>' + b.rows.map((r, i) => `<div class="blrow"><label class="f">Día<select data-bl="${i}:dow">${dowsDe().map(([v, l]) => `<option value="${v}" ${r.dow === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label class="f">Hora<select data-bl="${i}:at">${fits(r).map(([t, n, m]) => `<option value="${t}" ${r.at === t ? 'selected' : ''}>${E.hhmm(t)}${n < m ? ` · ${n ? 'libre ' + n + ' de ' + m : 'ocupado'}` : ''}</option>`).join('')}</select></label><button class="x" data-bldel="${i}" aria-label="Quitar" ${b.rows.length < 2 ? 'disabled' : ''}>×</button>
     <label class="f wide">Qué hace<select data-bl="${i}:offer">${offers.map(o => `<option value="${o.id}" ${r.offer === o.id ? 'selected' : ''}>${esc(o.name)}${o.plan ? '' : ' (suelta)'} · ${total(o.steps)} min</option>`).join('')}</select></label></div>`).join('');
   h += '<button class="link" id="blAdd" style="display:block;margin:12px 0 0">+ Otro día</button>';
+  if (puedeRegalar(c) && b.rows.some(r => (offers.find(o => o.id === r.offer) || {}).plan === false)) h += `<div class="card"><b>¿Le cobrás las sueltas?</b><div class="mute xs">Son aparte de su protocolo y no le descuentan sesiones.</div>${cobroPick(b.cobrar, 'data-blcobro')}</div>`;
   h += `<div class="grid2"><label class="f" style="margin:0">Desde<input type="date" id="blfrom" value="${b.from}"></label><label class="f" style="margin:0">Hasta<input type="date" id="blto" value="${b.to}"></label></div>`;
   if (c.plan) h += `<p class="note">Sus 30 días pagados llegan hasta el ${nice(addDays(c.nextPay, -1))}. Las sesiones del plan respetan el máximo de ${c.acum ? c.acum + ' por mes (acumula)' : wkOf(c) + ' por semana'}.</p>`;
   const pv = b.prev = bulkPlan(b), ok = pv.filter(x => !x.why);
@@ -1468,12 +1478,12 @@ function sheetBk(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return '';
   const c = S.clients.find(x => x.id === b.client);
   return `<div class="grab"></div><div class="row sp"><h2 style="margin:0">${esc(c.name)}</h2><span class="st ${b.status}">${b.status}</span></div>
-  <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : 'suelta'}</div>${b.motivo ? `<div class="sm" style="margin-top:4px">Motivo: <b>${esc(b.motivo)}</b></div>` : ''}${b.fuera && esDueno() ? '<div class="mute xs" style="margin-top:4px">Fuera de horario: no cuenta en Números.</div>' : ''}
+  <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : b.gift && esDueno() ? 'suelta sin cobrar' : 'suelta'}</div>${b.motivo ? `<div class="sm" style="margin-top:4px">Motivo: <b>${esc(b.motivo)}</b></div>` : ''}${b.fuera && esDueno() ? '<div class="mute xs" style="margin-top:4px">Fuera de horario: no cuenta en Números.</div>' : ''}
   ${timeline(stepsOf(b), b.start)}` + (!puedeAgenda() ? '' : `
   <div class="grid2"><button class="btn ${b.status === 'asistio' ? '' : 'ghost'}" style="margin:0" data-mark="asistio">${b.status === 'asistio' ? '✓ ' : ''}Asistió</button><button class="btn ${b.status === 'ausente' ? 'danger' : 'ghost'}" style="margin:0" data-mark="ausente">${b.status === 'ausente' ? '✓ ' : ''}No vino</button></div>
   ${b.status === 'asistio' || b.status === 'ausente' ? '<button class="link" style="display:block;margin:10px auto 0" data-mark="reservado">Me equivoqué: desmarcar</button>' : ''}
   <p class="note">"No vino" mantiene la sesión descontada${b.plan ? ' de su semana' : ''}.</p>
-  <button class="btn" id="moveBk">Mover sesión</button>
+  ${!b.plan && !/^(extra-|libre)/.test(b.offerId) && (puedeRegalar(c) || (b.gift && esDueno())) ? `<div style="margin:0 0 14px"><b class="sm">¿Se cobra?</b>${cobroPick(!b.gift, 'data-bkcobro')}</div>` : ''}<button class="btn" id="moveBk">Mover sesión</button>
   ${ui.confirmDel ? '<div class="grid2"><button class="btn danger" style="margin:0" id="delBk">Confirmar eliminar</button><button class="btn ghost" style="margin:0" id="delBkNo">Cancelar</button></div>' : '<button class="btn danger" id="delBk">Eliminar sesión</button>'}
   <p class="note">Eliminar libera el horario y devuelve la sesión al cliente.</p>`);
 }
@@ -2207,9 +2217,10 @@ function facturacionHtml(n) {
   const sinP = act.filter(c => precio(c.plan) == null), mrr = act.reduce((a, c) => a + (precio(c.plan) || 0), 0), conP = act.length - sinP.length;
   // Cobrado: pagos registrados (membresías) + turnos sueltos y pass day pasados a los que vinieron (estimado con el precio).
   const gratisIds = new Set(S.clients.filter(c => sinCosto(c)).map(c => c.id)), pagos = (S.pagos || []).filter(x => !gratisIds.has(x.client)), cob = (a, b) => pagos.filter(x => x.date >= a && x.date <= b).reduce((t, x) => t + x.monto, 0);
-  const sueltos = (a, b) => cuentan().filter(x => !gratisIds.has(x.client) && !x.plan && x.status !== 'cancelado' && x.status !== 'ausente' && x.date >= a && x.date <= b && (x.date < hoy || x.end <= nowMin()) && !String(x.offerId || '').startsWith('extra-') && !String(x.offerId || '').startsWith('mio-'));
+  const sueltos = (a, b, gift = false) => cuentan().filter(x => x.gift === gift && !gratisIds.has(x.client) && !x.plan && x.status !== 'cancelado' && x.status !== 'ausente' && x.date >= a && x.date <= b && (x.date < hoy || x.end <= nowMin()) && !String(x.offerId || '').startsWith('extra-') && !String(x.offerId || '').startsWith('mio-'));
   const suma = l => { let t = 0, sin = 0; for (const x of l) { const p = precioTurno(x); if (p == null) sin++; else t += p; } return { t, sin, n: l.length }; };
   const s30 = sueltos(d30, hoy), sv = suma(s30.filter(x => tipoSuelta(x) === 'suelta')), pd = suma(s30.filter(x => tipoSuelta(x) === 'passday'));
+  const regaladas = sueltos(d30, hoy, true).length;
   const m30 = cob(d30, hoy), m60 = cob(d60, addDays(d30, -1)), s60 = suma(sueltos(d60, addDays(d30, -1)));
   const tot30 = m30 + sv.t + pd.t, tot60 = m60 + s60.t;
   const pagaron = new Set([...pagos.filter(x => x.date >= d30).map(x => x.client), ...s30.map(x => x.client)].filter(Boolean)).size;
@@ -2220,7 +2231,7 @@ function facturacionHtml(n) {
   const filas = [['Membresías (pagos registrados)', m30], ['Terapias sueltas', sv.t], ['Pass day', pd.t]], mx = Math.max(1, ...filas.map(f => f[1]));
   h += `<div class="card"><span class="cap mute">Ingresos últimos 30 días</span><div style="font-size:28px;font-weight:600">${plata(tot30)}</div>${tot60 ? `<div class="mute xs">${tot30 >= tot60 ? '▲' : '▼'} ${pct(Math.abs(tot30 / tot60 - 1))} contra los 30 días anteriores (${plata(tot60)})</div>` : ''}`
     + filas.map(([l, v]) => `<div style="padding:6px 0"><div class="row sp sm"><span>${l}</span><b>${plata(v)} <span class="mute xs">${tot30 ? pct(v / tot30) : ''}</span></b></div><div class="meter"><i style="width:${v * 100 / mx}%;background:#000"></i></div></div>`).join('')
-    + `<p class="mute xs" style="margin-bottom:0">Membresías: lo que registraste al cobrar (alta o "Registrar pago"). Sueltas y pass day: sesiones a las que vinieron, con el precio de cada uno${sv.sin + pd.sin ? `; ${sv.sin + pd.sin} sin precio cargado no se suman` : ''}.</p></div>`;
+    + `<p class="mute xs" style="margin-bottom:0">Membresías: lo que registraste al cobrar (alta o "Registrar pago"). Sueltas y pass day: sesiones a las que vinieron, con el precio de cada uno${sv.sin + pd.sin ? `; ${sv.sin + pd.sin} sin precio cargado no se suman` : ''}.${regaladas ? ` ${regaladas} suelta${regaladas > 1 ? 's' : ''} sin cobrar a clientes con protocolo no se suma${regaladas > 1 ? 'n' : ''}.` : ''}</p></div>`;
   // Sergio 19/12: cobros registrados por medio de pago (últimos 30 días).
   const pm = {}; for (const x of pagos.filter(x => x.date >= d30 && x.date <= hoy)) { const k = x.medio || ''; pm[k] = pm[k] || { n: 0, t: 0 }; pm[k].n++; pm[k].t += x.monto; }
   const pmr = Object.entries(pm).sort((a, b) => b[1].t - a[1].t);
@@ -2368,7 +2379,8 @@ document.addEventListener('click', e => {
     if (!f || tm.length < 2 || isNaN(tm[0])) return toast('Elegí el día y la hora');
     if (f > today()) return toast('Elegí un día que ya pasó');
     const host = ui.view === 'clientes';
-    ui.hecha = null; return act(() => q(sb.rpc('cargar_hecha', { p_oferta: o, p_fecha: f, p_inicio: tm[0] * 60 + tm[1], p_cliente: host ? e.cid : null })), 'Sesión cargada como hecha'); }
+    const regalo = host && $('#hcC') && $('#hcC').value === 'no' && /^(t-|pd)/.test(o); let marco = true;
+    ui.hecha = null; return act(async () => { const nt = await q(sb.rpc('cargar_hecha', { p_oferta: o, p_fecha: f, p_inicio: tm[0] * 60 + tm[1], p_cliente: host ? e.cid : null })); if (regalo) marco = !!(nt && nt.id) && await marcarSinCobrar(nt.id); }, () => marco ? 'Sesión cargada como hecha' + (regalo ? ', sin cobrar' : '') : NO_MARCO); }
   if (t.id === 'manGo') { ui.man = { date: today() }; return render(true); }
   if (t.id === 'manNo') { ui.man = null; return render(true); }
   if (t.id === 'manSave' && ui.man) { const k = ui.lk || 'sauna', f = ($('#manFecha') || {}).value || today(), mn = tmMinOf(k);
@@ -2413,6 +2425,7 @@ document.addEventListener('click', e => {
   if (t.id === 'actiMas') return loadActi(true);
   if (ds.rmhost) return act(() => q(sb.from('hosts').delete().eq('email', ds.rmhost)), 'Acceso quitado');
   if (ds.tab) { f.tab = ds.tab; f.offer = null; f.slot = null; return render(true); }
+  if (ds.cobro) { f.cobrar = ds.cobro === 'si'; return render(true); }
   if (ds.tog) { const i = +ds.tog, sk = f.skip || (f.skip = []); if (sk.includes(i)) sk.splice(sk.indexOf(i), 1); else if (sk.length < offerFor(flowCli(), f.offer).steps.length - 1) sk.push(i); else toast('Dejá al menos una terapia'); f.slot = null; return render(true); }
   if (t.id === 'repetir') { const rp = repetible(me()); if (!rp) return render(true); const o = rp.offer;
     ui.flow = { tab: rp.plan ? 'plan' : 'sueltas', offer: o, date: rp.date, slot: rp.slot, skip: [], pick: o.startsWith('t-') ? [o.slice(2)] : o.startsWith('combo:') ? o.slice(6).split(',') : [] };
@@ -2433,10 +2446,12 @@ document.addEventListener('click', e => {
     const plan = f.tab === 'plan', nsk = plan ? (off.skipped || []).length : 0;
     const motivo = plan ? '' : f.motivo === 'Otro' ? ((f.motivoOtro || '').trim() ? 'Otro: ' + f.motivoOtro.trim() : 'Otro') : (f.motivo || '');
     if (!plan && !motivo && !f.hostFor) return toast('Elegí el motivo de la sesión');
+    const regalo = !plan && !!f.hostFor && !f.cobrar && puedeRegalar(S.clients.find(x => x.id === who)); let marco = true;
     return act(async () => { const nt = await q(sb.rpc('reservar', { p_oferta: f.offer, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_omitir: plan ? (f.skip || []) : [] }));
         if (motivo && nt && nt.id) await sb.rpc('poner_motivo', { p_id: nt.id, p_motivo: motivo });
+        if (regalo) marco = !!(nt && nt.id) && await marcarSinCobrar(nt.id);
         const w = S.wait.find(x => x.client === who && x.date === f.date && x.offer === f.offer); if (w) await sb.from('espera').delete().eq('id', w.id); finish(); },
-      'Listo: ' + nice(f.date) + ' a las ' + E.hhmm(f.slot) + (nsk ? '. Te guardamos ' + nsk + ' terapia libre' + (nsk > 1 ? 's' : '') : ''));
+      () => !marco ? NO_MARCO : 'Listo: ' + nice(f.date) + ' a las ' + E.hhmm(f.slot) + (regalo ? ', sin cobrar' : '') + (nsk ? '. Te guardamos ' + nsk + ' terapia libre' + (nsk > 1 ? 's' : '') : ''));
   }
   if (t.id === 'cancelFlow') { const back = f.host ? 'agenda' : 'turnos'; ui.flow = null; ui.view = back; return render(); }
   if (ds.change) { const b = S.bookings.find(x => x.id === ds.change); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, tab: b.plan ? 'plan' : 'sueltas' }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
@@ -2446,6 +2461,7 @@ document.addEventListener('click', e => {
   if (ds.hday) { ui.hostDay = ds.hday; return render(); }
   if (ds.bk) { ui.sheet = ds.bk; ui.confirmDel = false; return render(true); }
   if (ds.mark) return act(() => q(sb.rpc('marcar_turno', { p_id: ui.sheet, p_estado: ds.mark })), ds.mark === 'ausente' ? 'Marcado ausente: la sesión queda descontada' : ds.mark === 'asistio' ? 'Asistencia registrada' : 'Marca quitada');
+  if (ds.bkcobro) { const si = ds.bkcobro === 'no', b = S.bookings.find(x => x.id === ui.sheet); if (!b || b.gift === si) return; return act(() => q(sb.rpc('turno_sin_cargo', { p_id: b.id, p_si: si })), si ? 'Quedó sin cobrar' : 'Quedó para cobrar'); }
   if (t.id === 'delBkNo') { ui.confirmDel = false; return render(true); }
   if (t.id === 'delBk') { if (!ui.confirmDel) { ui.confirmDel = true; return render(true); } const id = ui.sheet; ui.sheet = null; ui.confirmDel = false; return act(() => q(sb.rpc('eliminar_turno', { p_id: id })), 'Sesión eliminada, el horario quedó libre'); }
   if (t.id === 'moveBk') { const b = S.bookings.find(x => x.id === ui.sheet); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, host: true }; ui.sheet = null; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
@@ -2549,10 +2565,11 @@ document.addEventListener('click', e => {
   if (t.id === 'blBack') { ui.bulk = null; return render(); }
   if (t.id === 'blAdd') { const r = ui.bulk.rows, l = r[r.length - 1]; r.push({ dow: Math.min(6, l.dow + 1), at: l.at, offer: l.offer }); return render(true); }
   if (ds.bldel) { ui.bulk.rows.splice(+ds.bldel, 1); return render(true); }
-  if (t.id === 'blGo') { const b = ui.bulk, list = (b.prev || []).filter(x => !x.why), fails = [];
-    return act(async () => { for (const x of list) { try { await q(sb.rpc('reservar', { p_oferta: x.offer, p_fecha: x.date, p_inicio: x.at, p_cliente: b.cli })); } catch (e) { fails.push(nice(x.date) + ': ' + errMsg(e)); } }
+  if (ds.blcobro) { ui.bulk.cobrar = ds.blcobro === 'si'; return render(true); }
+  if (t.id === 'blGo') { const b = ui.bulk, list = (b.prev || []).filter(x => !x.why), fails = [], regala = !b.cobrar && puedeRegalar(S.clients.find(x => x.id === b.cli)); let sinMarcar = 0;
+    return act(async () => { for (const x of list) { try { const nt = await q(sb.rpc('reservar', { p_oferta: x.offer, p_fecha: x.date, p_inicio: x.at, p_cliente: b.cli })); if (regala && !x.plan && !(nt && nt.id && await marcarSinCobrar(nt.id))) sinMarcar++; } catch (e) { fails.push(nice(x.date) + ': ' + errMsg(e)); } }
       ui.bulk = null; if (fails.length) setTimeout(() => toast('No entraron ' + fails.length + ': ' + fails.join(' · ')), 2700); },
-      () => 'Listo: ' + (list.length - fails.length) + ' sesiones agendadas'); }
+      () => 'Listo: ' + (list.length - fails.length) + ' sesiones agendadas' + (sinMarcar ? '. ' + sinMarcar + ' no se pudieron marcar "Sin cobrar": tocalas en la agenda' : '')); }
   if (t.id === 'newCli') { ui.cli = 'new'; ui.draft = null; render(); scrollTo(0, 0); return; }
   if (t.id === 'backCli') { ui.cli = null; ui.draft = null; return render(); }
   if (t.id === 'saveCli') { const dr = ui.draft; if (!dr.full.trim().includes(' ')) return toast('Escribí nombre y apellido'); const em = dr.email.trim().toLowerCase(); if (em && !/^\S+@\S+\.\S+$/.test(em)) return toast('Escribí un mail válido'); if (em && S.clients.some(x => (x.email || '').toLowerCase() === em)) return toast('Ya hay un cliente con ese mail'); ui.cli = null; ui.draft = null; const m1 = dr.plan && !dr.guest ? precioAlta(dr.plan) : null; return act(async () => { const [nc] = await q(sb.from('clientes').insert({ nombre: dr.full.trim(), email: em || null, celular: dr.phone || null, estado: dr.guest ? 'invitado' : 'activo', protocolo: dr.plan || null, proximo_pago: dr.plan ? dr.nextPay : null, inicio_membresia: dr.plan ? (dr.start || today()) : null }).select('id')); if (m1 != null && nc) await q(sb.from('pagos').insert({ cliente_id: nc.id, protocolo: dr.plan, monto: m1 })); }, 'Alta lista: ' + dr.full); }
@@ -2615,7 +2632,7 @@ document.addEventListener('change', e => {
   if (e.target.dataset.ed) { const [path] = e.target.dataset.ed.split(':'), l = edList(path), j = edIdx(path); l[j] = mkStep(v, l[j].min); return render(true); }
   if (e.target.dataset.bl) { const [i, k] = e.target.dataset.bl.split(':'); ui.bulk.rows[+i][k] = k === 'offer' ? v : +v; return render(true); }
   if (id === 'blfrom' || id === 'blto') { if (!v) return; ui.bulk[id === 'blfrom' ? 'from' : 'to'] = v; return render(true); }
-  if (id === 'hostClient') { const c = S.clients.find(x => x.id === v); Object.assign(ui.flow, { hostFor: v, tab: c.plan ? 'plan' : 'sueltas', offer: null, slot: null }); return render(true); }
+  if (id === 'hostClient') { const c = S.clients.find(x => x.id === v); Object.assign(ui.flow, { hostFor: v, tab: c.plan ? 'plan' : 'sueltas', offer: null, slot: null, cobrar: false }); return render(true); }
   if (id === 'bres') { ui.blk.res = v; return render(true); }
   if (id === 'bstart') { ui.blk.start = +v; if (ui.blk.end <= ui.blk.start) ui.blk.end = Math.min(1320, ui.blk.start + 60); return render(true); }
   if (id === 'bend') { ui.blk.end = +v; return render(true); }
