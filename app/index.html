@@ -486,7 +486,7 @@ const fetchSesion = async (u, o) => { const r = await fetch(u, o); if ((r.status
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }, global: { fetch: fetchSesion } }) : null;
 // ¿Este dispositivo tiene una sesión guardada? Si la tiene y no se pudo usar, es un problema de conexión: no hay que pedir la contraseña.
 const haySesion = () => { try { return !!localStorage.getItem(sb.auth.storageKey); } catch (e) { return false; } };
-const BUILD = '1.64';
+const BUILD = '1.66';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -634,13 +634,17 @@ const openDays = n => { const out = []; for (let i = 0; out.length < n && i < 12
 // Días que se pueden ver y reservar hacia adelante: dos meses desde hoy, se corre solo cada día (Sergio 17/12).
 const DIAS_AGENDA = 61;
 
-// Sergio 21/12: con membresía se reserva solo hasta el vencimiento; al registrar el pago se corre la fecha.
+// Sergio 27/12: con la membresía vencida (o para fechas posteriores al vencimiento) se puede reservar igual;
+// se le avisa al cliente que tiene que abonar y el host ve esas sesiones marcadas. Reemplaza el bloqueo del 21/12.
 const finMemb = c => (c && c.plan && c.nextPay) || null;
+const vencidaEn = b => { const c = S.clients.find(x => x.id === b.client); return overdue(c) && b.status !== 'cancelado' && b.date > c.nextPay; };
+const VENC_TAG = '<span class="st ausente">Membresía vencida</span>';
+const avisoVencida = c => `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> ${c.free ? 'Podés seguir reservando. Hablá con recepción para renovarla.' : 'Podés seguir reservando. Acordate de abonarla en recepción.'}</div>`;
 
 const stepsOf = b => b.steps || E.findOffer(b.offerId).steps;
 // Libres: las que trae el protocolo cada semana (se renuevan el lunes) + las que destildó de un bloque.
 const myCredits = id => { const c = S.clients.find(x => x.id === id), wk = E.weekKey(today());
-  const inc = overdue(c) ? [] : extrasOf(c).map((st, i) => ({ id: 'x' + i, extra: i, step: st, week: wk, client: id }))
+  const inc = extrasOf(c).map((st, i) => ({ id: 'x' + i, extra: i, step: st, week: wk, client: id }))
     .filter(x => !S.bookings.some(b => b.client === id && b.offerId === 'extra-' + x.extra && b.status !== 'cancelado' && E.weekKey(b.date) === wk))
     .filter(x => { const ini = periodoIni(c, today()), fin = addDays(ini, 30); /* Sergio 23/12: cada libre incluida, como máximo 4 por período de 30 días */
       return S.bookings.filter(b => b.client === id && b.offerId === 'extra-' + x.extra && b.status !== 'cancelado' && b.date >= ini && b.date < fin).length < 4; });
@@ -660,13 +664,13 @@ function planChoque(c, offerId, date, ignoreId) {
 }
 /* Sergio 19/12: "Repetir mi último turno": mismo bloque o terapia, mismo día de la semana y hora, la próxima vez que toque */
 function repetible(c) {
-  if (!c || c.baja || overdue(c) || c.pending || c.guest) return null;
+  if (!c || c.baja || c.pending || c.guest) return null;
   const b = S.bookings.filter(x => x.client === c.id && x.status !== 'cancelado' && x.offerId && !String(x.offerId).startsWith('extra-') && (x.plan ? planBlocks(c).some(o => o.id === x.offerId) : !!E.findOffer(x.offerId)))
     .sort((a, z) => (z.date + E.hhmm(z.start)).localeCompare(a.date + E.hhmm(a.start)))[0];
   if (!b) return null;
   const o = offerFor(c, b.offerId); if (!o) return null;
   let d = addDays(b.date, 7); while (d < today() || (d === today() && b.start <= nowMin()) || (b.plan && planChoque(c, b.offerId, d))) d = addDays(d, 7);
-  if (d > addDays(today(), DIAS_AGENDA - 1) || (finMemb(c) && d > finMemb(c)) || !puedeDia(d)) return null;
+  if (d > addDays(today(), DIAS_AGENDA - 1) || !puedeDia(d)) return null;
   const libre = E.slots(reservaState(), d, o.steps, { notBefore: d === today() ? nowMin() : null }).includes(b.start);
   return { offer: b.offerId, plan: !!b.plan, name: o.name, date: d, slot: libre ? b.start : null, start: b.start };
 }
@@ -857,7 +861,7 @@ function vInicio() {
   if (ui.evo) return vEvolucion();
   if (ui.reglas) return vReglas();
   const c = me(), d = today();
-  const cp = cupo(c, d), used = cp.used, wk = cp.max, left = overdue(c) ? 0 : Math.max(0, wk - used), per = cp.mes ? 'este mes' : 'esta semana';
+  const cp = cupo(c, d), used = cp.used, wk = cp.max, left = Math.max(0, wk - used), per = cp.mes ? 'este mes' : 'esta semana';
   const mine = S.bookings.filter(b => b.client === c.id && b.status === 'reservado' && (b.date > d || (b.date === d && b.end > nowMin()))).sort((a, b) => (a.date + E.hhmm(a.start)).localeCompare(b.date + E.hhmm(b.start)));
   const nx = mine[0];
   const pay = c.nextPay ? Math.round((E.parse(c.nextPay) - E.parse(d)) / 864e5) : null;
@@ -866,7 +870,7 @@ function vInicio() {
   for (const a of S.avisos || []) h += `<div class="warn" style="margin-top:16px"><b>${a.tipo === 'movida' ? 'Movimos tu sesión' : 'Cancelamos tu sesión'}.</b> ${esc(a.nombre)}<div class="sm" style="margin-top:4px">${a.tipo === 'movida' ? `Ahora: <b>${nice(a.fecha)} ${E.hhmm(a.inicio)}</b> (antes: ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)})` : `Era el ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)}`}</div><button class="btn line" style="margin-top:10px" data-avisok="${a.id}">Entendido</button></div>`;
   if (legalNuevo(c)) h += `<div class="card" style="margin-top:16px"><b>Actualizamos la privacidad y los términos</b><div class="mute xs">Sumamos el diario, los audios y su paso a texto, las encuestas y las reglas de cada membresía. <a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></div><button class="btn line" style="margin-top:10px" id="legalOk">Entendido</button></div>`;
   if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>`;
-  if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder reservar sesiones.</div>`;
+  if (overdue(c)) h += avisoVencida(c);
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
   else if (c.guest) h += `<div class="plan"><div class="k cap">Invitado</div><div style="font-size:20px;font-weight:600;margin-top:2px">Registrá tus terapias</div><div class="k" style="margin-top:10px">Cronometrá sauna, frío, luz y más donde estés, y anotá cómo te sentís cada día.</div><button class="btn" style="background:#fff;color:#000" data-regtab="terapias">Ir al registro</button></div>
     <h2 class="cap">Hacete socio</h2>${planCards(ui.pick, false)}<button class="btn" id="pickGo" ${ui.pick && ui.pick !== 'sueltas' ? '' : 'disabled'}>Pedir el alta</button>`;
@@ -906,11 +910,6 @@ function vInicio() {
 function vReservar() {
   const c = ui.flow?.hostFor ? S.clients.find(x => x.id === ui.flow.hostFor) : me();
   if (c && c.baja && !ui.flow?.hostFor) return '<h1>reservá tu sesión</h1><div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Para volver a reservar, hablá con recepción.</div>';
-  if (overdue(c) && !ui.flow?.moveId) {
-    const lock = `<div class="warn" style="margin-top:16px"><b>${ui.flow?.hostFor ? esc(c.name) + ' tiene la membresía vencida' : 'Tu membresía está vencida'} desde el ${nice(c.nextPay)}.</b> ${ui.flow?.hostFor ? (esDueno() ? 'Habilitalo desde Clientes para poder darle sesiones.' : 'Avisale al dueño para que lo habilite.') : 'No podés reservar hasta que renueves el pago en recepción.'}</div>`;
-    if (!ui.flow?.hostFor) return '<h1>reservá tu sesión</h1>' + lock;
-    return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.full || x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label>` + lock + '<button class="btn ghost" id="cancelFlow">Volver</button>';
-  }
   if (ui.flow?.hostFor && c.estado !== 'activo' && !ui.flow.moveId) {
     return `<h1>nueva sesión</h1><label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.full || x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label><div class="warn"><b>${esc(c.name)} todavía no está habilitado${c.guest ? ' (es invitado)' : ''}.</b> Habilitalo desde su ficha en Clientes para poder darle sesiones.</div><button class="btn" data-cli="${c.id}" data-fromflow="1">Ir a su ficha</button><button class="btn ghost" id="cancelFlow">Volver</button>`;
   }
@@ -927,6 +926,7 @@ function vReservar() {
   const editing = f.moveId ? S.bookings.find(b => b.id === f.moveId) : null;
   let h = `<h1>${editing ? 'cambiar sesión' : f.hostFor ? 'nueva sesión' : 'reservá tu sesión'}</h1>`;
   if (f.hostFor) h += `<label class="f">Cliente<select id="hostClient">${S.clients.map(x => `<option value="${x.id}" ${x.id === f.hostFor ? 'selected' : ''}>${esc(x.full || x.name)}${x.plan ? ' · ' + esc(protNom(x)) : ''}</option>`).join('')}</select></label>`;
+  if (overdue(c) && !editing) h += f.hostFor ? `<div class="warn" style="margin-top:16px"><b>${esc(c.name)} tiene la membresía vencida desde el ${nice(c.nextPay)}.</b> Podés darle la sesión igual.</div>` : avisoVencida(c);
   if (f.credit) {
     const cc = creditBy(f.credit);
     h += `<div class="card"><span class="cap mute">${cc.extra != null ? 'Sesión libre incluida en tu protocolo' : 'Terapia libre de tu día'}</span><div style="font-weight:600;font-size:18px">${cc.step.label} · ${verMin(cc.step)} min</div><div class="mute xs">Válida hasta el domingo de la semana del ${nice(cc.week)}. No descuenta otra sesión.</div></div>`;
@@ -971,8 +971,8 @@ function vReservar() {
     const fin = finMemb(editing ? S.clients.find(x => x.id === editing.client) || c : c);
     const cw = f.credit && (creditBy(f.credit) || {}).week;
     const sinLugar = d => !E.slots(occState(), d, off.steps, { notBefore: d === today() ? nowMin() : null, ignoreId: f.moveId }).length; /* Sergio 19/12: marcar días sin lugar */
-    h += '<h2>¿Qué día?</h2>' + dayStrip(f.date, 'day', d => (!cw || E.weekKey(d) === cw) && (!fin || d <= fin), sinLugar)
-      + (fin && fin < addDays(today(), DIAS_AGENDA - 1) ? `<p class="note">${f.hostFor || (editing && S.role === 'host') ? 'Su' : 'Tu'} membresía vence el ${nice(fin)}. Las fechas siguientes se habilitan al registrar el próximo pago.</p>` : '');
+    h += '<h2>¿Qué día?</h2>' + dayStrip(f.date, 'day', d => !cw || E.weekKey(d) === cw, sinLugar)
+      + (fin && fin >= today() && f.date > fin ? `<div class="warn">${f.hostFor || (editing && S.role === 'host') ? `Su membresía vence el ${nice(fin)}: esta sesión queda para después de esa fecha.` : `Tu membresía vence el ${nice(fin)}. Podés reservar igual: acordate de renovarla en recepción.`}</div>` : '');
     const mb = editing && S.bookings.find(x => x.id === f.moveId);
     const choque = (f.tab === 'plan' && !editing && !f.credit && f.offer) ? planChoque(c, f.offer, f.date) : (mb && mb.plan && (S.clients.find(x => x.id === mb.client) || c) ? planChoque(S.clients.find(x => x.id === mb.client) || c, mb.offerId, f.date, mb.id) : null);
     if (choque && !planOver) h += `<div class="warn">${choque}</div>`;
@@ -1095,7 +1095,7 @@ function vAgenda() {
   }
   if (d === today() && nowMin() > A && nowMin() < Z) h += `<div class="ag-now" style="left:${86 + (nowMin() - A) * PX}px"></div>`;
   h += '</div></div><p class="note">Deslizá la grilla para ver todo el día. ' + (puedeAgenda() ? 'Tocá una sesión para moverla, marcarla o eliminarla.' : 'Tocá una sesión para ver el detalle.') + ' Gris = centro cerrado. Rayado = horario bloqueado.</p>';
-  h += '<h2>Sesiones del día</h2>' + (day.length ? day.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${E.hhmm(b.start)}</b> ${esc(cname(b.client))}</span><span class="st ${b.status}">${b.status}</span></div><div class="mute sm">${esc(b.name)} · hasta ${E.hhmm(b.end)}${b.motivo ? ' · ' + esc(b.motivo) : ''}</div>${stepsDots(b.segs)}</button>`).join('') : '<p class="mute">Sin sesiones.</p>');
+  h += '<h2>Sesiones del día</h2>' + (day.length ? day.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${E.hhmm(b.start)}</b> ${esc(cname(b.client))}</span><span class="row" style="gap:6px">${vencidaEn(b) ? VENC_TAG : ''}<span class="st ${b.status}">${b.status}</span></span></div><div class="mute sm">${esc(b.name)} · hasta ${E.hhmm(b.end)}${b.motivo ? ' · ' + esc(b.motivo) : ''}</div>${stepsDots(b.segs)}</button>`).join('') : '<p class="mute">Sin sesiones.</p>');
   return h;
 }
 function vBloqueos() {
@@ -1320,7 +1320,7 @@ function vClientes() {
   if (soon.length) h += '<div class="card"><span class="cap mute">Vencen en los próximos 5 días</span>' + soon.map(c => `<button class="hrow bk" data-cli="${c.id}" style="padding:8px 0;border:0;background:none;width:100%"><b>${esc(c.full || c.name)}</b><span class="sm">${c.nextPay === d ? 'hoy' : nice(c.nextPay)}</span></button>`).join('') + '</div>';
   const wl = S.wait.filter(w => S.clients.some(c => c.id === w.client && !c.baja));
   if (wl.length) h += '<div class="card"><span class="cap mute">Lista de espera</span>' + wl.map(w => { const ok = waitFree(w); return `<button class="hrow bk" data-cli="${w.client}" style="padding:8px 0;border:0;background:none;width:100%"><span><b>${esc(cname(w.client))}</b> <span class="mute sm">${esc(w.name)} · ${nice(w.date)}</span></span><span class="st ${ok ? 'asistio' : ''}">${ok ? 'Hay lugar' : 'Lleno'}</span></button>`; }).join('') + '</div>';
-  if (venc) h += `<div class="warn"><b>${venc} membresía${venc > 1 ? 's' : ''} vencida${venc > 1 ? 's' : ''}.</b> Esos clientes no pueden reservar hasta que los habilites.</div>`;
+  if (venc) h += `<div class="warn"><b>${venc} membresía${venc > 1 ? 's' : ''} vencida${venc > 1 ? 's' : ''}.</b> Pueden seguir reservando: la app les avisa que tienen que abonar.</div>`;
   h += `<button class="link" style="display:block;margin:12px 0 0" id="protList">Editar protocolos estándar →</button>`;
   h += `<label class="f">Buscar<input id="cq" value="${esc(ui.q || '')}" placeholder="Nombre o mail"></label>`;
   const rank = c => c.baja ? 2 : overdue(c) ? 1 : 0, dmy = x => x.slice(0, 10).split('-').reverse().join('/');
@@ -1345,8 +1345,7 @@ function vClienteEquipo(id) {
   const ov = overdue(c), bs = S.bookings.filter(b => b.client === c.id && b.status !== 'cancelado').sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
   let h = `<h1>${esc(c.full || c.name)}</h1><p class="mute sm" style="margin:0">${c.plan ? esc(protNom(c)) + (c.nextPay ? ' · habilitado hasta el ' + nice(c.nextPay) : '') : 'Terapias sueltas'}</p>`;
   if (c.estado !== 'activo') h += '<div class="warn"><b>No está habilitado.</b> Lo habilita el dueño.</div>';
-  else if (ov) h += '<div class="warn"><b>Membresía vencida.</b> No se le pueden dar sesiones hasta que el dueño lo habilite.</div>';
-  else h += '<button class="btn" id="newBkFor">+ Darle una sesión</button>' + (ui.hecha && ui.hecha.cid === c.id ? hechaForm(c, true) : '<button class="btn line" id="hcGo">Cargar una sesión que ya hizo</button>') + '<button class="btn line" id="bulkGo">Agendar varias semanas</button>';
+  else h += (ov ? '<div class="warn"><b>Membresía vencida.</b> Podés darle sesiones igual.</div>' : '') + '<button class="btn" id="newBkFor">+ Darle una sesión</button>' + (ui.hecha && ui.hecha.cid === c.id ? hechaForm(c, true) : '<button class="btn line" id="hcGo">Cargar una sesión que ya hizo</button>') + '<button class="btn line" id="bulkGo">Agendar varias semanas</button>';
   h += '<h2 class="cap">Sesiones</h2>' + (bs.map(b => `<button class="bk" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${stLabel(b.status)}</span></div><div class="mute sm">${esc(b.name)}</div></button>`).join('') || '<p class="mute">Sin sesiones.</p>');
   return h + '<button class="btn ghost" id="backCli">Volver</button>';
 }
@@ -1378,7 +1377,8 @@ function vCliente(id) {
       : `<div class="card"><span class="cap mute">¿No paga?</span><div class="mute xs">Marcalo sin cargo: no se le cobra y no cuenta en Números. La membresía se la renovás igual cada mes.</div><div class="goals">${SIN_CARGO.map(([v, l]) => `<button type="button" class="goal" data-sincargo="${v}">${l}</button>`).join('')}</div></div>`;
     if (c.plan) {
       const keep = renewTo(c), fresh = addMonth(today());
-      h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> No puede reservar ni usar sesiones hasta que la habilites.</div>`
+      const nv = S.bookings.filter(b => b.client === c.id && vencidaEn(b)).length;
+      h += ov ? `<div class="warn"><b>Membresía vencida el ${nice(c.nextPay)}.</b> Puede seguir reservando y la app le avisa que tiene que abonar.${nv ? ` Tiene ${nv} sesi${nv === 1 ? 'ón' : 'ones'} después del vencimiento.` : ''}</div>`
         : '';
       h += `<div><label class="f">Inicio de la membresía<input id="cstart" type="date" value="${c.start || ''}"></label><label class="f">Habilitado hasta<input id="cpay" type="date" value="${c.nextPay}"></label></div><p class="note" style="margin-top:0">Si cambiás el inicio, el vencimiento pasa a 30 días después. Si es socio de hace más tiempo, poné la fecha en que empezó: cuenta para la fidelización y no toca el vencimiento.</p>`;
       if (c.free) h += `<h2 class="cap">Renovar sin cargo</h2>
@@ -1416,8 +1416,8 @@ function vCliente(id) {
     const bs = S.bookings.filter(b => b.client === c.id).sort((a, b) => (b.date + E.hhmm(b.start)).localeCompare(a.date + E.hhmm(a.start)));
     h += '<h2 class="cap">Sesiones</h2>' + (bs.length ? bs.map(b => `<div class="row" style="gap:6px;align-items:center"><button class="bk" style="flex:1;min-width:0" data-bk="${b.id}"><div class="row sp"><span><b>${nice(b.date)}</b> ${E.hhmm(b.start)}</span><span class="st ${b.status}">${b.status === 'asistio' ? 'asistió' : b.status === 'ausente' ? 'no vino' : b.status}</span></div><div class="mute sm">${esc(b.name)}</div></button>${delBtn('bk', b.id)}</div>${delConfirm('bk', b.id)}`).join('') + '<p class="note">Eliminar borra la sesión del todo (también las canceladas o cargadas por error) y deja de contar en Números.</p>' : '<p class="mute">Sin sesiones.</p>');
     if (!off) h += '<button class="btn" id="newBkFor">+ Darle una sesión</button>';
-    if (c.estado === 'activo' && !ov) h += ui.hecha && ui.hecha.cid === c.id ? hechaForm(c, true) : '<button class="btn line" id="hcGo">Cargar una sesión que ya hizo</button>';
-    if (c.estado === 'activo' && !ov) h += '<button class="btn line" id="bulkGo">Agendar varias semanas</button><p class="note">Para el cliente que quiere dejar fijas todas las sesiones del mes de una vez.</p>';
+    if (c.estado === 'activo') h += ui.hecha && ui.hecha.cid === c.id ? hechaForm(c, true) : '<button class="btn line" id="hcGo">Cargar una sesión que ya hizo</button>';
+    if (c.estado === 'activo') h += '<button class="btn line" id="bulkGo">Agendar varias semanas</button><p class="note">Para el cliente que quiere dejar fijas todas las sesiones del mes de una vez.</p>';
   }
   h += isNew ? '<button class="btn" id="saveCli">Dar de alta</button>' : '';
   h += '<button class="btn ghost" id="backCli">Volver</button>';
@@ -1448,8 +1448,6 @@ function bulkPlan(b) {
       const it = { date: d, at: r.at, offer: o.id, name: o.name, plan: o.plan };
       const [y, m, dd] = d.split('-').map(Number);
       if (new Date(y, m - 1, dd, 0, r.at) < now) it.why = 'ya pasó';
-      else if (o.plan && c.nextPay && d >= c.nextPay) it.why = 'después del vencimiento (' + nice(c.nextPay) + ')';
-      else if (finMemb(c) && d > finMemb(c)) it.why = 'después del vencimiento (' + nice(c.nextPay) + ')';
       else try { E.book(st, { client: c.id, date: d, offer: o, start: r.at, plan: o.plan, limit: o.plan ? (c.acum ? 99 : wkOf(c)) : null }); } catch (e) { it.why = e.message.replace(/^Ese horario ya no está disponible \((.*)\)$/, '$1'); }
       out.push(it);
     }
@@ -1469,7 +1467,7 @@ function vAgendar() {
   h += '<button class="link" id="blAdd" style="display:block;margin:12px 0 0">+ Otro día</button>';
   if (puedeRegalar(c) && b.rows.some(r => (offers.find(o => o.id === r.offer) || {}).plan === false)) h += `<div class="card"><b>¿Le cobrás las sueltas?</b><div class="mute xs">Son aparte de su protocolo y no le descuentan sesiones.</div>${cobroPick(b.cobrar, 'data-blcobro')}</div>`;
   h += `<div class="grid2"><label class="f" style="margin:0">Desde<input type="date" id="blfrom" value="${b.from}"></label><label class="f" style="margin:0">Hasta<input type="date" id="blto" value="${b.to}"></label></div>`;
-  if (c.plan) h += `<p class="note">Sus 30 días pagados llegan hasta el ${nice(addDays(c.nextPay, -1))}. Las sesiones del plan respetan el máximo de ${c.acum ? c.acum + ' por mes (acumula)' : wkOf(c) + ' por semana'}.</p>`;
+  if (c.plan) h += `<p class="note">Sus 30 días pagados llegan hasta el ${nice(addDays(c.nextPay, -1))}. Podés agendar después de esa fecha: quedan sin abonar hasta que registres el pago. Las sesiones del plan respetan el máximo de ${c.acum ? c.acum + ' por mes (acumula)' : wkOf(c) + ' por semana'}.</p>`;
   const pv = b.prev = bulkPlan(b), ok = pv.filter(x => !x.why);
   h += `<h2 class="cap">Vista previa · ${ok.length} de ${pv.length} entran</h2>` + (pv.length ? pv.map(x => `<div class="blok ${x.why ? 'no' : ''}"><span><b>${nice(x.date)}</b> ${E.hhmm(x.at)} · ${esc(x.name)}</span><span>${x.why ? esc(x.why) : '✓'}</span></div>`).join('') : '<p class="mute">No hay fechas en ese rango.</p>');
   if (pv.length > ok.length) h += '<p class="note">Los que no entran no se cargan. Podés cambiar la hora de ese día o darlos de a uno después.</p>';
@@ -1522,7 +1520,7 @@ function noHizoTxt(b) {
 function sheetBk(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return '';
   const c = S.clients.find(x => x.id === b.client);
-  return `<div class="grab"></div><div class="row sp"><h2 style="margin:0">${esc(c.name)}</h2><span class="st ${b.status}">${b.status}</span></div>
+  return `<div class="grab"></div><div class="row sp"><h2 style="margin:0">${esc(c.name)}</h2><span class="st ${b.status}">${b.status}</span></div>${vencidaEn(b) ? `<div style="margin:4px 0 8px">${VENC_TAG}</div>` : ''}
   <div class="mute sm">${esc(b.name)} · ${nice(b.date)} · ${E.hhmm(b.start)} a ${E.hhmm(b.end)} · ${b.plan ? 'sesión del plan' : b.gift && esDueno() ? 'suelta sin cobrar' : 'suelta'}</div>${b.motivo ? `<div class="sm" style="margin-top:4px">Motivo: <b>${esc(b.motivo)}</b></div>` : ''}${b.fuera && esDueno() ? '<div class="mute xs" style="margin-top:4px">Fuera de horario: no cuenta en Números.</div>' : ''}
   ${timeline(stepsOf(b), b.start, b.noHechas.length ? b.segs : null)}` + (!puedeAgenda() ? '' : `
   <div class="grid2"><button class="btn ${b.status === 'asistio' ? '' : 'ghost'}" style="margin:0" data-mark="asistio">${b.status === 'asistio' ? '✓ ' : ''}Asistió</button><button class="btn ${b.status === 'ausente' ? 'danger' : 'ghost'}" style="margin:0" data-mark="ausente">${b.status === 'ausente' ? '✓ ' : ''}No vino</button></div>
@@ -2492,7 +2490,6 @@ document.addEventListener('click', e => {
   if (ds.slot) { f.slot = +ds.slot; render(true); $('#confirm')?.scrollIntoView({ behavior: 'smooth', block: 'end' }); return; }
   if (t.id === 'confirm') {
     const off = flowOffer(f), who = f.hostFor || S.me;
-    if (!f.moveId && overdue(S.clients.find(x => x.id === who))) return toast('Membresía vencida: no se puede reservar');
     const finish = () => { const back = f.host ? 'agenda' : 'turnos'; if (f.host) ui.hostDay = f.date; ui.flow = null; ui.view = back; scrollTo(0, 0); };
     if (f.moveId) return act(async () => { await q(sb.rpc('mover_turno', { p_id: f.moveId, p_fecha: f.date, p_inicio: f.slot })); finish(); }, 'Sesión movida a ' + nice(f.date) + ' ' + E.hhmm(f.slot));
     if (f.credit) { const cc = creditBy(f.credit); return act(async () => { await q(sb.rpc('reservar', cc.extra != null ? { p_oferta: 'extra-' + cc.extra, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null } : { p_oferta: null, p_fecha: f.date, p_inicio: f.slot, p_cliente: f.hostFor || null, p_libre: cc.id })); finish(); }, 'Listo: usaste tu ' + cc.step.label.toLowerCase() + ' libre'); }

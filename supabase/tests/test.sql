@@ -132,12 +132,13 @@ select falla($$ select mover_turno((select id from turnos where oferta_id = 'lon
 select mover_turno((select id from turnos where oferta_id = 'lon-1'), (select lun from dia), 490);
 select igual((select inicio from turnos where oferta_id = 'lon-1'), 490, 'movido');
 
--- 10) Membresía vencida bloquea; registrar pago habilita
+-- 10) Membresía vencida: se puede reservar igual (Sergio 27/12), con los mismos topes
 reset role; select como('sergio@test.com'); set role authenticated;
 update clientes set proximo_pago = ahora_ar()::date - 1 where email = 'ana@test.com'; -- fecha argentina: entre las 21 y las 24 h AR la fecha UTC ya es mañana
 reset role; select como('ana@test.com'); set role authenticated;
-select falla($$ select reservar('t-luz', (select lun from dia) + 8, 600) $$, 'vencida');
-reset role; select como('sergio@test.com'); set role authenticated;
+select igual((reservar('t-luz', (select lun from dia) + 8, 660)).estado, 'reservado', 'vencida reserva igual');
+reset role; delete from turnos where cliente_id = (select id from clientes where email = 'ana@test.com') and inicio = 660 and fecha = (select lun from dia) + 8;
+select como('sergio@test.com'); set role authenticated;
 select registrar_pago((select id from clientes where email = 'ana@test.com'), current_date + 30);
 reset role; select como('ana@test.com'); set role authenticated;
 select reservar('t-luz', (select lun from dia) + 8, 600);
@@ -155,7 +156,8 @@ reset role; select como('sergio@test.com'); set role authenticated;
 update clientes set protocolo = 'm-hiper-1', proximo_pago = ahora_ar()::date + 30, sin_cargo = 'empleado' where email = 'c3@test.com';
 select reservar('m-hiper-1-s', (select lun from dia) + 22, 1100, (select id from clientes where email = 'c3@test.com'));
 update clientes set proximo_pago = ahora_ar()::date - 3 where email = 'c3@test.com';
-select falla($$ select reservar('m-hiper-1-s', (select lun from dia) + 23, 1100, (select id from clientes where email = 'c3@test.com')) $$, 'vencida');
+select falla($$ select reservar('m-hiper-1-s', (select lun from dia) + 23, 1100, (select id from clientes where email = 'c3@test.com')) $$, 'sesiones de esa semana'); -- vencida: vale el tope semanal
+select reservar('m-hiper-1-s', (select lun from dia) + 29, 1100, (select id from clientes where email = 'c3@test.com'));
 reset role; delete from turnos where cliente_id = (select id from clientes where email = 'c3@test.com');
 update clientes set protocolo = null, proximo_pago = null where email = 'c3@test.com';
 
@@ -369,16 +371,15 @@ select igual((select count(*)::int from avisos where visto_at is null), 0, 'avis
 reset role;
 \echo AVISOS DE CAMBIOS OK
 
--- Reservar solo dentro de la membresía; al cancelar el día se cancela su libre (Sergio 21/12)
+-- Reservar después del vencimiento (Sergio 27/12: se puede); al cancelar el día se cancela su libre (Sergio 21/12)
 reset role; delete from turnos where cliente_id = (select id from clientes where email = 'bob@test.com');
 update clientes set protocolo = 'longevidad', bloques = null, acumula = null, por_semana = null, extras = '[{"k":"sauna","label":"Sauna seco","res":["sauna"],"min":20}]', proximo_pago = (select lun from dia) + 9 where email = 'bob@test.com';
 select como('bob@test.com'); set role authenticated;
-select falla($$ select reservar('lon-1', (select lun from dia) + 10, 900) $$, 'La membresía vence');
 select reservar('lon-1', (select lun from dia) + 9, 900);
-select falla($$ select mover_turno((select id from turnos where estado = 'reservado' and oferta_id = 'lon-1'), (select lun from dia) + 10, 900) $$, 'La membresía vence');
+select igual((mover_turno((select id from turnos where estado = 'reservado' and oferta_id = 'lon-1'), (select lun from dia) + 10, 900)).fecha, (select lun from dia) + 10, 'se mueve a después del vencimiento');
 select cancelar_turno((select id from turnos where estado = 'reservado' and oferta_id = 'lon-1'));
 reset role; update clientes set proximo_pago = proximo_pago + 30 where email = 'bob@test.com'; select como('bob@test.com'); set role authenticated;
-select reservar('lon-1', (select lun from dia) + 10, 900, null, array[1]); -- con el pago registrado, entra
+select reservar('lon-1', (select lun from dia) + 10, 900, null, array[1]);
 select reservar(null, (select lun from dia) + 11, 900, null, '{}', (select id from libres where usado_en is null and semana = (select lun from dia) + 7));
 select falla($$ select mover_turno((select id from turnos where estado = 'reservado' and oferta_id = 'libre'), (select lun from dia) + 15, 900) $$, 'misma semana');
 select cancelar_turno((select id from turnos where estado = 'reservado' and oferta_id = 'lon-1'));

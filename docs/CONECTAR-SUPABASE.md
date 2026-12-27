@@ -37,5 +37,5 @@ El mail que manda Supabase de fábrica solo llega a los miembros del equipo de S
 
 ## Para desarrolladores
 - `app/app.src.html` es la interfaz; `node app/build.js` genera `app/index.html` (mete `demo/engine.js`).
-- `supabase/schema.sql` tiene tablas, reglas (cupos, horarios, bloqueos, 3 sesiones por semana, membresía vencida, 2 h para cambios) y permisos (RLS). Las reglas se validan en el servidor con funciones `reservar`, `mover_turno`, `cancelar_turno`, etc.
+- `supabase/schema.sql` tiene tablas, reglas (cupos, horarios, bloqueos, 3 sesiones por semana, 2 h para cambios) y permisos (RLS). Las reglas se validan en el servidor con funciones `reservar`, `mover_turno`, `cancelar_turno`, etc.
 - Pruebas de la base: `supabase/tests/run.sh` contra un Postgres local (usa `PGHOST`, `PGPORT`, `PGUSER`).
