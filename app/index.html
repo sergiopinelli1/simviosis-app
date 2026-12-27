@@ -523,6 +523,7 @@ async function load() {
   const t = today();
   const [nivel, hasHosts] = await Promise.all([q(sb.rpc('mi_nivel')), q(sb.rpc('hay_hosts'))]);
   const isHost = !!nivel, dueno = nivel === 'dueno';
+  if (!isHost) idiomaMails();
   await cargarCatalogo();
   let [cl, bk, bl, lb, tm, wt] = await Promise.all([
     paginas(() => sb.from('clientes').select('*').order('nombre', { nullsFirst: false }).order('id')),
@@ -576,7 +577,15 @@ const idiomaBtn = () => `<span class="idi" role="group" aria-label="Idioma" tran
 const idiomaAvisos = () => { try { if (window.caches) caches.open('simviosis-idioma').then(c => c.put('./idioma', new Response(idioma))).catch(() => {}); } catch (e) {} };
 function ponerIdioma(v) {
   const m = $('#lmail'); if (m) ui.mail = m.value.trim();
-  idioma = v; lsSet('simviosis-idioma', v); idiomaAvisos(); render(true); traerDolar();
+  idioma = v; lsSet('simviosis-idioma', v); idiomaAvisos(); render(true); traerDolar(); if (!S.isHost) idiomaMails();
+}
+// Los mails de cuenta los arma Supabase, que lee el idioma de los datos de la cuenta (docs/MAILS-CON-CODIGO.md).
+async function idiomaMails() {
+  try {
+    if (!sb) return;
+    const { data: { session } } = await sb.auth.getSession();
+    if (session && ((session.user.user_metadata || {}).idioma || 'es') !== idioma) await sb.auth.updateUser({ data: { idioma } });
+  } catch (e) {}
 }
 // Dólar oficial (compra) para los precios en inglés. Se guarda por si después no hay conexión; se renueva cada hora.
 async function traerDolar() {
@@ -2455,9 +2464,9 @@ document.addEventListener('click', e => {
     if (t.id === 'lforgot') return act(async () => { const { error } = await sb.auth.resetPasswordForEmail(m, { redirectTo: back }); if (error) throw error; ui.sentMsg = 'Te mandamos un mail a ' + m + ' para elegir una contraseña nueva.'; ui.otpType = 'recovery'; ui.auth = 'sent'; });
     if (pw.length < 6) return toast('La contraseña tiene que tener al menos 6 caracteres');
     if (t.id === 'lgo') return act(async () => { const { error } = await sb.auth.signInWithPassword({ email: m, password: pw });
-      if (error && /confirm/i.test(error.message)) { await sb.auth.resend({ type: 'signup', email: m }); ui.mail = m; ui.otpType = 'signup'; ui.sentMsg = 'Tu cuenta todavía no está confirmada. Te mandamos un mail a ' + m + ' para confirmarla.'; ui.auth = 'sent'; return; }
+      if (error && /confirm/i.test(error.message)) { await sb.auth.resend({ type: 'signup', email: m, options: { emailRedirectTo: back } }); ui.mail = m; ui.otpType = 'signup'; ui.sentMsg = 'Tu cuenta todavía no está confirmada. Te mandamos un mail a ' + m + ' para confirmarla.'; ui.auth = 'sent'; return; }
       if (error) throw new Error(/invalid/i.test(error.message) ? 'Mail o contraseña incorrectos' : errMsg(error)); ui.auth = 'start'; ui.view = null; });
-    return act(async () => { const { data, error } = await sb.auth.signUp({ email: m, password: pw, options: { emailRedirectTo: back } });
+    return act(async () => { const { data, error } = await sb.auth.signUp({ email: m, password: pw, options: { emailRedirectTo: back, data: { idioma } } });
       if (error) throw new Error(/already|registered/i.test(error.message) ? 'Ese mail ya tiene cuenta: tocá "Ya tengo cuenta"' : /weak|password/i.test(error.message) ? 'Elegí una contraseña más difícil' : errMsg(error));
       if (data.session) { ui.auth = 'start'; ui.view = null; return; }
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('Ese mail ya tiene cuenta: tocá "Ya tengo cuenta"');
