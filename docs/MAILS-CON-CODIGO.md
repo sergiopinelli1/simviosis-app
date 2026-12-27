@@ -33,19 +33,35 @@ Guardá. Guía oficial: https://resend.com/docs/send-with-supabase-smtp
 ## 3. Plantillas con el código
 En **Authentication → Emails → Templates** cambiá estas dos (borrá el texto que tienen y pegá esto):
 
-**Confirm sign up** — Asunto: `Tu código de Simviosis`
+Los textos salen en inglés si la persona usa la app en inglés, y si no en español. La app guarda ese
+idioma en los datos de la cuenta (`idioma`) y Supabase lo lee como `.Data.idioma`.
+
+**Confirm sign up** — Asunto (Subject):
 ```
-<h2>Bienvenido a Simviosis</h2>
+{{ if eq (printf "%v" .Data.idioma) "en" }}Your Simviosis code{{ else }}Tu código de Simviosis{{ end }}
+```
+Texto (Body):
+```
+{{ if eq (printf "%v" .Data.idioma) "en" }}<h2>Welcome to Simviosis</h2>
+<p>Your code to confirm your account is:</p>
+<p style="font-size:28px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>
+<p>Enter it in the app. If this wasn't you, please ignore this email.</p>{{ else }}<h2>Bienvenido a Simviosis</h2>
 <p>Tu código para confirmar la cuenta es:</p>
 <p style="font-size:28px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>
-<p>Escribilo en la app. Si no fuiste vos, ignorá este mail.</p>
+<p>Escribilo en la app. Si no fuiste vos, ignorá este mail.</p>{{ end }}
 ```
 
-**Reset password** — Asunto: `Tu código para cambiar la contraseña`
+**Reset password** — Asunto (Subject):
 ```
-<p>Tu código para elegir una contraseña nueva es:</p>
+{{ if eq (printf "%v" .Data.idioma) "en" }}Your code to change your password{{ else }}Tu código para cambiar la contraseña{{ end }}
+```
+Texto (Body):
+```
+{{ if eq (printf "%v" .Data.idioma) "en" }}<p>Your code to choose a new password is:</p>
 <p style="font-size:28px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>
-<p>Escribilo en la app. Si no lo pediste, ignorá este mail.</p>
+<p>Enter it in the app. If you didn't request this, please ignore this email.</p>{{ else }}<p>Tu código para elegir una contraseña nueva es:</p>
+<p style="font-size:28px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>
+<p>Escribilo en la app. Si no lo pediste, ignorá este mail.</p>{{ end }}
 ```
 
 ## 4. Confirmar mail al crear cuenta (opcional)
