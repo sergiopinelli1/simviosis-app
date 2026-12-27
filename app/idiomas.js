@@ -49,6 +49,7 @@
       'Al continuar aceptás los': 'By continuing you accept the', 'Términos': 'Terms', 'y la': 'and the', 'Política de privacidad': 'Privacy Policy', 'de Simviosis.': 'of Simviosis.', 'Privacidad': 'Privacy',
       'creá tu cuenta': 'create your account', 'entrá con tu mail': 'log in with your email', 'Elegí una contraseña de al menos 6 caracteres.': 'Choose a password of at least 6 characters.', 'Escribí tu mail y tu contraseña.': 'Enter your email and password.',
       'Mail': 'Email', 'nombre@mail.com': 'name@mail.com', 'Contraseña': 'Password', 'Crear cuenta': 'Create account', 'Ya tengo cuenta': 'I already have an account', 'Soy nuevo: crear cuenta': 'I\'m new: create account', 'Me olvidé la contraseña': 'I forgot my password',
+      'Precios con tarjeta. En efectivo, 20% de descuento.': 'Card prices. Pay in cash and get 20% off.',
       'revisá tu mail': 'check your email', 'Código del mail': 'Code from the email',
       'Escribí el código que te llegó. Si el mail trae un link en vez de un código, tocalo desde este mismo celular o compu. Si no llega en unos minutos, revisá Spam.': 'Enter the code you received. If the email has a link instead of a code, open it on this same phone or computer. If it doesn\'t arrive in a few minutes, check your spam folder.',
       'elegí tu nueva contraseña': 'choose your new password', 'Al menos 6 caracteres.': 'At least 6 characters.', 'Nueva contraseña': 'New password',
