@@ -486,7 +486,7 @@ const fetchSesion = async (u, o) => { const r = await fetch(u, o); if ((r.status
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }, global: { fetch: fetchSesion } }) : null;
 // ¿Este dispositivo tiene una sesión guardada? Si la tiene y no se pudo usar, es un problema de conexión: no hay que pedir la contraseña.
 const haySesion = () => { try { return !!localStorage.getItem(sb.auth.storageKey); } catch (e) { return false; } };
-const BUILD = '1.65';
+const BUILD = '1.66';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -769,6 +769,8 @@ const precioOferta = id => precioTurno({ offerId: id });
 const precioTxt = id => { const p = ui.gratis ? null : precioOferta(id); return p == null ? '' : `<span data-recargo="${tipoSuelta({ offerId: id })}">Total ${plata(p)} · Seña 20% ${plata(p * SENA_PCT)}</span>`; };
 const MOTIVOS = ['Dolor', 'Post cirugía', 'Rendimiento deportivo', 'Competición', 'Partido', 'Descarga post competición', 'Longevidad', 'Bienestar', 'Relajación', 'Estética', 'Otro'];
 const senaHtml = () => textoHtml((S.textos || {}).sena_sueltas ?? SENA_DEF, lineaPago);
+/* Sergio 27/12: en inglés los precios ya traen el recargo de tarjeta, y en efectivo se descuenta el 20%. En pesos no hay recargo: no va. */
+const conTarjeta = () => ui.gratis || idiomaUI() === 'es' || !IDI.hayDolar() ? '' : '<p class="sm" style="margin:6px 0 0"><b>Precios con tarjeta. En efectivo, 20% de descuento.</b></p>';
 const TXT_INFO = { antes_de_venir: ['detalles al venir', () => ANTES_DEF, 'Esto ven los clientes con el botón "Detalles al venir" de su Inicio.'], sena_sueltas: ['seña de sueltas', () => SENA_DEF, 'Esto ven los clientes arriba de "Terapia suelta" al reservar. Las líneas Alias:, CVU: o CBU: llevan botón Copiar; un link solo en su línea se vuelve botón de pago.'] };
 function vReglas() {
   const id = ui.reglas === 'sena_sueltas' ? 'sena_sueltas' : 'antes_de_venir', [tit, def, nota] = TXT_INFO[id], fmt = id === 'sena_sueltas' ? lineaPago : esc;
@@ -952,10 +954,10 @@ function vReservar() {
       if (!f.hostFor && !ui.gratis) h += `<div style="margin-top:14px">${senaHtml()}</div>`;
       else if (regala) h += `<div class="card" style="margin-top:14px"><b>¿Le cobrás esta sesión?</b><div class="mute xs">Es aparte de su protocolo y no le descuenta sesiones.${f.cobrar ? '' : ' Sin cobrar, no suma en tu facturación.'}</div>${cobroPick(f.cobrar, 'data-cobro')}</div>`;
       else if (ui.gratis) h += `<div class="card" style="margin-top:14px"><b>Sin cargo</b><div class="mute xs">${f.hostFor ? 'Este cliente' : 'Vos'} no paga${f.hostFor ? '' : 's'} las terapias sueltas ni el pass day: no hace falta seña.</div></div>`;
-      h += '<h2 class="cap">Terapias sueltas</h2><p class="mute sm" style="margin:0">Elegí una o varias. Se hacen en este orden: cámara, luz roja, botas, crio y sauna.</p><div class="goals">' + E.SUELTAS.map(t => { const k = t.id.slice(2), i = pick.indexOf(k); return `<button type="button" class="goal ${i >= 0 ? 'on' : ''}" data-tpick="${k}">${i >= 0 && pick.length > 1 ? (i + 1) + '. ' : ''}${esc(t.name)} · ${total(t.steps)}′${precio(t.id) != null && !(regala && !f.cobrar) ? ` · ${plata(precio(t.id))}` : ''}</button>`; }).join('') + '</div>';
+      h += '<h2 class="cap">Terapias sueltas</h2><p class="mute sm" style="margin:0">Elegí una o varias. Se hacen en este orden: cámara, luz roja, botas, crio y sauna.</p>' + conTarjeta() + '<div class="goals">' + E.SUELTAS.map(t => { const k = t.id.slice(2), i = pick.indexOf(k); return `<button type="button" class="goal ${i >= 0 ? 'on' : ''}" data-tpick="${k}">${i >= 0 && pick.length > 1 ? (i + 1) + '. ' : ''}${esc(t.name)} · ${total(t.steps)}′${precio(t.id) != null && !(regala && !f.cobrar) ? ` · ${plata(precio(t.id))}` : ''}</button>`; }).join('') + '</div>';
       const sel = pick.length ? E.findOffer(pick.length > 1 ? 'combo:' + pick.join(',') : 't-' + pick[0]) : null;
       if (sel) h += `<div class="card"><div class="row sp"><b>${esc(sel.name)}</b><span class="mute sm">${total(sel.steps)} min</span></div>${stepsDots(sel.steps)}${precioTxt(sel.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(sel.id)}</b></div>` : ''}</div>`;
-      h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + E.PASES.map(o => card(o).replace(/<\/button>$/, (precioTxt(o.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(o.id)}</b></div>` : '') + '</button>')).join('');
+      h += '<h2 class="cap">Pass day</h2><p class="mute sm" style="margin:0">Todas las terapias en una visita.</p>' + conTarjeta() + E.PASES.map(o => card(o).replace(/<\/button>$/, (precioTxt(o.id) ? `<div class="sm" style="margin-top:6px"><b>${precioTxt(o.id)}</b></div>` : '') + '</button>')).join('');
     }
     /* Sergio 20/12: que se note qué día del protocolo ya hizo o reservó esa semana */
     const semRef = E.weekKey(f.date || today()), yaDe = o => S.bookings.filter(b => b.client === c.id && b.plan && b.offerId === o.id && (b.status === 'reservado' || b.status === 'asistio') && E.weekKey(b.date) === semRef).sort((x, y) => x.date.localeCompare(y.date))[0];
@@ -992,7 +994,7 @@ function vReservar() {
         const inW = S.wait.some(w => w.client === S.me && w.date === f.date && w.offer === f.offer);
         h += inW ? '<div class="card"><b>Estás en lista de espera para este día.</b><div class="mute xs">Si alguien cancela, te aparece en Inicio para reservar.</div></div>' : '<button class="btn line" id="waitGo">Anotarme en lista de espera</button><p class="note">Si se libera un lugar ese día para esto, lo vas a ver en Inicio.</p>';
       }
-      if (f.slot != null) h += `<h2>Tu recorrido</h2>${timeline(off.steps, f.slot)}${pideMotivo && precioTxt(f.offer) ? `<div class="card"><b>${precioTxt(f.offer)}</b><div class="mute xs">Señá con transferencia o Mercado Pago (datos arriba).</div></div>` : ''}<button class="btn stick" id="confirm">${editing ? 'Mover a ' : 'Confirmar '} ${nice(f.date)} ${E.hhmm(f.slot)}</button>`;
+      if (f.slot != null) h += `<h2>Tu recorrido</h2>${timeline(off.steps, f.slot)}${pideMotivo && precioTxt(f.offer) ? `<div class="card"><b>${precioTxt(f.offer)}</b>${conTarjeta()}<div class="mute xs">Señá con transferencia o Mercado Pago (datos arriba).</div></div>` : ''}<button class="btn stick" id="confirm">${editing ? 'Mover a ' : 'Confirmar '} ${nice(f.date)} ${E.hhmm(f.slot)}</button>`;
     }
   }
   if (f.hostFor || editing || f.credit) h += '<button class="btn ghost" id="cancelFlow">Volver</button>';
