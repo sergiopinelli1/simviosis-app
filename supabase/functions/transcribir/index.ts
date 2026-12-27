@@ -1,5 +1,5 @@
 // Pasa a texto un audio del diario (Sergio 22/12).
-// POST con el audio en el cuerpo y la sesión del cliente → { texto }.
+// POST con el audio en el cuerpo y la sesión del cliente → { texto }. Con ?idioma=en, el audio es en inglés.
 // Usa Whisper en Cloudflare Workers AI, plan gratis: 10.000 neuronas por día (unos 210 minutos de audio).
 // Si se pasan, Cloudflare responde error y no cobra. Acá no se guarda ni se registra nada del audio ni del texto.
 // Claves en Supabase → Edge Functions → Secrets: CF_ACCOUNT_ID y CF_AI_TOKEN (plantilla "Workers AI": Read y Edit).
@@ -32,10 +32,12 @@ Deno.serve(async (req) => {
   if (!audio.length) return json({ error: "falta el audio" }, 400);
   if (audio.length > MAX) return json({ error: "audio muy largo" }, 413);
 
+  // Idioma en que la persona usa la app (?idioma=en); sin aclarar, español.
+  const idioma = new URL(req.url).searchParams.get("idioma") === "en" ? "en" : "es";
   const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${cuenta}/ai/run/@cf/openai/whisper-large-v3-turbo`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ audio: encodeBase64(audio), language: "es", vad_filter: true }),
+    body: JSON.stringify({ audio: encodeBase64(audio), language: idioma, vad_filter: true }),
   });
   const d = await r.json().catch(() => null);
   if (!r.ok || !d?.success) {
