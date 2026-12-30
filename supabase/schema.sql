@@ -2370,7 +2370,11 @@ end $$;
 
 -- Sergio 30/12: al registrarse, a qué se dedica; y al darse de baja, por qué se va (botones y, si quiere, texto).
 
+-- Solo para quien se registra de acá en más (Sergio 30/12): a los clientes que ya estaban no se les pregunta ni se les carga nada nuevo.
+-- acepto_version = versión de la política que aceptó al registrarse. Vacía = cliente de antes.
+
 -- ---------- A qué se dedica ----------
+alter table public.clientes add column if not exists acepto_version text check (char_length(acepto_version) <= 20);
 alter table public.clientes add column if not exists ocupacion text check (ocupacion in ('empleado', 'emprendedor', 'empresario', 'profesional',
   'comerciante', 'oficio', 'deportista', 'entrenador', 'salud', 'docente', 'creador', 'estudiante', 'hogar', 'jubilado', 'sin_trabajo', 'otro'));
 alter table public.clientes add column if not exists ocupacion_otro text check (char_length(ocupacion_otro) <= 120);
@@ -2379,10 +2383,10 @@ drop function if exists public.guardar_mis_datos(text, date, text, text[], boole
 create or replace function public.guardar_mis_datos(p_nombre text, p_nacimiento date, p_celular text,
   p_objetivos text[] default null, p_acepta boolean default null, p_conocio text default null, p_conocio_otro text default null,
   p_sexo text default null, p_promos boolean default null, p_entrena text default null,
-  p_ocupacion text default null, p_ocupacion_otro text default null)
+  p_ocupacion text default null, p_ocupacion_otro text default null, p_version text default null)
 returns public.clientes
 language plpgsql security definer set search_path = public as $$
-declare c clientes;
+declare c clientes; v_nuevo boolean;
 begin
   if coalesce(trim(p_nombre), '') = '' or p_nacimiento is null or coalesce(trim(p_celular), '') = ''
      or coalesce(cardinality(p_objetivos), 0) = 0 or coalesce(p_conocio, '') = ''
@@ -2399,12 +2403,14 @@ begin
              and coalesce(celular, '') <> '' and coalesce(cardinality(objetivos), 0) > 0 and como_nos_conocio is not null and sexo is not null) then
     raise exception 'Tus datos ya están cargados: si algo cambió, avisale al equipo de Simviosis';
   end if;
+  select acepto_version is not null or (acepto_terminos_at is null and p_acepta and p_version is not null) into v_nuevo from clientes where user_id = auth.uid();
   update clientes set nombre = trim(p_nombre), fecha_nacimiento = p_nacimiento,
     edad = extract(year from age(current_date, p_nacimiento))::int,
     celular = trim(p_celular), objetivos = p_objetivos, como_nos_conocio = p_conocio,
     sexo = coalesce(p_sexo, sexo), entrena = coalesce(p_entrena, entrena),
-    ocupacion = coalesce(p_ocupacion, ocupacion),
-    ocupacion_otro = case when coalesce(p_ocupacion, ocupacion) = 'otro' then coalesce(nullif(left(trim(p_ocupacion_otro), 120), ''), ocupacion_otro) end,
+    ocupacion = case when v_nuevo then coalesce(p_ocupacion, ocupacion) end,
+    ocupacion_otro = case when v_nuevo and p_ocupacion = 'otro' then nullif(left(trim(p_ocupacion_otro), 120), '') end,
+    acepto_version = case when v_nuevo then coalesce(acepto_version, p_version) end,
     acepta_promos = coalesce(p_promos, acepta_promos),
     como_nos_conocio_otro = case when p_conocio = 'otro' then left(trim(p_conocio_otro), 120) end,
     acepto_terminos_at = case when p_acepta then coalesce(acepto_terminos_at, now()) else acepto_terminos_at end
@@ -2412,8 +2418,8 @@ begin
   if c.id is null then raise exception 'No encontramos tu ficha'; end if;
   return c;
 end $$;
-revoke execute on function public.guardar_mis_datos(text, date, text, text[], boolean, text, text, text, boolean, text, text, text) from public, anon;
-grant execute on function public.guardar_mis_datos(text, date, text, text[], boolean, text, text, text, boolean, text, text, text) to authenticated;
+revoke execute on function public.guardar_mis_datos(text, date, text, text[], boolean, text, text, text, boolean, text, text, text, text) from public, anon;
+grant execute on function public.guardar_mis_datos(text, date, text, text[], boolean, text, text, text, boolean, text, text, text, text) to authenticated;
 
 -- ---------- Por qué se va ----------
 -- Una fila por baja y por quién contestó: 'host' (lo cargó el dueño), 'cliente' (lo contó en la app) o 'cuenta' (borró su cuenta: queda sin nombre).
@@ -2442,6 +2448,7 @@ begin
   if p_cliente is not null and not es_dueno() then raise exception 'Solo para hosts'; end if;
   select * into c from clientes where id = coalesce(p_cliente, mi_cliente_id());
   if c.id is null then raise exception 'No encontramos la ficha'; end if;
+  if c.acepto_version is null then raise exception 'Es un cliente de antes: el motivo no se guarda'; end if;
   v_desde := case when c.estado = 'baja' then least((c.baja_at at time zone 'America/Argentina/Buenos_Aires')::date, case when c.protocolo is not null then c.proximo_pago end)
     when c.estado = 'activo' and c.protocolo is not null and c.proximo_pago < ahora_ar()::date then c.proximo_pago end;
   if v_desde is null then raise exception 'Tu membresía sigue activa'; end if;
@@ -2456,7 +2463,7 @@ language plpgsql security definer set search_path = public as $$
 declare c clientes;
 begin
   select * into c from clientes where id = mi_cliente_id();
-  if c.id is not null and p_motivo is not null then
+  if c.acepto_version is not null and p_motivo is not null then
     insert into bajas (desde, motivo, detalle, origen, socio)
       values (ahora_ar()::date, p_motivo, nullif(left(trim(p_detalle), 500), ''), 'cuenta', c.protocolo is not null and c.estado in ('activo', 'baja'));
   end if;
@@ -2476,12 +2483,3 @@ begin
     execute n;
   end if;
 end $$;
-
--- Sergio 30/12: cuando cambia la privacidad, el cliente la tiene que aceptar para seguir. Se guarda cuándo; la primera aceptación no se toca.
-alter table public.clientes add column if not exists acepto_legales_at timestamptz;
-create or replace function public.aceptar_legales() returns void
-language sql security definer set search_path = public as $$
-  update clientes set acepto_legales_at = now() where user_id = auth.uid();
-$$;
-revoke execute on function public.aceptar_legales() from public, anon;
-grant execute on function public.aceptar_legales() to authenticated;

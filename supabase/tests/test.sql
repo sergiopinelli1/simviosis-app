@@ -631,28 +631,32 @@ reset role;
 \echo TERAPIA NO HECHA OK
 
 -- Ocupación y motivo de baja (30/12)
-select como('mb1@test.com'), como('mb2@test.com');
+select como('mb1@test.com'), como('mb2@test.com'), como('mb3@test.com');
 select como('mb1@test.com'); set role authenticated;
-select falla($$ select guardar_mis_datos('Mora Baja', '1990-01-01', '11 5555', array['dormir'], true, 'google', null, 'mujer', true, 'no', 'astronauta') $$, 'ocupacion');
-select guardar_mis_datos('Mora Baja', '1990-01-01', '11 5555', array['dormir'], true, 'google', null, 'mujer', true, 'no', 'otro', ' Música ');
+select falla($$ select guardar_mis_datos('Mora Baja', '1990-01-01', '11 5555', array['dormir'], true, 'google', null, 'mujer', true, 'no', 'astronauta', null, '2026-12-30') $$, 'ocupacion');
+select guardar_mis_datos('Mora Baja', '1990-01-01', '11 5555', array['dormir'], true, 'google', null, 'mujer', true, 'no', 'otro', ' Música ', '2026-12-30');
 select igual((select ocupacion || ':' || ocupacion_otro from clientes where id = mi_cliente_id()), 'otro:Música', 'guarda a qué se dedica');
 reset role; select como('mb2@test.com'); set role authenticated;
 select guardar_mis_datos(p_nombre => 'Mateo Baja', p_nacimiento => '1990-01-01', p_celular => '11 5555', p_objetivos => array['dormir'], p_acepta => true, p_conocio => 'google', p_sexo => 'hombre', p_entrena => 'no');
 select igual((select ocupacion from clientes where id = mi_cliente_id()), null::text, 'una app vieja sin la pregunta sigue andando');
+-- cliente de antes: ya había aceptado, así que no se le guarda nada nuevo
+reset role; update clientes set estado = 'baja', baja_at = now(), sexo = null where email = 'mb2@test.com';
+select como('mb2@test.com'); set role authenticated;
+select guardar_mis_datos('Mateo Baja', '1990-01-01', '11 5555', array['dormir'], true, 'google', null, 'hombre', true, 'no', 'empleado', null, '2026-12-30');
+select igual((select coalesce(ocupacion, '') || coalesce(acepto_version, '') from clientes where id = mi_cliente_id()), '', 'a uno de antes no se le guarda la ocupación');
+select falla($$ select contar_baja('precio') $$, 'cliente de antes');
 reset role;
 create temp table mb as select (select id from clientes where email = 'mb1@test.com') a, (select id from clientes where email = 'mb2@test.com') b;
 grant select on mb to authenticated;
 update clientes set estado = 'activo', protocolo = 'longevidad', proximo_pago = ahora_ar()::date + 10 where id in ((select a from mb), (select b from mb));
+update clientes set acepto_version = '2026-12-30' where id = (select b from mb); -- de acá en más, como alguien nuevo
 select como('mb1@test.com'); set role authenticated;
 select falla($$ select contar_baja('precio') $$, 'sigue activa');
-select aceptar_legales();
-select igual((select acepto_legales_at is not null and acepto_terminos_at is not null from clientes where id = mi_cliente_id()), true, 'aceptó la política nueva');
 select falla($$ select contar_baja('precio', null, (select b from mb)) $$, 'Solo para hosts');
 select falla($$ insert into bajas (cliente_id, desde, motivo, origen) values (mi_cliente_id(), current_date, 'precio', 'cliente') $$, 'row-level security');
 reset role; select como('sergio@test.com'); set role authenticated;
 update clientes set estado = 'baja', baja_at = now() where id = (select a from mb);
 select contar_baja('precio', 'dijo que está caro', (select a from mb));
-select igual((select acepto_legales_at from clientes where id = (select b from mb)), null::timestamptz, 'aceptar no toca a los demás');
 select igual((select count(*)::int from bajas), 1, 'el dueño lo ve');
 reset role; select como('mb1@test.com'); set role authenticated;
 select igual((select count(*)::int from bajas), 0, 'el cliente no ve lo que anotó el dueño');
@@ -675,3 +679,10 @@ select como('recep@test.com'); set role authenticated;
 select igual((select count(*)::int from bajas), 0, 'el equipo no lo ve');
 reset role;
 \echo OCUPACION Y BAJAS OK
+-- uno de antes que borra su cuenta: no queda ningún motivo
+select como('mb3@test.com'); set role authenticated;
+select cerrar_mi_cuenta('precio', 'texto');
+reset role;
+select igual((select count(*)::int from bajas where origen = 'cuenta'), 1, 'sin motivo de uno de antes');
+select igual((select count(*)::int from auth.users where email = 'mb3@test.com'), 0, 'y la cuenta se borró');
+\echo SOLO NUEVOS OK
