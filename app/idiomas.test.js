@@ -18,7 +18,7 @@ assert.strictEqual(I.enDolares(160500, 'passday'), 130);
 assert.strictEqual(I.enDolares(160500, 'suelta'), 120);
 
 // Todo error que la base le puede mostrar a un cliente tiene traducción. Estos son solo del panel de host:
-const HOST = /host|cliente de antes|Solo |dueño|equipo$|Ciclos|inválido|inválidos|Demasiadas|Cada día|El motivo|El protocolo tiene|del bloque|de un bloque|ese bloque|marcar que|marcá|Esa semana ya|no se cobra|no es de la sesión|ocupó|Falta la|No se pudo|dalo de baja|Sin cliente|desconocida|Veces por|Ya reservó|de tu protocolo$|^%$/i;
+const HOST = /host|cliente de antes|Versión inválida|Solo |dueño|equipo$|Ciclos|inválido|inválidos|Demasiadas|Cada día|El motivo|El protocolo tiene|del bloque|de un bloque|ese bloque|marcar que|marcá|Esa semana ya|no se cobra|no es de la sesión|ocupó|Falta la|No se pudo|dalo de baja|Sin cliente|desconocida|Veces por|Ya reservó|de tu protocolo$|^%$/i;
 const sql = path.join(__dirname, '..', 'supabase'), sin = new Set();
 for (const f of ['schema.sql', ...fs.readdirSync(path.join(sql, 'migrations')).map(x => 'migrations/' + x)])
   for (const m of fs.readFileSync(path.join(sql, f), 'utf8').matchAll(/raise exception '((?:[^']|'')*)'/gi)) { const s = m[1].replace(/''/g, "'").replace(/%/g, '3'); if (!HOST.test(m[1]) && t(s) === s) sin.add(m[1]); }

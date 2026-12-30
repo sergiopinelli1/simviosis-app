@@ -644,7 +644,15 @@ reset role; update clientes set estado = 'baja', baja_at = now(), sexo = null wh
 select como('mb2@test.com'); set role authenticated;
 select guardar_mis_datos('Mateo Baja', '1990-01-01', '11 5555', array['dormir'], true, 'google', null, 'hombre', true, 'no', 'empleado', null, '2026-12-30');
 select igual((select coalesce(ocupacion, '') || coalesce(acepto_version, '') from clientes where id = mi_cliente_id()), '', 'a uno de antes no se le guarda la ocupación');
-select falla($$ select contar_baja('precio') $$, 'cliente de antes');
+select falla($$ select contar_baja('precio') $$, 'Primero aceptá');
+select aceptar_legales('2026-12-30');
+select contar_baja('precio');
+select igual((select motivo from bajas), 'precio', 'uno de antes cuenta el motivo después de aceptar');
+select igual((select ocupacion from clientes where id = mi_cliente_id()), null::text, 'y sigue sin ocupación');
+reset role; delete from bajas; update clientes set acepto_version = null where email = 'mb2@test.com';
+select como('sergio@test.com'); set role authenticated;
+select contar_baja('tiempo', null, (select id from clientes where email = 'mb2@test.com')); -- el dueño lo anota de cualquiera
+reset role; delete from bajas;
 reset role;
 create temp table mb as select (select id from clientes where email = 'mb1@test.com') a, (select id from clientes where email = 'mb2@test.com') b;
 grant select on mb to authenticated;
@@ -679,10 +687,10 @@ select como('recep@test.com'); set role authenticated;
 select igual((select count(*)::int from bajas), 0, 'el equipo no lo ve');
 reset role;
 \echo OCUPACION Y BAJAS OK
--- uno de antes que borra su cuenta: no queda ningún motivo
+-- uno de antes que borra su cuenta: si contesta, queda sin nombre
 select como('mb3@test.com'); set role authenticated;
 select cerrar_mi_cuenta('precio', 'texto');
 reset role;
-select igual((select count(*)::int from bajas where origen = 'cuenta'), 1, 'sin motivo de uno de antes');
+select igual((select count(*)::int from bajas where origen = 'cuenta'), 2, 'el motivo de uno de antes, sin nombre');
 select igual((select count(*)::int from auth.users where email = 'mb3@test.com'), 0, 'y la cuenta se borró');
-\echo SOLO NUEVOS OK
+\echo PARA TODOS OK
