@@ -486,7 +486,7 @@ const fetchSesion = async (u, o) => { const r = await fetch(u, o); if ((r.status
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase ? supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }, global: { fetch: fetchSesion } }) : null;
 // ¿Este dispositivo tiene una sesión guardada? Si la tiene y no se pudo usar, es un problema de conexión: no hay que pedir la contraseña.
 const haySesion = () => { try { return !!localStorage.getItem(sb.auth.storageKey); } catch (e) { return false; } };
-const BUILD = '1.68';
+const BUILD = '1.69';
 let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [], log: [], team: [], role: 'cliente', me: null, session: false, isHost: false, hasHosts: true, loaded: false };
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
@@ -864,14 +864,9 @@ function pushCard() {
   return `<div class="card" style="margin-top:14px"><span class="cap mute">Avisos</span><div style="font-weight:600">Recordatorio de tus sesiones</div><div class="mute xs">${txt}</div>${p === 'off' ? '<button class="btn" id="pushGo">Activar avisos</button>' : ''}<button class="link" style="display:block;margin-top:10px" id="pushNo">Ahora no</button></div>`;
 }
 // Aviso único de textos legales nuevos, para quien los aceptó antes de esa fecha (la política promete avisar en la app).
-/* Sergio 30/12: que todos acepten la política nueva, también los que ya estaban. Sin aceptar no se sigue; igual pueden ver sus datos o borrar la cuenta.
-   Quien se registra la acepta en el formulario. */
-const legalNuevo = c => c.complete && !c.ver;
-function vLegal() {
-  return `<div class="auth">${LOGO}<h1 class="ah" style="margin-top:28px">actualizamos la privacidad</h1><p class="mute sm">Si te das de baja, no renovás o borrás tu cuenta, ahora te preguntamos por qué, para saber qué mejorar. La política también explica el diario, los audios, las encuestas y las reglas de cada membresía.</p>
-  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Leí y acepto la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a> y los <a href="legal/terminos.html" target="_blank">Términos</a>.</span></label>
-  <button class="btn" id="legalOk">Aceptar y seguir</button><button class="btn ghost" id="profile">Ver mis datos o borrar mi cuenta</button></div>`;
-}
+// Aviso que solo informa (Sergio 30/12: "el aviso de siempre"). Quien se registra acepta la política en el formulario.
+const LEGAL = '2026-12-30';
+const legalNuevo = c => { if (c.ver || !c.terms) return false; try { return localStorage.getItem('simviosis-legal') !== LEGAL; } catch (e) { return false; } };
 function vInicio() {
   if (ui.evo) return vEvolucion();
   if (ui.reglas) return vReglas();
@@ -883,6 +878,8 @@ function vInicio() {
   let h = `<div class="row sp"><h1>hola, <span class="acc" translate="no">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos"><span translate="no">${esc(c.name[0])}</span></button></div><p class="mute sm" style="margin:0">${nice(d)}</p>`;
   /* Sergio 21/12: si el host movió o canceló una sesión, el cliente lo ve apenas entra */
   for (const a of S.avisos || []) h += `<div class="warn" style="margin-top:16px"><b>${a.tipo === 'movida' ? 'Movimos tu sesión' : 'Cancelamos tu sesión'}.</b> ${esc(a.nombre)}<div class="sm" style="margin-top:4px">${a.tipo === 'movida' ? `Ahora: <b>${nice(a.fecha)} ${E.hhmm(a.inicio)}</b> (antes: ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)})` : `Era el ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)}`}</div><button class="btn line" style="margin-top:10px" data-avisok="${a.id}">Entendido</button></div>`;
+  /* Sergio 30/12: chiquito, solo informa */
+  if (legalNuevo(c)) h += `<div class="mute xs" style="margin-top:10px;line-height:1.5">Actualizamos la <a href="legal/privacidad.html" target="_blank" style="color:inherit">política de privacidad</a>: si te vas, ahora te preguntamos por qué. <button class="link xs" id="legalOk">Entendido</button></div>`;
   if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>` + bajaCliente(c);
   if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder reservar sesiones.</div>` + bajaCliente(c);
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
@@ -2420,7 +2417,7 @@ const vSinFicha = () => `<div class="auth">${LOGO}<h1 class="ah">no encontramos 
 function render(keepScroll) {
   if (!ui.view || !navDe().some(n => n[0] === ui.view) && !(ui.view === 'reservar' && ui.flow)) ui.view = navDe()[0][0];
   const y = scrollY, gx = $('.gridwrap')?.scrollLeft, dx = $('.days')?.scrollLeft;
-  const gate = !S.loaded ? vCargando : S.sinRed ? vSinRed : !S.session ? vLogin : ui.newPass ? vNuevaClave : S.role === 'cliente' && (!me() ? vSinFicha : !me().complete && !ui.prof ? vDatos : legalNuevo(me()) ? vLegal : me().onb ? vElegir : null);
+  const gate = !S.loaded ? vCargando : S.sinRed ? vSinRed : !S.session ? vLogin : ui.newPass ? vNuevaClave : S.role === 'cliente' && (!me() ? vSinFicha : !me().complete && !ui.prof ? vDatos : me().onb ? vElegir : null);
   document.body.classList.toggle('nohost', !S.isHost);
   document.body.classList.toggle('desk', desk());
   if (desk()) { const w = Math.min(innerWidth, 1480) - 240 - 64 - 86 - 24; const [a, z] = agRango(ui.hostDay); PX = Math.max(0.6, w / Math.max(1320 - OPEN, z - a)); } else PX = 2;
@@ -2576,7 +2573,7 @@ document.addEventListener('click', e => {
   if (ds.change) { const b = S.bookings.find(x => x.id === ds.change); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, tab: b.plan ? 'plan' : 'sueltas' }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.cancel) { const b = S.bookings.find(x => x.id === ds.cancel); if (!E.canChange(b, new Date())) return toast('Ya no se puede cancelar'); return act(() => q(sb.rpc('cancelar_turno', { p_id: b.id })), 'Sesión cancelada' + (b.plan ? ', la sesión vuelve a tu semana' : '') + (S.credits.some(x => x.from === b.id && x.used && S.bookings.some(y => y.id === x.used && y.status === 'reservado')) ? '. También se canceló la terapia libre de ese día' : '')); }
   if (ds.avisok) return act(() => q(sb.rpc('aviso_visto', { p_id: ds.avisok })));
-  if (t.id === 'legalOk') { if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(async () => { await q(sb.rpc('aceptar_legales', { p_version: VERSION_LEGAL })); ui.terms = false; scrollTo(0, 0); }, '¡Listo!'); }
+  if (t.id === 'legalOk') { try { localStorage.setItem('simviosis-legal', LEGAL); } catch (e) {} return render(true); }
   if (ds.hday) { ui.hostDay = ds.hday; return render(); }
   if (ds.bk) { ui.sheet = ds.bk; ui.confirmDel = false; ui.noHizo = null; return render(true); }
   if (ds.mark) return act(() => q(sb.rpc('marcar_turno', { p_id: ui.sheet, p_estado: ds.mark })), ds.mark === 'ausente' ? 'Marcado ausente: la sesión queda descontada' : ds.mark === 'asistio' ? 'Asistencia registrada' : 'Marca quitada');
