@@ -84,7 +84,7 @@
       'Listo, pediste el alta. Te avisamos cuando te habiliten': 'Done, your request was sent. We\'ll let you know when you\'re activated', 'Entraste como invitado': 'You\'re in as a guest',
       // Inicio
       'hola,': 'hi,', 'Movimos tu sesión.': 'We moved your session.', 'Cancelamos tu sesión.': 'We cancelled your session.', 'Ahora:': 'Now:',
-      'Actualizamos la': 'We updated our', 'política de privacidad': 'privacy policy', ': si te vas, ahora te preguntamos por qué.': ': if you leave, we now ask you why.', 'Primero aceptá la política de privacidad': 'Accept the privacy policy first',
+      'Se actualizó la': 'We updated our', 'política de privacidad': 'privacy policy', 'Aceptar': 'Accept', 'Primero aceptá la política de privacidad': 'Accept the privacy policy first',
       'Tu cuenta está dada de baja.': 'Your account is inactive.', 'Si querés volver, hablá con recepción y te reactivamos.': 'If you\'d like to come back, talk to the front desk and we\'ll reactivate you.', 'Para volver a reservar, hablá con recepción.': 'To book again, talk to the front desk.',
       'Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder reservar sesiones.': 'To book again, renew your payment at the front desk. As soon as you\'re activated you\'ll be able to book sessions.',
       'Alta pendiente': 'Awaiting approval', 'Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.': 'The front desk will confirm your request. In the meantime you can log your therapies.',
