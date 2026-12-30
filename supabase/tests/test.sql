@@ -629,3 +629,46 @@ reset role; select como('bob@test.com'); set role authenticated;
 select falla($$ select terapia_no_hecha((select t from nh), 0, true) $$, 'Solo para hosts');
 reset role;
 \echo TERAPIA NO HECHA OK
+
+-- Ocupación y motivo de baja (30/12)
+select como('mb1@test.com'), como('mb2@test.com');
+select como('mb1@test.com'); set role authenticated;
+select falla($$ select guardar_mis_datos('Mora Baja', '1990-01-01', '11 5555', array['dormir'], true, 'google', null, 'mujer', true, 'no', 'astronauta') $$, 'ocupacion');
+select guardar_mis_datos('Mora Baja', '1990-01-01', '11 5555', array['dormir'], true, 'google', null, 'mujer', true, 'no', 'otro', ' Música ');
+select igual((select ocupacion || ':' || ocupacion_otro from clientes where id = mi_cliente_id()), 'otro:Música', 'guarda a qué se dedica');
+reset role; select como('mb2@test.com'); set role authenticated;
+select guardar_mis_datos(p_nombre => 'Mateo Baja', p_nacimiento => '1990-01-01', p_celular => '11 5555', p_objetivos => array['dormir'], p_acepta => true, p_conocio => 'google', p_sexo => 'hombre', p_entrena => 'no');
+select igual((select ocupacion from clientes where id = mi_cliente_id()), null::text, 'una app vieja sin la pregunta sigue andando');
+reset role;
+create temp table mb as select (select id from clientes where email = 'mb1@test.com') a, (select id from clientes where email = 'mb2@test.com') b;
+grant select on mb to authenticated;
+update clientes set estado = 'activo', protocolo = 'longevidad', proximo_pago = ahora_ar()::date + 10 where id in ((select a from mb), (select b from mb));
+select como('mb1@test.com'); set role authenticated;
+select falla($$ select contar_baja('precio') $$, 'sigue activa');
+select falla($$ select contar_baja('precio', null, (select b from mb)) $$, 'Solo para hosts');
+select falla($$ insert into bajas (cliente_id, desde, motivo, origen) values (mi_cliente_id(), current_date, 'precio', 'cliente') $$, 'row-level security');
+reset role; select como('sergio@test.com'); set role authenticated;
+update clientes set estado = 'baja', baja_at = now() where id = (select a from mb);
+select contar_baja('precio', 'dijo que está caro', (select a from mb));
+select igual((select count(*)::int from bajas), 1, 'el dueño lo ve');
+reset role; select como('mb1@test.com'); set role authenticated;
+select igual((select count(*)::int from bajas), 0, 'el cliente no ve lo que anotó el dueño');
+select falla($$ select contar_baja('cualquiera') $$, 'motivo');
+select contar_baja('tiempo'); select contar_baja('horarios', '  Salgo tarde ');
+select igual((select motivo || ':' || detalle from bajas), 'horarios:Salgo tarde', 've lo suyo y lo puede cambiar');
+reset role; select como('mb2@test.com'); set role authenticated;
+select igual((select count(*)::int from bajas), 0, 'no ve las ajenas');
+reset role; update clientes set proximo_pago = ahora_ar()::date - 3 where id = (select b from mb);
+select como('mb2@test.com'); set role authenticated;
+select contar_baja('distancia'); -- venció y no renueva
+select igual((select desde from bajas), ahora_ar()::date - 3, 'cuenta desde el vencimiento');
+select cerrar_mi_cuenta('otro', 'Me voy del país');
+reset role;
+select igual((select count(*)::int from clientes where id = (select b from mb)), 0, 'cuenta borrada');
+select igual((select count(*)::int from auth.users where email = 'mb2@test.com'), 0, 'usuario borrado');
+select igual((select count(*)::int from bajas where origen = 'cuenta' and cliente_id is null and socio and detalle = 'Me voy del país'), 1, 'queda el motivo sin nombre');
+select igual((select count(*)::int from bajas where cliente_id is distinct from (select a from mb)), 1, 'y nada más de esa persona');
+select como('recep@test.com'); set role authenticated;
+select igual((select count(*)::int from bajas), 0, 'el equipo no lo ve');
+reset role;
+\echo OCUPACION Y BAJAS OK
