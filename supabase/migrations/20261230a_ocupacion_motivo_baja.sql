@@ -106,3 +106,12 @@ begin
     execute n;
   end if;
 end $$;
+
+-- Sergio 30/12: cuando cambia la privacidad, el cliente la tiene que aceptar para seguir. Se guarda cuándo; la primera aceptación no se toca.
+alter table public.clientes add column if not exists acepto_legales_at timestamptz;
+create or replace function public.aceptar_legales() returns void
+language sql security definer set search_path = public as $$
+  update clientes set acepto_legales_at = now() where user_id = auth.uid();
+$$;
+revoke execute on function public.aceptar_legales() from public, anon;
+grant execute on function public.aceptar_legales() to authenticated;

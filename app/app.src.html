@@ -297,7 +297,7 @@ let S = { wait: [], bookings: [], occ: [], blocks: [], clients: [], credits: [],
 const ui = { view: null, flow: null, day: today(), hostDay: today(), sheet: null };
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('dist')) ui.distOpen = e.target.open; }, true);
 const save = () => {};
-const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_terminos_at || null, promos: r.acepta_promos, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
+const mapCli = r => { const full = (r.nombre || '').trim(); return { id: r.id, uid: r.user_id, full, name: full.split(' ')[0] || (r.email || '').split('@')[0], age: r.fecha_nacimiento ? edadDe(r.fecha_nacimiento) : (r.edad ?? ''), birth: r.fecha_nacimiento || '', goals: r.objetivos || [], sex: r.sexo || '', found: r.como_nos_conocio || '', baja: r.estado === 'baja', bajaAt: r.baja_at || null, terms: r.acepto_legales_at || r.acepto_terminos_at || null, promos: r.acepta_promos, foundOther: r.como_nos_conocio_otro || '', email: r.email, ...splitTel(r.celular), phoneFull: r.celular || '',
   recDia: !!r.recordar_diario, train: r.entrena || '', work: r.ocupacion || '', workOther: r.ocupacion_otro || '', plan: r.estado === 'activo' ? r.protocolo : null, nextPay: r.estado === 'activo' && r.protocolo ? r.proximo_pago : null, pending: r.estado === 'pendiente' ? (r.pedido || 'sueltas') : null,
   guest: r.estado === 'invitado', onb: r.estado === 'nuevo', self: r.estado === 'nuevo' || r.estado === 'pendiente', estado: r.estado, rawPlan: r.protocolo, rawPay: r.proximo_pago, start: r.inicio_membresia || null, created: (r.created_at || '').slice(0, 10) || null,
   complete: !!(full && r.fecha_nacimiento && r.sexo && (r.objetivos || []).length && r.como_nos_conocio && r.celular && r.acepto_terminos_at), custom: r.bloques || null, planName: (r.protocolo_nombre || '').trim() || null, perWeek: r.por_semana || null, extras: r.extras || null, acum: r.acumula || null, free: r.sin_cargo || null }; };
@@ -670,8 +670,14 @@ function pushCard() {
   return `<div class="card" style="margin-top:14px"><span class="cap mute">Avisos</span><div style="font-weight:600">Recordatorio de tus sesiones</div><div class="mute xs">${txt}</div>${p === 'off' ? '<button class="btn" id="pushGo">Activar avisos</button>' : ''}<button class="link" style="display:block;margin-top:10px" id="pushNo">Ahora no</button></div>`;
 }
 // Aviso único de textos legales nuevos, para quien los aceptó antes de esa fecha (la política promete avisar en la app).
-const LEGAL = '2026-12-30';
-const legalNuevo = c => { if (!c.terms || c.terms.slice(0, 10) >= LEGAL) return false; try { return localStorage.getItem('simviosis-legal') !== LEGAL; } catch (e) { return false; } };
+const LEGAL = '2026-12-30T18:35'; // momento (UTC) del último cambio de privacidad o términos: quien aceptó antes tiene que aceptar de nuevo
+const legalNuevo = c => !!(c && c.complete && !c.baja && c.terms < LEGAL);
+/* Sergio 30/12: que acepten la política de privacidad. Sin aceptar no se sigue; igual pueden ver sus datos o borrar la cuenta. */
+function vLegal() {
+  return `<div class="auth">${LOGO}<h1 class="ah" style="margin-top:28px">actualizamos la privacidad</h1><p class="mute sm">Sumamos a qué te dedicás y el motivo si te das de baja. También están el diario, los audios, las encuestas y las reglas de cada membresía.</p>
+  <label class="chk"><input type="checkbox" id="terms" ${ui.terms ? 'checked' : ''}><span>Leí y acepto la <a href="legal/privacidad.html" target="_blank">Política de privacidad</a> y los <a href="legal/terminos.html" target="_blank">Términos</a>.</span></label>
+  <button class="btn" id="legalOk">Aceptar y seguir</button><button class="btn ghost" id="profile">Ver mis datos o borrar mi cuenta</button></div>`;
+}
 function vInicio() {
   if (ui.evo) return vEvolucion();
   if (ui.reglas) return vReglas();
@@ -683,7 +689,6 @@ function vInicio() {
   let h = `<div class="row sp"><h1>hola, <span class="acc" translate="no">${esc(c.name.toLowerCase())}</span></h1><button class="avatar" id="profile" aria-label="Mis datos"><span translate="no">${esc(c.name[0])}</span></button></div><p class="mute sm" style="margin:0">${nice(d)}</p>`;
   /* Sergio 21/12: si el host movió o canceló una sesión, el cliente lo ve apenas entra */
   for (const a of S.avisos || []) h += `<div class="warn" style="margin-top:16px"><b>${a.tipo === 'movida' ? 'Movimos tu sesión' : 'Cancelamos tu sesión'}.</b> ${esc(a.nombre)}<div class="sm" style="margin-top:4px">${a.tipo === 'movida' ? `Ahora: <b>${nice(a.fecha)} ${E.hhmm(a.inicio)}</b> (antes: ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)})` : `Era el ${nice(a.fecha_antes)} ${E.hhmm(a.inicio_antes)}`}</div><button class="btn line" style="margin-top:10px" data-avisok="${a.id}">Entendido</button></div>`;
-  if (legalNuevo(c)) h += `<div class="card" style="margin-top:16px"><b>Actualizamos la privacidad y los términos</b><div class="mute xs">Sumamos a qué te dedicás y el motivo si te das de baja. También están el diario, los audios, las encuestas y las reglas de cada membresía. <a href="legal/privacidad.html" target="_blank">Privacidad</a> · <a href="legal/terminos.html" target="_blank">Términos</a></div><button class="btn line" style="margin-top:10px" id="legalOk">Entendido</button></div>`;
   if (c.baja) h += `<div class="warn" style="margin-top:16px"><b>Tu cuenta está dada de baja.</b> Si querés volver, hablá con recepción y te reactivamos.</div>` + bajaCliente(c);
   if (overdue(c)) h += `<div class="warn" style="margin-top:16px"><b>Tu membresía venció el ${nice(c.nextPay)}.</b> Para volver a reservar, renová el pago en recepción. Apenas te habiliten, vas a poder reservar sesiones.</div>` + bajaCliente(c);
   if (c.pending) h += `<div class="plan"><div class="k cap">Alta pendiente</div><div style="font-size:20px;font-weight:600;margin-top:2px">${c.pending === 'sueltas' ? 'Terapias sueltas' : PLAN_NAMES[c.pending]}</div><div class="k" style="margin-top:10px">Recepción va a confirmar tu alta. Mientras tanto podés registrar tus terapias.</div></div>`;
@@ -2219,7 +2224,7 @@ const vSinFicha = () => `<div class="auth">${LOGO}<h1 class="ah">no encontramos 
 function render(keepScroll) {
   if (!ui.view || !navDe().some(n => n[0] === ui.view) && !(ui.view === 'reservar' && ui.flow)) ui.view = navDe()[0][0];
   const y = scrollY, gx = $('.gridwrap')?.scrollLeft, dx = $('.days')?.scrollLeft;
-  const gate = !S.loaded ? vCargando : S.sinRed ? vSinRed : !S.session ? vLogin : ui.newPass ? vNuevaClave : S.role === 'cliente' && (!me() ? vSinFicha : !me().complete && !ui.prof ? vDatos : me().onb ? vElegir : null);
+  const gate = !S.loaded ? vCargando : S.sinRed ? vSinRed : !S.session ? vLogin : ui.newPass ? vNuevaClave : S.role === 'cliente' && (!me() ? vSinFicha : !me().complete && !ui.prof ? vDatos : legalNuevo(me()) ? vLegal : me().onb ? vElegir : null);
   document.body.classList.toggle('nohost', !S.isHost);
   document.body.classList.toggle('desk', desk());
   if (desk()) { const w = Math.min(innerWidth, 1480) - 240 - 64 - 86 - 24; const [a, z] = agRango(ui.hostDay); PX = Math.max(0.6, w / Math.max(1320 - OPEN, z - a)); } else PX = 2;
@@ -2375,7 +2380,7 @@ document.addEventListener('click', e => {
   if (ds.change) { const b = S.bookings.find(x => x.id === ds.change); ui.flow = { moveId: b.id, offer: b.offerId, date: b.date, slot: null, tab: b.plan ? 'plan' : 'sueltas' }; ui.view = 'reservar'; render(); scrollTo(0, 0); return; }
   if (ds.cancel) { const b = S.bookings.find(x => x.id === ds.cancel); if (!E.canChange(b, new Date())) return toast('Ya no se puede cancelar'); return act(() => q(sb.rpc('cancelar_turno', { p_id: b.id })), 'Sesión cancelada' + (b.plan ? ', la sesión vuelve a tu semana' : '') + (S.credits.some(x => x.from === b.id && x.used && S.bookings.some(y => y.id === x.used && y.status === 'reservado')) ? '. También se canceló la terapia libre de ese día' : '')); }
   if (ds.avisok) return act(() => q(sb.rpc('aviso_visto', { p_id: ds.avisok })));
-  if (t.id === 'legalOk') { try { localStorage.setItem('simviosis-legal', LEGAL); } catch (e) {} return render(true); }
+  if (t.id === 'legalOk') { if (!ui.terms) return toast('Para seguir, aceptá los términos y la privacidad'); return act(async () => { await q(sb.rpc('aceptar_legales')); ui.terms = false; scrollTo(0, 0); }, '¡Listo!'); }
   if (ds.hday) { ui.hostDay = ds.hday; return render(); }
   if (ds.bk) { ui.sheet = ds.bk; ui.confirmDel = false; ui.noHizo = null; return render(true); }
   if (ds.mark) return act(() => q(sb.rpc('marcar_turno', { p_id: ui.sheet, p_estado: ds.mark })), ds.mark === 'ausente' ? 'Marcado ausente: la sesión queda descontada' : ds.mark === 'asistio' ? 'Asistencia registrada' : 'Marca quitada');
