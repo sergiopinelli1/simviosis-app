@@ -644,10 +644,8 @@ reset role; update clientes set estado = 'baja', baja_at = now(), sexo = null wh
 select como('mb2@test.com'); set role authenticated;
 select guardar_mis_datos('Mateo Baja', '1990-01-01', '11 5555', array['dormir'], true, 'google', null, 'hombre', true, 'no', 'empleado', null, '2026-12-30');
 select igual((select coalesce(ocupacion, '') || coalesce(acepto_version, '') from clientes where id = mi_cliente_id()), '', 'a uno de antes no se le guarda la ocupación');
-select falla($$ select contar_baja('precio') $$, 'Primero aceptá');
-select aceptar_legales('2026-12-30');
 select contar_baja('precio');
-select igual((select motivo from bajas), 'precio', 'uno de antes cuenta el motivo después de aceptar');
+select igual((select motivo from bajas), 'precio', 'uno de antes también cuenta el motivo');
 select igual((select ocupacion from clientes where id = mi_cliente_id()), null::text, 'y sigue sin ocupación');
 reset role; delete from bajas; update clientes set acepto_version = null where email = 'mb2@test.com';
 select como('sergio@test.com'); set role authenticated;
